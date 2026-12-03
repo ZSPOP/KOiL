@@ -7,32 +7,38 @@
 **加油记录 · 油价调价**
 
 [![Build](https://github.com/ZSPOP/KOiL/actions/workflows/android-build.yml/badge.svg?branch=main)](https://github.com/ZSPOP/KOiL/actions/workflows/android-build.yml)
+[![Release](https://img.shields.io/github/v/release/ZSPOP/KOiL?label=release&sort=semver)](https://github.com/ZSPOP/KOiL/releases)
 ![Android](https://img.shields.io/badge/Android-13%2B-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white)
 ![License](https://img.shields.io/github/license/ZSPOP/KOiL)
 
 </div>
 
-KOiL 是一个本地优先的 Android 应用：记录每次加油的金额、油量、单价与里程，自动算油耗和每公里成本；同时维护全国 31 个省级行政区、各油号的历史调价库，跟踪成品油调价窗口。
+KOiL 是一个本地优先的 Android 记账应用：记录每次加油的金额、油量、单价与里程，自动算油耗和每公里成本；同时维护全国 31 个省级行政区、各油品规格的历史调价库，跟踪成品油调价窗口。
 
 数据默认只存在本机。需要多设备时，可以接自己的 WebDAV（坚果云等），不依赖第三方云服务。
 
-## 截图
+## 下载
 
-> 实机截图整理中。补图后放在 `docs/screenshots/`，建议覆盖总览、明细、设置三页。
+- **GitHub**：到 [Releases](https://github.com/ZSPOP/KOiL/releases) 选最新一条，下载 `KOiL-Vx.y.z-vcN-release.apk`
+- **Gitee 镜像**（国内访问更快）：[gitee.com/ZSPOP/KOiL/releases](https://gitee.com/ZSPOP/KOiL/releases)
+
+系统要求 Android 13（API 33）及以上，安装包约 6 MB。同签名版本可直接覆盖升级，系统不允许降级安装。
+
+应用内「设置 → 关于 → 检查更新」会自动比对最新版本，也可以手动下载新版覆盖安装。
 
 ## 功能
 
 ### 记账
 
 - 新增、编辑、补录；按日期与里程校验，减少重复录入
-- 选好省份与油号后自动带出当日单价，也可以手动填写
+- 选好省份与油品规格后自动带出当日单价，也可以手动填写
 - 自动派生油耗、每公里成本，提供环比与趋势统计
 - 总览按月汇总，明细页查看单价与用量走势
 
 ### 油价与调价窗口
 
-- 31 个省级行政区 × 各油号的历史调价库，支持一键更新与增量灌库
+- 31 个省级行政区 × 各油品规格的历史调价库，支持一键更新与增量灌库
 - 调价窗口日历与提醒
 - 原油估算以 EIA 布伦特现货为主源，失败自动降级腾讯期货
 
@@ -46,25 +52,15 @@ KOiL 是一个本地优先的 Android 应用：记录每次加油的金额、油
 
 - 深色 / 浅色主题
 - 简体中文 / 繁體中文 / English
-- 数据总览、油价明细可以在内容区左右滑动切换时间范围 / 油号，左滑进下一档
+- 数据总览、油价明细可以在内容区左右滑动切换时间范围 / 油品规格，左滑进下一档
 - 导入预览的四个页签支持点选、拖页签条、拖下方列表三种切页方式，高亮实时跟随
 - 崩溃日志本地留存（最多 10 条，可导出）
 - 应用内检查更新
 
-## 下载与安装
-
-到 [Releases](https://github.com/ZSPOP/KOiL/releases) 下载最新的 `KOiL-V*-vc*-release.apk`。
-
-- 系统要求：Android 13（API 33）及以上
-- 安装包约 6 MB
-- 同签名版本可直接覆盖升级；系统不允许降级安装
-
-> 应用内「设置 → 关于 → 检查更新」会比对最新版本；也可以从 Releases 页下载当前版本对照。
-
 ## 首次使用
 
-1. **选省份与油号**：添加第一笔记录时选择省份与油号；首次启动会询问是否开启自动定位省份，也可以稍后在设置里改默认省份
-2. **记第一笔**：填日期、金额、油量与里程，单价会按省份、油号和日期自动带出
+1. **选省份与油品规格**：添加第一笔记录时选择；首次启动会询问是否开启自动定位省份，也可以稍后在设置里改默认省份
+2. **记第一笔**：填日期、金额、油量与里程，单价会按省份、油品规格和日期自动带出
 3. **可选配置**：在设置里更新油价库、开启调价提醒；需要多设备再填 WebDAV 账号
 
 ## 权限、网络与数据
@@ -89,12 +85,12 @@ KOiL 是一个本地优先的 Android 应用：记录每次加油的金额、油
 
 | 层 | 选型 |
 |---|---|
-| 语言 | Kotlin 2.3.21 |
-| UI | Jetpack Compose 1.12.0 + Miuix 0.9.4 |
+| 语言 | Kotlin 2.5.0 |
+| UI | Jetpack Compose 1.13.0 + Miuix 0.9.5-rc04 |
 | 架构 | 单模块 MVVM + Repository，Koin 4.2.2 |
-| 本地存储 | Room 2.7.1 + DataStore |
-| 网络 | Ktor 3.6.1 |
-| 构建 | AGP 9.1.0 / Gradle 9.8.2 / JDK 21 |
+| 本地存储 | Room 2.8.5 + DataStore |
+| 网络 | Ktor 3.6.2 |
+| 构建 | AGP 9.5.3 / Gradle 9.9.3 / JDK 21 |
 | 系统 | minSdk 33（Android 13）/ targetSdk 37 |
 
 ## 从源码构建
@@ -146,6 +142,11 @@ Room schema 导出在 `app/schemas/`，当前基线为 `1`；修改表结构必�
 
 **为什么只申请粗略定位？**
 推荐省份不需要精确位置，粗精度足够，也更省电。
+
+**升级后数据会丢吗？**
+正常覆盖安装不动数据。只有卸载重装会清空本机数据，所以换机或重装前建议先导出一份 JSON 备份。
+
+## 开发相关
 
 **本地出的包为什么装不上，或者挡住正式版？**
 本地包的 `versionCode` 低于已装版本会被系统拒绝；跳号过高则会挡住后续 CI 正式版。规则见发版文档。
