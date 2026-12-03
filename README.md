@@ -158,3 +158,11 @@ Room schema 导出在 `app/schemas/`，当前基线为 `1`；修改表结构必�
 - [docs/KOiL油价数据库机制.md](docs/KOiL油价数据库机制.md) — 油价库同步、窗口日历与降级行为
 - [docs/KOiL云同步设计.md](docs/KOiL云同步设计.md) — WebDAV 备份/恢复与冲突合并口径
 - [docs/KOiL发版与版本号.md](docs/KOiL发版与版本号.md) — 发版流程、版本号与签名
+
+## 参与贡献
+
+有 bug、建议或想加功能，请 [提交 Issue](https://github.com/ZSPOP/KOiL/issues/new)。提交 PR 前先跑一遍单测与 Lint，说明改动动机即可。
+
+## License
+
+[MIT](LICENSE) © 2026 ZSPOP
