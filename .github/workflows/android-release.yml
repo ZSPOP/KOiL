@@ -1,0 +1,318 @@
+# KOiL Release
+#
+# 触发：仅推送大写 V 标签（与 App versionName 风格统一）。
+#   与 android-build.yml 拆分的原因：tags 与 branches 共用一个 paths-ignore: '**.md' 时，
+#   纯文档提交上打的 tag 会因为 paths 过滤被整体跳过，Release 静默不发。
+#   拆分后 tag 构建永不带路径过滤，文档改动不影响发版。
+# 产物：KOiL-Vx.y.z-vcN-release.apk 自动发布为 GitHub Release（release 签名，签名材料由
+#   GitHub Secrets 注入；任一 Secret 缺失即失败，并在上传/发布前断言正式证书指纹，
+#   绝不静默回落 debug 签名）。
+# versionCode：注入 KOIL_CI_VERSION_CODE = Build 最大 run_number + 已发布版本数 + 1，
+#   与 android-build.yml 的号严格交替、互不重合；推导见下方 Resolve versionCode 步骤。
+#
+# 签名材料只在 GitHub Secrets：SIGNING_KEYSTORE_B64（keystore 的 base64）、
+#   SIGNING_PROPERTIES（keystore.properties 全文）。本地构建仍用工作区内的这两个文件（已 gitignore）。
+name: Release
+
+on:
+  push:
+    tags: ['V*']
+
+# 发版必须串行：group 用固定值，不用 ${{ github.ref }}。
+# tag 是 ref 的一部分，用 ref 做 group 会让「同时推两个 tag」落进两个 group、两次构建并发跑。
+# 两条并发构建读的是同一份快照（已发布版本数、Build 最大 run_number），会算出同一个号；
+# Verify 只比「本包号 vs 快照」，不比「这一次 vs 另一次」，于是双双通过，最终发出两个同
+# versionCode 的正式包 —— 公开后无法回收，只能靠下一版覆盖。这个缺口是本次审查发现的。
+# cancel-in-progress 保持 false：发版被后一个 tag 取消，比晚到一步更糟（半个发版无从判断）。
+# 已知取舍：同组最多「1 个在跑 + 1 个排队」，同时推 3 个 tag 时排队那个会被新 run 挤掉。
+# 所以流程上仍然一次只推一个 tag。
+concurrency:
+  group: "${{ github.workflow }}-release"
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    # 每个子步骤都有自己的上界之后，这里只是兜底：构建实测 2.8 分（按 5 分计）+
+    # 上传 20 + 校验 10 + 清理 ≤20 + git push 2×N，60 有余量、砍不到构建。
+    # 与 gitee-mirror.yml 的 45 刻意不同：那个 job 没有构建步骤。
+    # 正常路径实测 11.5 分钟。
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install SDK packages (runner 预装 SDK，用预装 sdkmanager 补 platform 37 + build-tools 37)
+        run: |
+          SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          ln -sfn "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37.0" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission
+        run: chmod +x gradlew .github/scripts/gradle-with-retry.sh
+
+      # 发布闸门①：两个签名 Secret 必须同时存在且可恢复，缺失即失败，
+      # 避免签名材料不全时静默回落 debug 签名后照常发 Release。
+      - name: Restore signing keystore from secrets
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_B64" ] || [ -z "$SIGNING_PROPERTIES" ]; then
+            echo "::error::缺少签名 Secrets：SIGNING_KEYSTORE_B64 / SIGNING_PROPERTIES 必须同时配置"
+            exit 1
+          fi
+          mkdir -p keystore
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > keystore/koil-release.keystore
+          printf '%s' "$SIGNING_PROPERTIES" > keystore.properties
+          if [ ! -s keystore/koil-release.keystore ] || ! grep -q 'storePassword' keystore.properties; then
+            echo "::error::签名材料恢复失败（keystore 为空，或 properties 缺 storePassword）"
+            exit 1
+          fi
+          echo "keystore 已从 Secrets 恢复"
+
+      # versionCode 的唯一规则：只增不减，必须高于任何已分发安装包，且不得与任何 Build 包同号。
+      # 不能直接用 github.run_number：Release 是独立 workflow，run_number 从 1 重算。
+      # 与 android-build.yml 共用「已发布版本数 N」这个偏移量：
+      #   Build 号 = run_number + N（见 android-build.yml 的 Resolve 步骤）
+      #   Release 号 = build_max_run_number + N + 1
+      # 发版时的号恰好是「下一次 Build 会拿到的号 + 1」，两条线严格交替、永不同号。
+      # 若改用 max(已发布最大, run_number) + k，则发版后已发布号领先，之后每个 run 更小的
+      # Build 都会落到同一个值上，连续构建必然撞号 —— 这是本步骤不用水位法的原因。
+      - name: Resolve versionCode from published releases and Build runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 两个输入（Release 列表、Build 运行记录）都在构建前一次取回，快照给 Verify 复用。
+          # 读取失败必须显式失败：Release 号 = BUILD_MAX + 已发布数 + 1，任一读成 0 都会算出一个
+          # 远小的号，再被下面的兜底抬到 MAX+1 —— 那个值可能正好是下一次 Build 的号，直接撞号。
+          # 正式包公开且不可撤回，这里比 Build 侧更不能「读不到就当 0」。
+          # 分页取回后用 jq -s 'add' 合并：gh 对数组端点的多页输出形态随版本而变
+          # （2.86 直接并成一个数组；带 --jq 时是逐页各打一个数组），slurp+add 两种都成立。
+          # stderr 单独收：失败时要打出 gh 的真实原因（403 / 502 / 网络），否则判断不了该重试还是改权限。
+          ERR=$(mktemp)
+          if ! RELEASE_PAGES=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate 2>"$ERR"); then
+            echo "::error::读取 Release 列表失败（gh api 退出非 0）：$(tr '\n' ' ' < "$ERR" | head -c 500)"
+            exit 1
+          fi
+          # 空体也是「读不到」：gh 退出 0 但 body 为空时，jq -s 的 add 得 null、`// []` 变成空数组，
+          # REL_COUNT 与 MAX 双双退化成 0，Release 号会算成 BUILD_MAX + 0 + 1 并可能撞上 Build 的号。
+          if [ -z "$(printf '%s' "$RELEASE_PAGES" | tr -d '[:space:]')" ]; then
+            echo "::error::Release 列表返回内容为空（gh api 退出 0 但无 body），无法推算 versionCode"
+            exit 1
+          fi
+          # 不写 `add // []`：字面量 null 会被兜成空数组，REL_COUNT 与 MAX 双双归 0，
+          # 与空 body 同一个后果（Release 号可能撞上下一次 Build 的号）。
+          # 这里要求 add 的结果必须是数组，null / 对象 / 字符串一律失败。
+          if ! RELEASES=$(printf '%s' "$RELEASE_PAGES" \
+               | jq -s -e 'add | if type == "array" then . else error("not an array") end | map(select(.draft == false and .prerelease == false))'); then
+            echo "::error::解析 Release 列表失败（返回内容不是 JSON 数组，或为 null），无法推算 versionCode"
+            exit 1
+          fi
+          REL_COUNT=$(printf '%s' "$RELEASES" | jq 'length')
+          # 取附件 name 而不是整个 asset 对象：browser_download_url 也含 -vcN，附件改名后会给出不同的号。
+          # 解析失败不能静默——读成 0 等于闸门失效；「没有带 -vcN 的附件」才该是 0。
+          # 注意：附件存在但缺 name 时同样归 0、不报错（jq 输出字面量 "null"，不含 -vcN）。
+          # GitHub 的 asset 必有 name，缺 name 只可能来自裁剪过的构造响应，这里按「无可解析号」
+          # 处理——与上面的「解析失败」刻意区分，避免把结构异常和「没有附件」混为一类。
+          if ! ASSET_NAMES=$(printf '%s' "$RELEASES" | jq -r '.[] | (.assets // [])[].name'); then
+            echo "::error::解析 Release 附件名失败（assets 字段结构异常），无法推算已发布最大 versionCode"
+            exit 1
+          fi
+          MAX_PUBLISHED=$(printf '%s\n' "$ASSET_NAMES" | grep -oE -- '-vc[0-9]+' | sed 's/-vc//' | sort -n | tail -1 || true)
+          MAX_PUBLISHED=${MAX_PUBLISHED:-0}
+
+          if ! RUN_NUMBERS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --paginate \
+               --jq '.workflow_runs[] | select(.name == "Build") | .run_number' 2>"$ERR"); then
+            echo "::error::读取 Build 运行记录失败（gh api 退出非 0）：$(tr '\n' ' ' < "$ERR" | head -c 500)"
+            exit 1
+          fi
+          BUILD_MAX=$(printf '%s\n' "$RUN_NUMBERS" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          if [ -z "$BUILD_MAX" ]; then
+            # 两种成因都要写出来：查错方向完全不同，只提示「workflow 名称被改」会把人带去改名字。
+            echo "::error::Build 运行记录里取不到 run_number。常见成因：① 本仓库从未跑过 Build 工作流（main 只推过被 paths-ignore 跳过的文档提交）；② Build 工作流名称被改过，name == \"Build\" 匹配不到。"
+            exit 1
+          fi
+
+          RAW=$(( BUILD_MAX + REL_COUNT + 1 ))
+          NEXT=$RAW
+          if [ "$NEXT" -le "$MAX_PUBLISHED" ]; then
+            echo "::warning::推算号 $NEXT 未超过已发布最大 $MAX_PUBLISHED（Build 记录或 Release 列表不一致），回退到 $MAX_PUBLISHED+1"
+            NEXT=$(( MAX_PUBLISHED + 1 ))
+          fi
+          # 兜底只改注入号、不改 RAW：Verify 的「RAW > 快照 MAX」断言仍会失败，
+          # 所以号段真的不一致时发布会在这里之后被拦下，不会拿一个可能撞号的号发出去。
+          echo "KOIL_CI_VERSION_CODE=$NEXT" >> "$GITHUB_ENV"
+          echo "KOIL_CI_VERSION_CODE_RAW=$RAW" >> "$GITHUB_ENV"
+          echo "KOIL_CI_MAX_PUBLISHED=$MAX_PUBLISHED" >> "$GITHUB_ENV"
+          echo "versionCode = Build 最大 $BUILD_MAX + 已发布 $REL_COUNT 版 + 1 = $NEXT（原始规划号 $RAW，已发布最大 $MAX_PUBLISHED）"
+
+      - name: Build Release APK
+        # 重试包装：规则与 android-build.yml 一致（Build #73 依赖解析抖动事故的防再发）
+        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --no-daemon --console=plain
+
+      # 发布闸门②：产物必须是正式证书签名；同时校验 tag 格式、tag 与 versionName 一致、
+      # 版本不低于 1.0.0 且严格高于已有最高 tag、tag 提交是 main 祖先、同名 Release 不存在、
+      # versionCode 不得低于已发布最大值、KOIL_RELEASE_DATE 等于 tag 提交日期（或次日）。
+      # 全部放在 Publish 之前，任何一项不符都不会有包流到公开渠道。
+      - name: Verify release signing and tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          APKSIGNER=$(ls -1 "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::未找到 apksigner（$SDK_ROOT/build-tools/*/apksigner）"
+            exit 1
+          fi
+          AAPT2=$(ls -1 "$SDK_ROOT"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::未找到 aapt2（$SDK_ROOT/build-tools/*/aapt2）"
+            exit 1
+          fi
+          VC=$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          if [ -z "$VC" ]; then
+            echo "::error::无法从 APK 读取 versionCode"; exit 1
+          fi
+          echo "VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          EXPECTED="cc962f1e2524ba8273c9d668436e9926d8a056e49b816e680c730518d46ffe4b"
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
+          ACTUAL=$(printf '%s\n' "$CERT_OUT" | sed -n 's/^.*SHA-256 digest: //p' | sed -n '1p' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::release APK 证书指纹不符：期望 $EXPECTED，实际 ${ACTUAL:-<空>}（很可能是 debug 签名）"
+            exit 1
+          fi
+          echo "签名指纹校验通过：$ACTUAL"
+
+          # versionCode 双断言，两个基准都取 Resolve 步骤的快照，本步骤不再现场重查：
+          #   ① APK 里的号必须等于 Resolve 规划号 —— 拦手工指号、env 未注入、aapt 读错；
+          #   ② 原始规划号（抬号前的 RAW）必须高于构建开始时的已发布最大 —— 拦 Build 记录 /
+          #      Release 列表被读成 0、号段规则写错。
+          # ② 之所以比 RAW 而不是比 NEXT：兜底会把异常号抬到 MAX+1，拿抬号后的值来比恒成立、
+          # 形同没有断言，正是要拦的「号段塌陷」反而漏过。
+          PLANNED="${KOIL_CI_VERSION_CODE:-}"
+          RAW="${KOIL_CI_VERSION_CODE_RAW:-}"
+          SNAPSHOT_MAX="${KOIL_CI_MAX_PUBLISHED:-}"
+          if [ -z "$PLANNED" ] || [ -z "$RAW" ] || [ -z "$SNAPSHOT_MAX" ]; then
+            echo "::error::versionCode 快照未注入（PLANNED=${PLANNED:-<空>} RAW=${RAW:-<空>} MAX=${SNAPSHOT_MAX:-<空>}），Resolve 步骤是否被跳过？"
+            exit 1
+          fi
+          if [ "$VC" != "$PLANNED" ]; then
+            echo "::error::APK versionCode $VC ≠ 规划号 $PLANNED（app/build.gradle.kts 是否被手工指号，或 aapt 读取异常）"
+            exit 1
+          fi
+          echo "versionCode 与规划号一致：$VC"
+
+          # 发布日期一致性：「发布日期」是手工常量（app/build.gradle.kts 的 KOIL_RELEASE_DATE），
+          # 发版时忘了改就会让关于页写错日期，而且没有任何东西会拦住这件事。
+          # 与 tag 指向 commit 的日期比对：允许 commit 当天或次日，覆盖「23:59 bump / 00:10 打 tag」
+          # 这类跨天发版。tag 本身是纯版本号（V1.1.17），不含日期，所以只能比 commit 日期。
+          #
+          # 取值必须锚定 buildConfigField 那一行：早先写成 `grep -m1 'KOIL_RELEASE_DATE.*'`，
+          # 取的是文件里第一个含这个字面量的行 —— 谁在常量上方加一句提到该名字的注释，
+          # 就会误取、误报，且报错为空。
+          # `|| true` 不是保险：Actions 的 bash 是 `-eo pipefail`，取值失败会让整条赋值返回非 0，
+          # set -e 当场终止，下面 [ -z ] 那段就成了永远执行不到的死代码。
+          REL_DATE=$(grep -m1 -oE '^[[:space:]]*buildConfigField\("String",[[:space:]]*"KOIL_RELEASE_DATE",[[:space:]]*"\\?"[0-9]{4}-[0-9]{2}-[0-9]{2}' app/build.gradle.kts \
+            | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          if [ -z "$REL_DATE" ]; then
+            echo "::error::app/build.gradle.kts 里找不到 buildConfigField 形式的 KOIL_RELEASE_DATE（日期需写成 YYYY-MM-DD）"
+            exit 1
+          fi
+          TAG_COMMIT_DATE=$(TZ=Asia/Shanghai git log -1 --format=%cd --date=format:'%Y-%m-%d' "$GITHUB_SHA")
+          LATEST_ALLOWED=$(TZ=Asia/Shanghai date -d "$TAG_COMMIT_DATE +1 day" +%Y-%m-%d)
+          if [ "$REL_DATE" != "$TAG_COMMIT_DATE" ] && [ "$REL_DATE" != "$LATEST_ALLOWED" ]; then
+            echo "::error::KOIL_RELEASE_DATE=$REL_DATE 与 tag 提交日期 $TAG_COMMIT_DATE 不符（允许 $TAG_COMMIT_DATE 或 $LATEST_ALLOWED）—— 发版前是否忘了改发布日期？"
+            exit 1
+          fi
+          echo "发布日期与 tag 提交日期一致：$REL_DATE"
+          if [ "$RAW" -le "$SNAPSHOT_MAX" ]; then
+            echo "::error::原始规划号 $RAW ≤ 构建开始时已发布最大 $SNAPSHOT_MAX（Build 记录或 Release 列表是否被读成 0？号段规则是否被改动？）"
+            exit 1
+          fi
+          echo "versionCode 校验通过：$VC（原始规划号 $RAW > 构建开始时已发布最大 $SNAPSHOT_MAX）"
+
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::tag 格式必须是 V数字.数字.数字，实际是 $TAG"; exit 1; }
+          VN=$(awk -F'"' '/^[[:space:]]*versionName[[:space:]]*=/ {print $2; exit}' app/build.gradle.kts)
+          [ "$VN" = "${TAG#V}" ] || {
+            echo "::error::tag $TAG 与 versionName ${VN:-<空>} 不一致，先改 app/build.gradle.kts"; exit 1; }
+          if [ "$(printf '%s\n%s\n' "1.0.0" "$VN" | sort -V | tail -1)" != "$VN" ]; then
+            echo "::error::项目以 1.0.0 为起点，禁止发布更低版本（$VN）"; exit 1
+          fi
+          LATEST=$(git tag --list 'V*' --sort=-v:refname | grep -v -x "$TAG" | head -1 || true)
+          if [ -n "$LATEST" ]; then
+            PREV="${LATEST#V}"
+            if [ "$VN" = "$PREV" ] || [ "$(printf '%s\n%s\n' "$PREV" "$VN" | sort -V | tail -1)" != "$VN" ]; then
+              echo "::error::禁止版本回退：$VN 必须严格高于已有最高 tag $PREV"; exit 1
+            fi
+          fi
+          if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+            echo "::error::无法解析 origin/main，无法确认 tag 提交在 main 上"; exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::tag 指向的提交不是 main 的祖先，请先合并 main 再打 tag"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG 已存在，重复推同名 tag 会覆盖附件，请换新版本号"; exit 1
+          fi
+          echo "tag 校验通过：$TAG（versionName $VN）"
+
+      # 自动发布 Release，附件即 APK 原文件，直接下载无需解压。
+      # 附件名带 versionCode（-vcN），既是给用户的第二重标识，也是下一次发布
+      # 「versionCode 只许向前」断言的比对依据，无需下载 APK 即可读取。
+      - name: Rename APK for release
+        run: cp app/build/outputs/apk/release/app-release.apk "KOiL-${GITHUB_REF_NAME}-vc${VERSION_CODE}-release.apk"
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: KOiL-*.apk
+          generate_release_notes: true
+
+      # 镜像到 Gitee Release：给国内提供直连下载通道。实现与清理策略全部在
+      # .github/scripts/gitee-mirror.sh —— 与 gitee-mirror.yml 的手动补传共用同一份，
+      # 避免自动镜像与补传两条路径各自漂移。脚本自身保证任何失败只 warning 不阻断，
+      # 所以这里不需要 continue-on-error。
+      - name: Mirror APK to Gitee Release
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ secrets.GITEE_OWNER }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+          # 保留最近 N 个版本，超出的进清理候选。
+          GITEE_MIRROR_KEEP: "5"
+          # 清理已启用：keep=5，超出部分按版本号（sort -V）从旧到新删除。
+          #
+          # 为什么现在就敢开：Gitee 目前 2 条（V1.1.6 / V1.1.7），本次发布后 3 条，
+          # DEL_N = 3 - 5 < 0，仍会走「无需清理」早退，一条都不会删。真正第一次删除
+          # 要等到第 6 条。在这个窗口改，风险为零 —— 删错也能 dispatch 补传（一次约
+          # 8 分钟上传，代价可控）。
+          #
+          # 反面：一直留 "true"，「自动清理」就永远不生效，每次都得人去改 workflow，
+          # 那不叫自动清理，叫手动任务。
+          #
+          # 注意：这是自动发版链的默认值；gitee-mirror.yml 的 inputs.dry_run 是手动
+          # dispatch 的输入（默认 true），两者语义不同，改一处不影响另一处。
+          GITEE_MIRROR_DRY_RUN: "false"
+        run: bash .github/scripts/gitee-mirror.sh "KOiL-${GITHUB_REF_NAME}-vc${VERSION_CODE}-release.apk" "${GITHUB_REF_NAME}"

@@ -1,0 +1,188 @@
+package com.llpop.koil.ui.component
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.llpop.koil.R
+import com.llpop.koil.data.update.AboutCapsuleState
+import com.llpop.koil.data.update.AboutUpdateStatus
+import com.llpop.koil.data.update.UpdateDownloadState
+import com.llpop.koil.data.update.resolveCapsuleState
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.llpop.koil.ui.theme.KOiLType
+
+/** 胶囊宽度占屏宽的比例（图二实测 63%，用比例而不是写死 dp：小屏不溢出、大屏不变形） */
+// internal 而不是 private：关于页的状态行进度条要跟这个胶囊同宽，
+ // 两处各写一个 0.63f 迟早会漂移
+internal const val ACTION_WIDTH_FRACTION = 0.63f
+
+/** 胶囊高度 52dp，圆角取它的一半 → 左右两端是完整半圆（纯胶囊形） */
+private val ACTION_HEIGHT = 52.dp
+private val ACTION_CORNER = ACTION_HEIGHT / 2
+
+/** 进度条粗细：比分割线（1dp）厚，比文字笔画细，"看得见但不抢戏" */
+
+/**
+ * 关于页的胶囊按钮 + 下载进度条。
+ *
+ * 五形态 / 六条触发路径（全部由外部状态推导，组件本身不持有业务状态）：
+ * - 没有比本机新的版本 → 不显示（[status] 不是 Newer 时直接 return）
+ * - 有新版未下载 → 「有新版本」，点击开始下载
+ * - 下载中 → 写「取消下载」+ 进度条 + 百分比，点下去即取消（服务端不支持 Range，取消=重下）
+ * - 下载完成（[readyTag] 与当前 tag 相同）→ 「安装最新版」，点击拉起安装器
+ * - 已下载但包被删 / 又出新版 → [readyTag] 对不上，退回「有新版本」
+ * - 下载失败 → 「下载失败」，点击重试
+ */
+@Composable
+fun KoilAboutUpdateButton(
+    status: AboutUpdateStatus,
+    downloadState: UpdateDownloadState,
+    /** 已落地的包对应的 tag（[com.llpop.koil.data.update.ApkUpdater.readyTag] 的快照） */
+    readyTag: String?,
+    /**
+     * 额外视为「下载失败」。用于「直链还没就绪 → 就地重查一次 → 仍拿不到」这条路径：
+     * 那是下载侧的失败，但 [status] 仍是 Newer（版本确实存在），不能因此把胶囊整个藏掉。
+     */
+    extraFailed: Boolean,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onInstall: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 与下方信息卡同一套毛玻璃：不传则退回实心 surfaceContainer */
+    blurBackdrop: LayerBackdrop? = null,
+) {
+    val capsule = resolveCapsuleState(status, downloadState, readyTag, extraFailed)
+    if (capsule == AboutCapsuleState.Hidden) return
+
+    val label = when (capsule) {
+        AboutCapsuleState.Failed -> stringResource(R.string.koil_about_action_failed)
+        AboutCapsuleState.Install -> stringResource(R.string.koil_about_action_install)
+        // 下载中写「取消下载」：这一格是可点的，文案必须说清点下去会发生什么。
+        // 不写「下载中」是因为进度条与百分比已经说了这件事，重复一次只占位置。
+        AboutCapsuleState.Downloading -> stringResource(R.string.koil_about_action_cancel_download)
+        else -> stringResource(R.string.koil_about_action_newer)
+    }
+    val onClick = when (capsule) {
+        AboutCapsuleState.Downloading -> onCancel
+        AboutCapsuleState.Failed -> onRetry
+        AboutCapsuleState.Install -> onInstall
+        else -> onDownload
+    }
+
+    // 底走全 App 唯一原语：官方 puredThinGlass 材质 + 全站那条描边。
+    // 不再是「本页单独传半径/混色」——材质档与深浅由 material 自己定，
+    // 这样关于页的胶囊与卡片、底栏是同一套底。
+    val actionShape = remember { GlassShape(ACTION_CORNER) }
+    val glassSurface = if (blurBackdrop != null) {
+        Modifier.koilGlassPanelSurface(
+            shape = actionShape,
+            backdrop = blurBackdrop,
+        )
+    } else {
+        null
+    }
+    // 关玻璃：走统一兜底（实底 + 描边 + 阴影），替掉 Button 自绘的纯实色底
+    val glassFallback = if (blurBackdrop == null || glassSurface == null) {
+        Modifier.koilGlassFallbackSurface(actionShape)
+    } else {
+        null
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Button(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth(ACTION_WIDTH_FRACTION)
+                .then(glassSurface ?: glassFallback ?: Modifier),
+            cornerRadius = ACTION_CORNER,
+            minHeight = ACTION_HEIGHT,
+            colors = ButtonDefaults.buttonColors(
+                // 底色必须透明，否则 Button 自绘的实色会把采样结果整块盖掉（信息卡踩过同一个坑）
+                // 兜底也已经由原语铺了 surfaceContainer 实底，这里必须同样透明，
+                // 否则会叠出第二层实色、把描边和阴影盖掉
+                color = if (glassSurface != null || glassFallback != null) Color.Transparent
+                else MiuixTheme.colorScheme.surfaceContainer,
+                contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
+            ),
+        ) {
+            Text(
+                text = label,
+                fontSize = KOiLType.Headline,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        // 进度条不再挂在这里：它挪到 hero 的「状态文案那一行」（见 AboutScreen 的
+        // DownloadProgressLine）。胶囊槽位因此从 89dp 收回 52dp，下载前后 hero 高度都不变。
+    }
+}
+
+/**
+ * 关于页的两行信息卡：「应用版本」「发布日期」。
+ *
+ * 都是 `showArrow = false`：这两行不是"跳出去"的入口，
+ * 右箭头会让人以为点了要打开别处（「应用版本」点了只是就地检查更新）。
+ */
+@Composable
+fun KoilAboutInfoCard(
+    versionName: String,
+    versionCode: Int,
+    releaseDate: String,
+    onCheck: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 照官方关于页范式（AboutScreen 分组卡）：不再自采样 —— GlassCard 只铺一层半透明填充，
+    // 透出页面底下的动效背景，模糊由页面的采样层承担，卡片自己不再挂 textureBlur。
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        // 用 BasicComponent 而不是 ArrowPreference：后者把右箭头画死在 endActions 里，
+        // 关不掉；这两行不是「跳出去」的入口（「应用版本」点了只是就地检查），不能带箭头。
+        BasicComponent(
+            title = stringResource(R.string.koil_about_app_version),
+            endActions = {
+                Text(
+                    text = stringResource(
+                        R.string.koil_set_about_version,
+                        versionName,
+                        versionCode,
+                    ),
+                    fontSize = KOiLType.BodyLarge,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            },
+            onClick = onCheck,
+        )
+        BasicComponent(
+            title = stringResource(R.string.koil_about_release_date),
+            endActions = {
+                Text(
+                    text = releaseDate,
+                    fontSize = KOiLType.BodyLarge,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            },
+            // 纯展示行：不传 onClick（源码签名是 click 可空的 `(() -> Unit)? = null`），
+            // 而不是塞一个空 lambda —— 后者会让 TalkBack 把它读成一个点了没反应的按钮
+        )
+    }
+}

@@ -1,0 +1,528 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="koil_app_name">KOiL</string>
+
+    <!-- ===== 底部導航 ===== -->
+    <string name="koil_nav_add">首頁</string>
+    <string name="koil_nav_overview">數據</string>
+    <string name="koil_nav_settings">設定</string>
+
+    <!-- ===== 通用按鈕 ===== -->
+    <string name="koil_common_cancel">取消</string>
+    <string name="koil_common_confirm">確定</string>
+    <string name="koil_common_save">儲存</string>
+
+    <!-- ===== 錄入頁 ===== -->
+    <string name="koil_add_title">KOiL</string>
+    <string name="koil_add_grade_title">油品規格</string>
+    <string name="koil_add_grade_gasoline">%1$s# 汽油</string>
+    <string name="koil_add_grade_diesel">0# 柴油</string>
+    <string name="koil_add_field_mileage">本次里程 (km)</string>
+    <string name="koil_add_field_oil_amount">加油量 (L)</string>
+    <string name="koil_add_full_tank">本次加滿（跳槍）</string>
+    <string name="koil_add_full_tank_hint">未加滿的記錄將在下次加滿後統一結算油耗</string>
+    <string name="koil_add_field_payable">應付金額 (元)</string>
+    <string name="koil_add_field_actual">實付金額 (元)</string>
+    <string name="koil_add_adding">新增中…</string>
+    <string name="koil_add_add_record">+ 新增記錄</string>
+    <string name="koil_add_pick_province">選擇省份</string>
+    <string name="koil_add_latest_price_title">最新油價</string>
+    <string name="koil_add_locate_cd">定位</string>
+    <string name="koil_add_locate_switched">已切換到%1$s</string>
+    <string name="koil_add_suggest_early">建議提前加油</string>
+    <string name="koil_add_suggest_wait">建議降價後加油</string>
+    <string name="koil_add_suggest_stranded">本輪預計擱淺</string>
+    <string name="koil_add_window_prefix">下輪調價窗口 %1$s 24:00</string>
+    <string name="koil_add_forecast_mech_up">機制預測：上調約 %1$s 元/噸</string>
+    <string name="koil_add_forecast_mech_down">機制預測：下調約 %1$s 元/噸</string>
+    <string name="koil_add_forecast_mech_stranded">機制預測：擱淺（幅度約 %1$s 元/噸）</string>
+    <string name="koil_add_forecast_single_up">單日參考：上調約 %1$s 元/噸</string>
+    <string name="koil_add_forecast_single_down">單日參考：下調約 %1$s 元/噸</string>
+    <string name="koil_add_forecast_per_liter_up">（折合約漲 %1$.2f 元/升）</string>
+    <string name="koil_add_forecast_per_liter_down">（折合約降 %1$.2f 元/升）</string>
+    <string name="koil_add_forecast_caveat">最終調整以發改委公告為準</string>
+    <string name="koil_add_forecast_caveat_inline">（以發改委公告為準）</string>
+    <string name="koil_add_forecast_as_of">資料截至 %1$s</string>
+    <string name="koil_add_forecast_sample">已計入 %1$d 個交易日</string>
+    <string name="koil_add_forecast_meta_sep">" · "</string>
+    <string name="koil_add_forecast_fx_pending">匯率獲取中，暫無法測算</string>
+    <string name="koil_add_forecast_fx_stale">匯率資料較舊（超 90 天未更新）</string>
+    <string name="koil_add_unit_per_liter">元/升</string>
+    <string name="koil_add_last_refuel">上次加油</string>
+    <string name="koil_add_no_record">暫無記錄</string>
+    <string name="koil_add_apply_last">一鍵沿用</string>
+    <string name="koil_add_date">加油日期</string>
+
+    <!-- 預檢消息 -->
+    <string name="koil_precheck_default">填寫里程、加油量和實付金額後自動預檢</string>
+    <string name="koil_precheck_duplicate">與已有記錄重複（同日同里程），無法新增</string>
+    <string name="koil_precheck_mileage_decreased">里程小於上次記錄 %1$d km，請確認</string>
+    <string name="koil_precheck_over_payable">實付金額大於應付金額，請確認</string>
+    <string name="koil_precheck_over_tank">加油量超過油箱容量 %1$dL，請確認</string>
+    <string name="koil_precheck_deviation">油價偏差 %1$.1f%%，請確認後新增</string>
+    <string name="koil_precheck_ready">預檢通過 · 距上次加油您行駛 %1$.0f 公里，本次加油優惠 %2$.2f 元</string>
+    <string name="koil_precheck_added">已新增，繼續錄入下一筆</string>
+    <string name="koil_precheck_add_failed_generic">新增失敗，請重試</string>
+    <!-- 定位權限提醒 -->
+    <string name="koil_add_loc_permission_title">需要定位權限</string>
+    <string name="koil_add_loc_permission_message">定位到您目前所在省份需要位置權限，是否允許存取？</string>
+    <string name="koil_add_loc_grant">前往授權</string>
+    <string name="koil_add_loc_cancel">取消</string>
+
+    <!-- ===== 總覽頁 ===== -->
+    <string name="koil_ov_title">數據總覽</string>
+    <string name="koil_range_all">全部</string>
+    <string name="koil_range_year">今年</string>
+    <string name="koil_range_6m">近6月</string>
+    <string name="koil_range_3m">近3月</string>
+    <string name="koil_ov_history">加油歷史</string>
+    <string name="koil_ov_empty_title">暫無加油記錄</string>
+    <string name="koil_ov_empty_action">去錄入</string>
+    <string name="koil_ov_backfill">補錄</string>
+    <string name="koil_ov_month_count">%1$d筆</string>
+    <plurals name="koil_ov_month_summary">
+    <item quantity="other">%1$d筆 · 共 ¥%2$s · %3$sL</item>
+    </plurals>
+    <string name="koil_ov_first_tag">首次記錄</string>
+    <string name="koil_ov_detail_this">本區間</string>
+    <string name="koil_ov_detail_avg">近%1$d次均值</string>
+    <string name="koil_ov_detail_saved">較油站單價已省 ¥%1$s</string>
+    <string name="koil_ov_detail_over">較油站單價多付 ¥%1$s</string>
+    <string name="koil_back">返回</string>
+    <string name="koil_back_to_top">返回頂部</string>
+    <string name="koil_ov_backfill_title">補錄加油記錄</string>
+    <string name="koil_ov_grade">油品規格</string>
+    <string name="koil_ov_field_province">加油省份</string>
+    <string name="koil_ps_payable_actual">應付 ¥%1$.2f · 實付 ¥%2$.2f</string>
+    <string name="koil_ps_savings">優惠 ¥%1$.2f（%2$.1f%%）</string>
+    <string name="koil_ps_overpay">多付 ¥%1$.2f</string>
+    <string name="koil_ps_no_savings">無優惠</string>
+    <string name="koil_ps_actual_unit">實際單價 ¥%1$.2f/L</string>
+    <string name="koil_ps_ref_price">參考價 ¥%1$.2f/L</string>
+    <string name="koil_ps_save_per_l">省 ¥%1$.2f/L（%2$.1f%%）</string>
+    <string name="koil_ps_dear_per_l">貴 ¥%1$.2f/L（%2$.1f%%）</string>
+    <string name="koil_ps_match_ref">與參考價一致</string>
+    <string name="koil_stat_avg_consumption">平均油耗</string>
+    <string name="koil_stat_cost_per_km">每公里成本</string>
+    <string name="koil_stat_cost_unit">元/km</string>
+    <string name="koil_stat_total_mileage">總里程</string>
+    <string name="koil_stat_total_oil">總加油量</string>
+    <string name="koil_stat_total_cost">總實付</string>
+    <string name="koil_stat_avg_price">平均油價</string>
+    <string name="koil_ov_flat">持平</string>
+    <string name="koil_ov_spark_label">油耗走勢</string>
+    <string name="koil_ov_spark_range">近 %1$d 次 · %2$s ~ %3$s</string>
+    <string name="koil_ov_avg_distance_line">均距 %1$d km</string>
+    <string name="koil_stat_price_unit_long">元/L</string>
+    <plurals name="koil_ov_total_count">
+    <item quantity="other">共 %1$d 次加油</item>
+    </plurals>
+    <plurals name="koil_ov_abnormal_count">
+    <item quantity="other">%1$d 筆異常油耗記錄</item>
+    </plurals>
+    <string name="koil_ov_stable_inline">油耗穩定</string>
+    <string name="koil_ov_stable_all">至今無異常</string>
+    <string name="koil_ov_stable_year">今年無異常</string>
+    <string name="koil_ov_stable_6m">近6個月無異常</string>
+    <string name="koil_ov_stable_3m">近3個月無異常</string>
+    <string name="koil_ov_abnormal_peak">最高 %1$s · 最近 %2$s L/100km</string>
+    <string name="koil_ov_detail_go">查看明細</string>
+    <string name="koil_ov_abnormal_detail_title">油耗異常明細（%1$d 筆）</string>
+    <string name="koil_ov_abnormal_high">偏高</string>
+    <string name="koil_ov_abnormal_low">偏低</string>
+    <string name="koil_ov_oil_days">%1$d 天</string>
+    <string name="koil_ov_current_mileage">當前里程 %1$d</string>
+    <string name="koil_ov_first_record">首次記錄，油耗與里程將在下次加油後計算</string>
+    <string name="koil_ov_range_line">里程 %1$d → %2$d</string>
+    <string name="koil_ov_distance_pill">%1$dkm</string>
+    <string name="koil_ov_grade_pill">%1$s# · %2$sL</string>
+    <string name="koil_ov_unit_price_actual">實付單價 ¥%1$s/L</string>
+    <string name="koil_ov_unit_price_station">油站單價 ¥%1$s/L</string>
+    <string name="koil_ov_pending_settle">未加滿 · 待下次加滿後結算（已累計 %1$d 次 / %2$s L / %3$s 元）</string>
+    <string name="koil_ov_pending_merged">未加滿 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km）</string>
+    <string name="koil_ov_pending_merged_short">未加滿 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km，短途參考）</string>
+    <string name="koil_ov_same_point_settle">同點加油 · 未結算（已累計 %1$d 次 / %2$s L / %3$s 元）</string>
+    <string name="koil_ov_same_point_merged">同點加油 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km）</string>
+    <string name="koil_ov_same_point_merged_short">同點加油 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km，短途參考）</string>
+    <string name="koil_ov_no_base">暫無滿油基準，待加滿後開始結算</string>
+    <string name="koil_ov_base_set">已建立滿油基準，待下次加滿後結算</string>
+    <string name="koil_ov_short_interval_tag">短途參考</string>
+    <string name="koil_ov_long_term_avg">長期平均，非單段</string>
+    <string name="koil_ov_distance_anomaly">里程數據異常，無法計算油耗</string>
+    <string name="koil_ov_edit">編輯</string>
+    <string name="koil_ov_delete">刪除</string>
+    <string name="koil_ov_delete_confirm_title">確定要刪除這筆加油紀錄嗎？</string>
+    <string name="koil_ov_delete_confirm_sub">此操作無法復原</string>
+    <string name="koil_ov_delete_confirm">刪除</string>
+    <string name="koil_ov_bf_before_first">補錄不能早於你的第一筆記錄</string>
+    <string name="koil_ov_bf_dup">該日期和里程的加油記錄已存在，請勿重複提交</string>
+    <string name="koil_ov_bf_ready">校驗通過，可以補錄</string>
+    <string name="koil_ov_edit_ready">校驗通過，可以儲存</string>
+    <string name="koil_ov_payable_pending">待計算</string>
+    <string name="koil_ov_save_failed">儲存失敗，請重試</string>
+    <string name="koil_ov_bf_mileage_range">本區間可輸入里程：%1$d ~ %2$d km</string>
+    <string name="koil_ov_bf_mileage_range_min">本區間可輸入里程：≥ %1$d km</string>
+    <string name="koil_ov_bf_mileage_range_max">本區間可輸入里程：≤ %1$d km</string>
+    <string name="koil_ov_bf_mileage_prev">與%1$s記錄(%2$.0f km)衝突：補錄里程需大於%2$.0f km</string>
+    <string name="koil_ov_bf_mileage_next">與%1$s記錄(%2$.0f km)衝突：補錄里程需小於%2$.0f km</string>
+    <string name="koil_ov_edit_title">編輯記錄</string>
+    <string name="koil_ov_month_title">%1$d年%2$d月</string>
+    <string name="koil_ov_md_date">%1$d月%2$d日</string>
+
+    <!-- ===== 設定頁 ===== -->
+    <string name="koil_set_title">設定</string>
+    <string name="koil_set_section_appearance">外觀預設</string>
+    <string name="koil_set_appearance">主題設定</string>
+    <string name="koil_set_more">一般設定</string>
+    <string name="koil_set_section_preset">初始預設</string>
+    <string name="koil_set_more_sub">外觀、錄入與互動</string>
+    <string name="koil_set_section_theme">介面預設</string>
+    <string name="koil_set_language">語言設定</string>
+    <string name="koil_set_section_pref">錄入預設</string>
+    <string name="koil_set_section_notify">訊息推送</string>
+    <string name="koil_set_floating_style">懸浮樣式</string>
+    <string name="koil_set_blur">玻璃效果</string>
+    <string name="koil_set_blur_sub">啟用玻璃材質效果</string>
+    <string name="koil_set_pager_gesture">切換手勢</string>
+    <string name="koil_pager_gesture_cross_axis">跨軸攔截</string>
+    <string name="koil_pager_gesture_native">預設手勢</string>
+    <string name="koil_set_predictive_back">預測手勢</string>
+    <string name="koil_set_predictive_back_sub">啟用預測性返回動畫效果</string>
+    <string name="koil_style_miuix">玻璃</string>
+    <string name="koil_style_ios">iOS風格（液態玻璃）</string>
+    <string name="koil_set_section_interaction">互動預設</string>
+    <string name="koil_set_section_calc">閾值與容量</string>
+    <string name="koil_set_default_province">預設省份</string>
+    <string name="koil_set_default_province_sum">油價查詢與定位 · %1$s</string>
+    <string name="koil_set_default_grade">預設油號</string>
+    <string name="koil_set_default_grade_sum">新建記錄時預選 %1$s#</string>
+    <string name="koil_set_tank">預設油箱容量</string>
+    <string name="koil_set_tank_sub_fmt">當前設為 %1$dL · 超量錄入校驗</string>
+    <string name="koil_set_keep_grade">沿用油號</string>
+    <string name="koil_set_keep_grade_sub">錄入自動帶出</string>
+    <string name="koil_set_abnormal">異常油耗閾值</string>
+    <string name="koil_set_abnormal_sum">偏離平均值±%1$d%%標記異常</string>
+    <string name="koil_set_deviation">價格偏差閾值</string>
+    <string name="koil_set_deviation_sum">實付單價偏離參考價±%1$d%%</string>
+    <string name="koil_set_price_alert">調價提醒</string>
+    <string name="koil_set_price_alert_sub">首頁顯示下一個調價日、預測與折合</string>
+    <string name="koil_set_section_price_db">油價資料庫</string>
+    <string name="koil_pdb_provinces">省份</string>
+    <string name="koil_pdb_grades">油號</string>
+    <string name="koil_pdb_adjustments">調價</string>
+    <string name="koil_pdb_records">記錄</string>
+    <string name="koil_pdb_update_now">立即更新</string>
+    <string name="koil_set_data_io_title">匯出與備份</string>
+    <string name="koil_set_data_io_sub">加油記錄、油價歷史與完整備份</string>
+    <string name="koil_set_section_data">資料與同步</string>
+    <string name="koil_set_location">自動定位</string>
+    <string name="koil_set_location_sub">自動識別省份</string>
+    <string name="koil_set_eia_key_title">API（EIA）</string>
+    <string name="koil_set_eia_key_sub">原油源·金鑰可修改·留空降級騰訊源</string>
+    <string name="koil_set_export_records">匯出加油記錄</string>
+    <string name="koil_set_import_records">匯入加油記錄</string>
+    <string name="koil_set_backup">完整備份</string>
+    <string name="koil_set_export_price_history">匯出油價歷史</string>
+    <string name="koil_set_crash_log">崩潰日誌</string>
+    <string name="koil_set_crash_log_sub">閃退自動記錄 · 僅存本機 · 保留 10 條</string>
+    <plurals name="koil_set_crash_count">
+    <item quantity="other">%1$d 條記錄</item>
+    </plurals>
+    <string name="koil_set_crash_none">暫無崩潰記錄</string>
+    <string name="koil_set_crash_export">匯出</string>
+    <string name="koil_set_crash_export_ok">已匯出到下載目錄：KOiL-crash.txt</string>
+    <string name="koil_set_crash_export_fail">匯出失敗，請重試</string>
+    <string name="koil_set_crash_clear">清空</string>
+    <string name="koil_set_crash_cleared">已清空</string>
+    <string name="koil_set_restore">還原備份</string>
+    <string name="koil_import_tab_short_valid">有效</string>
+    <string name="koil_import_tab_short_dup">重複</string>
+    <string name="koil_import_tab_short_conflict">里程</string>
+    <string name="koil_import_tab_short_error">錯誤</string>
+    <string name="koil_import_tab_valid">有效 (%1$d)</string>
+    <string name="koil_import_tab_dup">重複 (%1$d)</string>
+    <string name="koil_import_tab_conflict">里程衝突 (%1$d)</string>
+    <string name="koil_import_tab_error">錯誤 (%1$d)</string>
+    <string name="koil_import_title">匯入預覽</string>
+    <string name="koil_import_no_data">無資料</string>
+    <string name="koil_import_confirm">匯入 %1$d 筆</string>
+    <string name="koil_theme_system">跟隨系統</string>
+    <string name="koil_theme_light">淺色主題</string>
+    <string name="koil_theme_dark">深色主題</string>
+    <string name="koil_lang_system">跟隨系統</string>
+    <string name="koil_lang_zh_cn">简体中文</string>
+    <string name="koil_lang_zh_tw">繁體中文</string>
+    <string name="koil_lang_en">English</string>
+
+    <!-- ===== ViewModel 結果消息 ===== -->
+    <string name="koil_msg_pdb_update_failed">更新失敗：%1$s</string>
+    <string name="koil_msg_pdb_busy">油價庫正在背景更新，稍等一下再看</string>
+    <plurals name="koil_msg_pdb_update_ok">
+        <item quantity="other">已核驗，入庫 %1$d 筆</item>
+    </plurals>
+    <string name="koil_msg_pdb_update_none">已核驗，無新增</string>
+    <!-- 多源一致性（锚点/今日价来源快照） -->
+    <string name="koil_pdb_sync_sources">同步來源：%1$s</string>
+    <string name="koil_pdb_not_checked">尚未檢測</string>
+    <string name="koil_pdb_db_title_short">資料庫</string>
+    <string name="koil_pdb_line_adjusted">%1$s 起生效 · 92# ¥%2$s</string>
+    <string name="koil_pdb_line_stranded">%1$s 擱淺 · %2$s 起維持 ¥%3$s</string>
+    <string name="koil_pdb_line_stranded_short">%1$s 擱淺</string>
+    <string name="koil_pdb_line_missing">%1$s 視窗尚無紀錄 · 待補灌或核驗</string>
+    <string name="koil_pdb_countdown">%1$s 起調價 · 還有 %2$s</string>
+    <string name="koil_pdb_countdown_today">今晚 24:00 調價視窗</string>
+    <string name="koil_pdb_countdown_passed">本期視窗已開 · 等下一次發布</string>
+    <string name="koil_pdb_dur_dh">%1$d 天 %2$d 時</string>
+    <string name="koil_pdb_dur_hm">%1$d 時 %2$d 分</string>
+    <string name="koil_pdb_dur_m">%1$d 分</string>
+    <string name="koil_pdb_checked">最近檢查 %1$s</string>
+    <string name="koil_pdb_yesterday">昨天 %1$s</string>
+
+    <!-- 上次核对结论（结构化 PriceDbOutcome 的展示文案） -->
+    <string name="koil_pdb_outcome_no_province">核對失敗：省份清單為空</string>
+    <string name="koil_pdb_outcome_fetch_failed">核對失敗：即時油價不可用（%1$s）</string>
+    <string name="koil_pdb_outcome_source_lagging">資料來源尚未更新，略過本次核驗</string>
+    <plurals name="koil_pdb_outcome_source_lagging_fixed">
+        <item quantity="other">資料來源尚未更新；順帶依即時來源校正 %1$d 筆</item>
+    </plurals>
+    <string name="koil_pdb_outcome_window_day">%1$s 是調價視窗日，價格 24 點後生效</string>
+    <string name="koil_pdb_outcome_unchanged_unconfirmed">價格未變，但即時來源不可用，無法確認是否擱淺</string>
+    <string name="koil_pdb_outcome_stranded">已核對至 %1$s，油價無變化（擱淺）</string>
+    <string name="koil_pdb_outcome_unchanged">已核對至 %1$s，油價無變化（非視窗日，維持）</string>
+    <string name="koil_pdb_outcome_repaired_only">已依即時來源校正 %1$d 筆（今日已有調價記錄）</string>
+    <string name="koil_pdb_outcome_already_adjusted">今日已有調價記錄，未重複入庫</string>
+    <string name="koil_pdb_outcome_updated">已入庫 %1$d 筆</string>
+    <string name="koil_pdb_outcome_updated_partial">已入庫 %1$d 筆，%2$d 省失敗</string>
+    <string name="koil_pdb_outcome_no_new_records">沒有新記錄需要入庫</string>
+    <string name="koil_pdb_outcome_failed">核對失敗：%1$s</string>
+    <string name="koil_pdb_auto_short">自動更新</string>
+    <string name="koil_pdb_detail_title">調價記錄</string>
+    <string name="koil_pdb_detail_empty">暫無調價記錄</string>
+    <string name="koil_pdb_latest_price">最新價格</string>
+    <string name="koil_pdb_up_count">上調次數</string>
+    <string name="koil_pdb_down_count">下調次數</string>
+    <string name="koil_pdb_stranded_count">擱淺次數</string>
+    <string name="koil_pdb_count_times">%1$d 次</string>
+    <string name="koil_pdb_net_change">今年淨漲跌</string>
+    <string name="koil_pdb_net_up">上漲 ¥%1$.2f</string>
+    <string name="koil_pdb_net_down">下調 ¥%1$.2f</string>
+    <string name="koil_pdb_flat">維持不變</string>
+    <string name="koil_pdb_first_base">基準價</string>
+    <string name="koil_pdb_view_detail">詳細</string>
+    <plurals name="koil_pdb_incomplete">
+    <item quantity="other">%1$d 省數據未拉取完整</item>
+    </plurals>
+    <string name="koil_pdb_seeding">補灌未完成 · 點「立即更新」重試</string>
+    <plurals name="koil_pdb_seeding_failed">
+        <item quantity="other">補灌失敗 %1$d 省 · 點「立即更新」重試</item>
+    </plurals>
+    <string name="koil_pdb_seeding_progress">正在補灌 %1$d/%2$d 省…</string>
+    <string name="koil_pdb_seeding_waiting">等待調價日曆就緒，稍後自動重試</string>
+    <string name="koil_noti_price_channel">調價推送通知</string>
+    <string name="koil_noti_price_channel_desc">調價生效與窗口日前推送系統通知</string>
+    <string name="koil_set_notify">系統通知</string>
+    <string name="koil_set_notify_sub">系統訊息推送與提醒</string>
+    <string name="koil_set_notify_sub_channel_off">更新通知渠道已在系統中關閉</string>
+
+    <string name="koil_set_notify_sub_channel_quiet">系統把這則通知設成了靜音：請在 系統設定 → 通知與控制中心 → KOiL → 應用程式更新 裡開啟懸浮通知</string>
+    <string name="koil_noti_update_channel">應用程式更新</string>
+    <string name="koil_noti_update_channel_desc">有新版本時提醒一次；點開即可下載與更新</string>
+    <string name="koil_noti_update_title">KOiL 有新版本 %1$s</string>
+    <string name="koil_noti_update_body">點開進入下載與更新介面</string>
+    <!-- 权限联动提示 -->
+    <string name="koil_set_notify_denied">系統通知權限未開啟，推送無法送達，點此開啟</string>
+    <string name="koil_set_location_denied">未獲得定位權限，開啟定位需同意權限請求</string>
+    <string name="koil_noti_title_price_adjust">油價已調整</string>
+    <string name="koil_noti_msg_price_adjust">%1$s %2$s：¥%3$.2f → ¥%4$.2f</string>
+    <string name="koil_noti_msg_price_latest">%1$s %2$s：最新 ¥%3$.2f</string>
+    <string name="koil_noti_title_window_tomorrow">明天是調價窗口日</string>
+    <string name="koil_noti_msg_window_tomorrow">預計 %1$s 發布調整公告，請留意</string>
+    <!-- 窗口日当天"今晚24点生效"提醒 -->
+    <string name="koil_noti_title_window_today">今晚24時油價窗口到期</string>
+    <string name="koil_noti_msg_window_today">今天（%1$s）是調價窗口日，24 時後新價生效，今晚加油可稍留意</string>
+    <string name="koil_pdb_updating">更新中…</string>
+    <string name="koil_msg_price_db_empty">油價庫為空</string>
+    <plurals name="koil_msg_price_exported">
+    <item quantity="other">已匯出 %1$d 筆油價 → %2$s</item>
+    </plurals>
+    <string name="koil_msg_export_failed">匯出失敗：%1$s</string>
+    <string name="koil_msg_no_records">暫無記錄可匯出</string>
+    <plurals name="koil_msg_records_exported">
+    <item quantity="other">已匯出 %1$d 筆 → %2$s</item>
+    </plurals>
+    <string name="koil_msg_cannot_read">無法讀取檔案</string>
+    <string name="koil_msg_file_empty">檔案為空或無資料列</string>
+    <string name="koil_msg_missing_columns">缺少必填欄位（日期/里程/加油量/實付金額）</string>
+    <string name="koil_msg_missing_columns_encoding">表頭認不出來，且檔案裡有亂碼——多半不是 UTF-8 編碼。請在 Excel 裡「另存新檔 → CSV UTF-8」後再試。</string>
+    <string name="koil_msg_format_error">格式錯誤或必填值無效</string>
+    <string name="koil_msg_duplicate">與已有記錄重複</string>
+    <string name="koil_msg_mileage_lt_prev">里程小於前一筆 %1$dkm</string>
+    <string name="koil_msg_mileage_gt_next">里程大於後一筆 %1$dkm</string>
+    <string name="koil_msg_parse_failed">解析失敗：%1$s</string>
+    <string name="koil_msg_import_done">匯入完成：成功 %1$d 筆（跳過重複/衝突/錯誤 %2$d 筆）</string>
+    <string name="koil_msg_backup_no_records">備份檔案無記錄</string>
+    <plurals name="koil_msg_restore_done">
+    <item quantity="other">還原完成：%1$d 筆記錄，跳過 %2$d 筆，設定已還原</item>
+    </plurals>
+    <string name="koil_msg_restore_failed">還原失敗：%1$s</string>
+    <string name="koil_msg_no_records_backup">暫無記錄可備份</string>
+    <plurals name="koil_msg_backup_done">
+    <item quantity="other">備份完成：%1$d 筆記錄 → %2$s</item>
+    </plurals>
+    <string name="koil_msg_backup_failed">備份失敗：%1$s</string>
+    <!-- 自研日曆 -->
+    <string-array name="koil_cal_week">
+        <item>日</item><item>一</item><item>二</item><item>三</item><item>四</item><item>五</item><item>六</item>
+    </string-array>
+    <string name="koil_cal_month">%1$d年%2$d月</string>
+    <string name="koil_cal_today">今天</string>
+    <string name="koil_cal_prev_month">上個月</string>
+    <string name="koil_cal_next_month">下個月</string>
+
+    <!-- 雲端同步（堅果雲 WebDAV） -->
+    <string name="koil_set_about">關於</string>
+    <string name="koil_about_open_source">開源項目</string>
+    <string name="koil_set_about_version">V%1$s (%2$d)</string>
+    <string name="koil_set_update_check_failed">檢查失敗</string>
+    <string name="koil_set_about_terms">使用條款</string>
+    <string name="koil_set_about_privacy">隱私政策</string>
+    <string name="koil_common_close">關閉</string>
+    <string name="koil_set_about_terms_body">KOiL 用於記錄個人加油資料、查詢公開的成品油調價資訊。\n\n資料準確性：油價以加油站公示與官方調價公告為準，應用內的參考價、預測與折合僅供參考，不構成消費或投資建議。\n\n使用風險：因錄入錯誤、資料源延遲或裝置故障造成的記錄偏差，由使用者自行承擔。\n\n本應用為開源專案，依「現狀」提供，不承諾無中斷或無錯誤運行。</string>
+    <string name="koil_set_about_privacy_body">本機優先：加油記錄、車輛資訊與設定項全部保存在裝置本機，不上傳任何伺服器。\n\n定位權限：僅在開啟「自動定位省份」時使用，結果只用於填入預設省份，不記錄軌跡、不上傳。\n\n雲端同步（選用）：開啟後資料只備份到你自己的 WebDAV 伺服器，帳號與應用密碼加密後存於本機，開發者無法存取。\n\n崩潰日誌：只保存在本機，需手動匯出，不會自動上報。</string>
+    <string name="koil_sync_badge_on">已連接</string>
+    <string name="koil_sync_badge_off">未設定</string>
+    <string name="koil_sync_manage">管理</string>
+    <string name="koil_sync_collapse">收起</string>
+    <string name="koil_sync_switch">雲端同步</string>
+    <string name="koil_sync_switch_sub">自動備份加油記錄到 WebDAV 雲端</string>
+    <string name="koil_sync_url">WebDAV 位址</string>
+    <string name="koil_sync_username">帳號</string>
+    <string name="koil_sync_app_password_unset">未設定</string>
+
+    <string name="koil_sync_app_password_unset_builtin">未設定（將使用內建預設密碼）</string>
+    <string name="koil_sync_app_password_set">已設定，輸入新值以修改</string>
+    <string name="koil_sync_password_plain_warn">應用程式密碼未加密儲存（裝置不支援 Keystore）</string>
+    <string name="koil_sync_password_clear">清除</string>
+    <string name="koil_sync_backup_now">立即備份</string>
+    <string name="koil_sync_restore">從雲端復原</string>
+    <string name="koil_sync_status_not_configured">未設定完整：填齊位址、帳號與應用程式密碼後生效</string>
+    <string name="koil_sync_status_busy">同步中…</string>
+    <string name="koil_sync_status_ok">已備份 %1$s</string>
+    <string name="koil_sync_status_fail">同步失敗：%1$s（下次自動重試）</string>
+    <string name="koil_sync_status_never">尚未備份</string>
+    <string name="koil_sync_status_restore">已從雲端還原 %1$s</string>
+    <string name="koil_sync_status_restore_none">雲端無新增紀錄，無需還原 %1$s</string>
+    <string name="koil_sync_restore_confirm_title">從雲端復原</string>
+    <plurals name="koil_sync_restore_confirm_msg">
+    <item quantity="other">雲端共 %1$d 筆記錄：新增 %2$d 筆、重複 %3$d 筆、無效 %4$d 筆。確認後不會刪除本地記錄。</item>
+    </plurals>
+    <plurals name="koil_sync_restore_skipped_tombstone">
+    <item quantity="other">%1$d 筆已刪除記錄已略過</item>
+    </plurals>
+    <string name="koil_sync_restore_confirm">復原 %1$d 筆</string>
+    <string name="koil_sync_backup_done">已備份</string>
+    <string name="koil_sync_backup_failed">備份失敗，請檢查帳號與網路</string>
+    <string name="koil_sync_backup_corrupt">雲端備份是其他版本寫的，本次沒有上傳；可在下面的面板裡決定是否覆蓋</string>
+    <string name="koil_sync_restore_corrupt">雲端備份是其他版本寫的，為避免把已刪記錄恢復回來，本次沒有恢復</string>
+    <string name="koil_sync_restore_no_cloud">雲端暫無備份</string>
+    <string name="koil_sync_restore_done">已復原</string>
+    <string name="koil_sync_restore_none">雲端無新增紀錄，無需還原</string>
+    <plurals name="koil_sync_restore_done_count">
+    <item quantity="other">已復原 %1$d 筆記錄</item>
+    </plurals>
+    <string name="koil_sync_restore_failed">復原失敗，請檢查帳號與網路</string>
+    <string name="koil_sync_save_test">儲存並測試連線</string>
+    <string name="koil_sync_config_saved">設定已儲存，連線正常</string>
+    <string name="koil_sync_config_test_failed">連線失敗：請檢查帳號與應用程式密碼</string>
+
+    <string name="koil_detail_year">%1$s 年</string>
+    <string name="koil_detail_stranded">擱淺</string>
+    <string name="koil_detail_latest">最新</string>
+    <string name="koil_detail_delta_up">↑ ¥%1$.2f</string>
+    <string name="koil_detail_delta_down">↓ ¥%1$.2f</string>
+    <string name="koil_detail_pct_up">+%1$s%%</string>
+    <string name="koil_detail_pct_down">−%1$s%%</string>
+    <string name="koil_sync_password_invalid">應用程式密碼已失效（換機或重裝後加密金鑰遺失），請重新輸入</string>
+    <string name="koil_sync_status_password_invalid">同步已暫停：應用程式密碼需重新輸入</string>
+
+    <!-- 關於頁更新改造（zh-rTW） -->
+    <string name="koil_set_other">關於與支援</string>
+    <string name="koil_set_about_koil">關於 KOiL</string>
+    <string name="koil_about_version_plain">%1$s</string>
+    <string name="koil_about_version_arrow">%1$s → %2$s</string>
+    <string name="koil_about_app_version">應用版本</string>
+    <string name="koil_about_release_date">發布日期</string>
+    <string name="koil_about_status_latest">已是最新版本</string>
+    <string name="koil_about_status_checking">正在檢查…</string>
+    <string name="koil_about_status_failed">檢查失敗</string>
+    <string name="koil_about_action_newer">有新版本</string>
+    <string name="koil_about_action_cancel_download">取消下載</string>
+    <string name="koil_about_action_install">安裝最新版</string>
+    <string name="koil_about_action_failed">下載失敗</string>
+    <string name="koil_about_package_ready">安裝包已就緒 · %1$s MB</string>
+    <string name="koil_about_package_ready_plain">安裝包已就緒</string>
+    <string name="koil_about_percent_with_size">%1$d%% (%2$sMB/%3$sMB)</string>
+    <string name="koil_about_downloaded">已下載 %1$s MB</string>
+
+    <string name="koil_sync_reconcile_title">首次配對：雲端已有備份</string>
+    <string name="koil_sync_reconcile_counts">本機 %1$d 筆 · 雲端 %2$d 筆</string>
+    <string name="koil_sync_reconcile_both">兩邊都有 %1$d 筆（其中 %2$d 筆內容不同）</string>
+    <plurals name="koil_sync_reconcile_cloud_only">
+        <item quantity="other">雲端獨有 %1$d 筆，本機還沒有（合併會補進來）</item>
+    </plurals>
+    <string name="koil_sync_reconcile_local_only">本機獨有 %1$d 筆，雲端還沒有（以雲端為準會丟）</string>
+    <plurals name="koil_sync_reconcile_skipped">
+        <item quantity="other">已刪略過 %1$d 筆（你本機刪過，不會拉回來）</item>
+    </plurals>
+    <plurals name="koil_sync_reconcile_merge">
+        <item quantity="other">合併（建議）：把雲端 %1$d 筆補進本機，兩邊都不刪</item>
+    </plurals>
+    <plurals name="koil_sync_reconcile_local_wins">
+        <item quantity="other">以本機為準：用本機覆蓋雲端，雲端獨有 %1$d 筆會消失</item>
+    </plurals>
+    <plurals name="koil_sync_reconcile_cloud_wins">
+        <item quantity="other">以雲端為準：用雲端重建本機，本機獨有 %1$d 筆會消失</item>
+    </plurals>
+    <string name="koil_sync_reconcile_destructive_title">確認執行？</string>
+    <string name="koil_sync_reconcile_destructive_msg">執行前會把目前雲端快照另存為本機副本（保留最近 3 份）。覆蓋本身無法復原。</string>
+    <string name="koil_sync_reconcile_confirm">繼續</string>
+    <plurals name="koil_sync_first_upload">
+        <item quantity="other">雲端尚無備份，將上傳 %1$d 筆</item>
+    </plurals>
+    <string name="koil_sync_reconcile_done">已依你的選擇完成對帳</string>
+    <string name="koil_sync_reconcile_failed">對帳失敗，請檢查帳號與網路</string>
+
+    <string name="koil_sync_reconcile_merge_plain">合併（建議）：兩邊都保留，不做任何刪除</string>
+    <string name="koil_sync_reconcile_local_wins_plain">以本機為準：用本機覆蓋雲端（雲端將被整體替換）</string>
+    <string name="koil_sync_reconcile_cloud_wins_plain">以雲端為準：用雲端重建本機（本機將被整體替換）</string>
+
+    <string name="koil_sync_reconcile_corrupt_title">雲端備份無法解析</string>
+    <string name="koil_sync_reconcile_corrupt_msg">雲端那份備份讀不出來（可能來自更新版本，或檔案被改動過）。本次沒有改動任何資料。</string>
+    <string name="koil_sync_reconcile_corrupt_overwrite">仍然覆蓋（會先留副本）</string>
+    <string name="koil_sync_reconcile_stale">雲端已被其他裝置更新，已重新對帳</string>
+    <string name="koil_sync_reconcile_stale_retry">雲端已被其他裝置更新，請重新對帳</string>
+    <string name="koil_sync_reconcile_stale_gone">雲端備份已被其他裝置移除，請重新對帳</string>
+    <string name="koil_sync_status_corrupt">雲端備份是其他版本寫的，本次沒有上傳；請到對帳面板決定</string>
+    <string name="koil_sync_backup_restore_entry">從本機副本還原（%1$d）</string>
+    <string name="koil_sync_backup_restore_title">本機副本</string>
+    <string name="koil_sync_backup_restore_hint">覆蓋雲端前自動另存的快照。還原只插入，不刪本機記錄。</string>
+    <plurals name="koil_sync_backup_restore_item">
+        <item quantity="other">%1$s · %2$d 筆</item>
+    </plurals>
+    <string name="koil_sync_backup_restore_broken">這份副本讀不出來</string>
+    <string name="koil_local_backup_broken">這份副本無法解析，未做任何修改</string>
+    <!-- 數字設定步進按鈕的讀屏標籤，%1$s 為該設定項標題 -->
+    <string name="koil_stepper_picker">開啟%1$s選擇器</string>
+    <string name="koil_stepper_decrease">減少%1$s</string>
+    <string name="koil_stepper_increase">增加%1$s</string>
+    <!-- 密碼可見性切換按鈕的讀屏標籤 -->
+    <string name="koil_a11y_show_secret">顯示密碼</string>
+    <string name="koil_a11y_hide_secret">隱藏密碼</string>
+    <string name="koil_set_swipe_dismiss">側滑返回</string>
+    <string name="koil_set_swipe_dismiss_sub">在二級頁從螢幕邊緣側滑即可返回上一頁</string>
+    <string name="koil_settings_select_item">從左側選擇一項</string>
+    <string name="koil_ptr_pull">下拉重新整理</string>
+    <string name="koil_ptr_release">放開重新整理</string>
+    <string name="koil_ptr_refreshing">正在重新整理…</string>
+    <string name="koil_ptr_done">重新整理完成</string>
+</resources>

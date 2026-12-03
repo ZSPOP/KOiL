@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      miuix-blur-android 0.9.4 官方 minSdk=33；本项目 minSdk 同为 33，无需再放行。
+      玻璃实现统一走原生 blur API，无低版本降级路径。
+    -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 定位降级链 GPS > IP > 默认北京（文档 §17.6：仅需 ACCESS_COARSE_LOCATION 省份级反查） -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 油价调整提醒（Android 13+ 运行时通知权限） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      应用内更新：下载完 APK 后拉起系统安装器。Android 8+ 需要此权限，且用户仍要在
+      「安装未知应用」里手动授权本应用——ApkUpdater 会先检查 canRequestPackageInstalls()，
+      未授权就跳到授权页，而不是让系统安装器丢一句「未安装」。
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!--
+      Queries：SettingsScreen 跳"应用通知设置"前用 resolveActivity 预检处理者，
+      Android 11+ 包可见性下不声明 <queries> 会恒返回 null，预检永远走 fallback。
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".KOiLApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/koil_app_name"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.KOiL.Starting">
+        <!--
+          返回链路直接使用 Activity 自身的 NavigationEventDispatcher
+          （它就是 OnBackPressedDispatcher 的事件管道，已在 onCreate 与 window.onBackInvokedDispatcher 对接）。
+          自建 dispatcher 会与平台返回链路隔离，让页面里的 BackHandler 收不到返回事件。
+        -->
+
+        <!--
+          FileProvider：安装器需要读我们私有目录里的 APK，直接给 file:// 会在 Android 7+
+          抛 FileUriExposedException。authorities 用 ${applicationId}，debug/release 不冲突。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!--
+          configChanges 只接 locale / layoutDirection：语言切换不再重建 Activity。
+          App 内的界面文案由 MainScreen 用 CompositionLocal 覆盖 Configuration 即时刷新，
+          重建只会白跑一次冷启动（闪一帧启动图、丢掉未提交的补录输入）。
+          不接 uiMode：深色模式仍交给系统走重建，避免主题状态与框架不同步。
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection"
+            android:exported="true"
+            android:theme="@style/Theme.KOiL.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
