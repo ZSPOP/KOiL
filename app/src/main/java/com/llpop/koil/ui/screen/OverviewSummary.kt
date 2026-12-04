@@ -372,7 +372,9 @@ internal fun AbnormalAlertCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = KOiLIcons.Warning,
+                // 异常卡是「已确认发现问题」的结论，用官方盾牌感叹号 Report；
+                // 页面里的临时提示仍走 Warning（圆圈感叹号），两者语义分开
+                imageVector = KOiLIcons.Report,
                 contentDescription = null,
                 tint = KOiLColors.AttentionDay,
                 modifier = Modifier.size(18.dp),

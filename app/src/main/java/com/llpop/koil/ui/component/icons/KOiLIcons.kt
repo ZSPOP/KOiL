@@ -10,6 +10,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.CollapseList
 import top.yukonga.miuix.kmp.icon.symbol.Calculator
 import top.yukonga.miuix.kmp.icon.symbol.CurrencyConversion
 import top.yukonga.miuix.kmp.icon.symbol.HandwritingCalculator
@@ -27,11 +28,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Location
-import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.MoveFile
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Report
 import top.yukonga.miuix.kmp.icon.symbol.Schedule
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.SpeedConversion
@@ -56,6 +57,8 @@ object KOiLIcons {
     // —— 官方 symbol（24dp 网格，直接取自 miuix 0.9.5-rc03）——
     val Info: ImageVector by lazy { MiuixIcons.Symbol.Info.toImageVector() }
     val Warning: ImageVector by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
+    /** 异常上报：官方「盾牌 + 感叹号」Report，只给「发现问题的结果」（数据页异常卡）用。 */
+    val Report: ImageVector by lazy { MiuixIcons.Symbol.Report.toImageVector() }
     val Refresh: ImageVector by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val Download: ImageVector by lazy { MiuixIcons.Symbol.Download.toImageVector() }
     val Forward: ImageVector by lazy { MiuixIcons.Symbol.Forward.toImageVector() }
@@ -75,11 +78,11 @@ object KOiLIcons {
     val ExpandMore: ImageVector by lazy { MiuixIcons.Symbol.ExpandMore1.toImageVector() }
     val ChevronBack: ImageVector by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward: ImageVector by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }
+    /** 官方单折线朝上折角 CollapseList：资料与同步「管理 / 收起」用；展开态朝上、收起态 180° 朝下。 */
+    val CollapseList: ImageVector by lazy { MiuixIcons.Symbol.CollapseList.toImageVector() }
 
     /** 官方单折线朝上箭头 PageUp：数据页回顶用；下拉标记走 miuix 的 DropdownArrowEndAction。 */
     val PageUp: ImageVector by lazy { MiuixIcons.Symbol.PageUp.toImageVector() }
-    /** 「管理 / 更多」入口：官方三点 More。 */
-    val More: ImageVector by lazy { MiuixIcons.Symbol.More.toImageVector() }
     val Import: ImageVector by lazy { MiuixIcons.Symbol.Import.toImageVector() }
     val Backup: ImageVector by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val MoveFile: ImageVector by lazy { MiuixIcons.Symbol.MoveFile.toImageVector() }

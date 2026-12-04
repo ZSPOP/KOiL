@@ -1,5 +1,7 @@
 package com.llpop.koil.ui.screen
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.llpop.koil.ui.component.rememberImeFieldScrollRequester
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -54,6 +56,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
@@ -301,6 +304,14 @@ internal fun SyncPanelBody(
                     // 且箭头右缘都贴到「卡片边 - 16dp」，与「导出与备份 / 崩溃日志」
                     // 等 SettingRow 行的箭头同一条线、纵向对齐。
                     // 命中区只包住「文字 + 箭头」：整行可点会让点状态文字也展开，不自然。
+                    //
+                    // 折角图标两态方向相反：官方 CollapseList 本身朝上（收起语义，展开态原样用），
+                    // 收起态整体旋转 180° 朝下（展开语义）。旋转走 200ms 补间，与胶囊折角同参数。
+                    val manageChevronRotation by animateFloatAsState(
+                        targetValue = if (formExpanded) 0f else 180f,
+                        animationSpec = tween(200),
+                        label = "syncManageChevronRotation",
+                    )
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -318,12 +329,14 @@ internal fun SyncPanelBody(
                         )
                         Spacer(Modifier.width(2.dp))
                         Icon(
-                            // 「管理」是「更多操作」入口，用官方三点 More；
-                            // 不用箭头：这条文字链路不表达展开/收起，ExpandMore 的双折线更像折叠控件
-                            imageVector = KOiLIcons.More,
+                            // 「管理 / 收起」就是展开收起，用官方单折线折角 CollapseList：
+                            // 展开态朝上（收起），收起态旋转 180° 朝下（展开）
+                            imageVector = KOiLIcons.CollapseList,
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = manageChevronRotation },
                         )
                     }
                 }
