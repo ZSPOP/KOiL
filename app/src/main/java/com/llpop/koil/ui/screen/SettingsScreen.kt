@@ -104,7 +104,6 @@ import top.yukonga.miuix.kmp.basic.SnackbarDuration
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.util.CrashReporter
 import kotlinx.coroutines.withContext
@@ -546,7 +545,7 @@ fun SettingsScreen(
                 // —— CSV 段：人可读、Excel 能开 ——
                 DataIoDialogItem(
                     insideMargin = rowMargin,
-                    icon = KOiLIcons.FileDownloads,
+                    icon = KOiLIcons.Forward,
                     title = stringResource(R.string.koil_set_export_records),
                     onClick = {
                         showDataIoDialog.value = false
@@ -566,7 +565,7 @@ fun SettingsScreen(
                 DataIoDialogItem(
                     dividerAbove = true,
                     insideMargin = rowMargin,
-                    icon = KOiLIcons.File,
+                    icon = KOiLIcons.Forward,
                     title = stringResource(R.string.koil_set_export_price_history),
                     onClick = {
                         showDataIoDialog.value = false

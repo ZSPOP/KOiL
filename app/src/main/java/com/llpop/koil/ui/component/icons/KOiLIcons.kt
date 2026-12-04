@@ -22,8 +22,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
-import top.yukonga.miuix.kmp.icon.symbol.File
-import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
@@ -59,6 +58,7 @@ object KOiLIcons {
     val Warning: ImageVector by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
     val Refresh: ImageVector by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val Download: ImageVector by lazy { MiuixIcons.Symbol.Download.toImageVector() }
+    val Forward: ImageVector by lazy { MiuixIcons.Symbol.Forward.toImageVector() }
     val Upload: ImageVector by lazy { MiuixIcons.Symbol.UploadCloud.toImageVector() }
     val Edit: ImageVector by lazy { MiuixIcons.Symbol.Edit.toImageVector() }
     val Delete: ImageVector by lazy { MiuixIcons.Symbol.Delete.toImageVector() }
@@ -80,9 +80,7 @@ object KOiLIcons {
     val PageUp: ImageVector by lazy { MiuixIcons.Symbol.PageUp.toImageVector() }
     /** 「管理 / 更多」入口：官方三点 More。 */
     val More: ImageVector by lazy { MiuixIcons.Symbol.More.toImageVector() }
-    val FileDownloads: ImageVector by lazy { MiuixIcons.Symbol.FileDownloads.toImageVector() }
     val Import: ImageVector by lazy { MiuixIcons.Symbol.Import.toImageVector() }
-    val File: ImageVector by lazy { MiuixIcons.Symbol.File.toImageVector() }
     val Backup: ImageVector by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val MoveFile: ImageVector by lazy { MiuixIcons.Symbol.MoveFile.toImageVector() }
 
