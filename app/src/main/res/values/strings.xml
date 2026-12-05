@@ -204,8 +204,8 @@
     <string name="koil_set_abnormal_sum">偏离平均值±%1$d%%标记异常</string>
     <string name="koil_set_deviation">价格偏差阈值</string>
     <string name="koil_set_deviation_sum">实付单价偏离参考价±%1$d%%</string>
-    <string name="koil_set_price_alert">调价提醒</string>
-    <string name="koil_set_price_alert_sub">首页显示下一个调价日、预测与折合</string>
+    <string name="koil_set_price_alert">调价信息</string>
+    <string name="koil_set_price_alert_sub">展示油价预测及下一轮调整日期</string>
     <string name="koil_set_home_month_spend">油费提醒</string>
     <string name="koil_set_home_month_spend_sub">展示当月与上月油费情况</string>
     <!-- 首页本月/上月花费双栏：本月写「截至M月D日」，上月是整自然月 -->
