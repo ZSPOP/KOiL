@@ -206,6 +206,11 @@
     <string name="koil_set_deviation_sum">實付單價偏離參考價±%1$d%%</string>
     <string name="koil_set_price_alert">調價提醒</string>
     <string name="koil_set_price_alert_sub">首頁顯示下一個調價日、預測與折合</string>
+    <string name="koil_set_home_month_spend">油費提醒</string>
+    <string name="koil_set_home_month_spend_sub">展示當月與上月油費情況</string>
+    <string name="koil_home_month_spend_title">本月油費（截至%1$d月%2$d日）</string>
+    <string name="koil_home_prev_spend_title">%1$d月油費</string>
+    <string name="koil_home_prev_spend_title_year">%1$d年%2$d月油費</string>
     <string name="koil_set_section_price_db">油價資料庫</string>
     <string name="koil_pdb_provinces">省份</string>
     <string name="koil_pdb_grades">油號</string>
@@ -320,6 +325,11 @@
     <string name="koil_pdb_seeding_waiting">等待調價日曆就緒，稍後自動重試</string>
     <string name="koil_noti_price_channel">調價推送通知</string>
     <string name="koil_noti_price_channel_desc">調價生效與窗口日前推送系統通知</string>
+    <string name="koil_noti_spend_channel">油費月報</string>
+    <string name="koil_noti_spend_channel_desc">每月1日推送上月油費</string>
+    <string name="koil_noti_title_month_spend">%1$d月油費</string>
+    <string name="koil_noti_title_month_spend_year">%1$d年%2$d月油費</string>
+    <string name="koil_noti_msg_month_spend">上月實付共 ¥%1$s</string>
     <string name="koil_set_notify">系統通知</string>
     <string name="koil_set_notify_sub">系統訊息推送與提醒</string>
     <string name="koil_set_notify_sub_channel_off">更新通知渠道已在系統中關閉</string>

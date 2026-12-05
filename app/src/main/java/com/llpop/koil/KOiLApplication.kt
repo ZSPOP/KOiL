@@ -18,6 +18,7 @@ import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.OilPriceSyncWorker
 import com.llpop.koil.data.oil.decideForceCheckOnLaunch
 import com.llpop.koil.data.settings.AppSettings
+import com.llpop.koil.data.spend.MonthSpendNotifier
 import com.llpop.koil.data.sync.CloudSyncManager
 import com.llpop.koil.data.update.UpdateChecker
 import com.llpop.koil.data.update.UpdateNotifier
@@ -156,6 +157,17 @@ class KOiLApplication : Application() {
         appScope.launch {
             runCatching { adoptSystemLocale() }
                 .onFailure { Log.w("KOiL", "adopt system locale failed: ${it.message}") }
+        }
+
+        // 月度花费月报：每月 1 日 08:00 推「上月加油共花多少」。
+        // 与联网无关，单独一条启动链——网络失败不该拖累本地月报排期；
+        // syncOnLaunch 内部先补发（已到点但没发过的上月月报），再排下一个 1 日 08:00（幂等，重启不会重复弹）。
+        appScope.launch {
+            try {
+                GlobalContext.get().get<MonthSpendNotifier>().syncOnLaunch(this@KOiLApplication)
+            } catch (t: Throwable) {
+                Log.e("KOiL", "Month spend report schedule failed", t)
+            }
         }
 
         // 方案X：油价库首次联网灌库——先灌当前省一整年曲线（即时可用），其余省份由 seedRemainingProvinces 后台补全。

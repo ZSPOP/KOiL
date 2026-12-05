@@ -3,6 +3,7 @@ package com.llpop.koil.data.oil
 import android.content.Context
 import com.llpop.koil.R
 import com.llpop.koil.data.local.dao.KOiLPriceDao
+import com.llpop.koil.data.reminder.KOiLReminderAlarm
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.flow.first
@@ -107,11 +108,32 @@ internal class OilPriceChangeNotifier(
         val adjustDates = settings.priceDbAdjustDates.first()
             .split(",").map { it.trim() }.filter { it.isNotBlank() }
         val next = adjustDates.firstOrNull { it > AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT) } ?: return
-        val delayMs = runCatching {
-            val target = LocalDate.parse(next).atTime(0, 5)
-                .atZone(CN_ZONE).toInstant().toEpochMilli()
-            (target - AppClock.millis()).coerceAtLeast(0L)
+        val dayAt = runCatching {
+            LocalDate.parse(next).atTime(0, 5).atZone(CN_ZONE).toInstant().toEpochMilli()
         }.getOrNull() ?: return
+        val delayMs = (dayAt - AppClock.millis()).coerceAtLeast(0L)
+
+        // 闹钟主链（免权限、Doze 下也会唤醒）：窗口日 00:05 发「今晚24点生效」，
+        // 前一天 09:00 发「明天是窗口日」——后者原先只能等 8 小时周期 Worker 恰好跑在白天，
+        // 常常整晚没跑就漏掉，这里补上定点。两条都会进 notifyPriceChanges 按日期+去重判断，
+        // 提前/重复触发最多是空跑，不会多发通知。
+        KOiLReminderAlarm.schedule(
+            context,
+            KOiLReminderAlarm.ACTION_PRICE_WINDOW_DAY,
+            KOiLReminderAlarm.RC_PRICE_WINDOW_DAY,
+            dayAt,
+        )
+        runCatching {
+            LocalDate.parse(next).minusDays(1).atTime(9, 0).atZone(CN_ZONE).toInstant().toEpochMilli()
+        }.getOrNull()?.takeIf { it > AppClock.millis() }?.let { prevAt ->
+            KOiLReminderAlarm.schedule(
+                context,
+                KOiLReminderAlarm.ACTION_PRICE_WINDOW_PREV,
+                KOiLReminderAlarm.RC_PRICE_WINDOW_PREV,
+                prevAt,
+            )
+        }
+
         val request = androidx.work.OneTimeWorkRequestBuilder<OilPriceWindowDayWorker>()
             .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()

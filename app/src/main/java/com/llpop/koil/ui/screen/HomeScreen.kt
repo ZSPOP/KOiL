@@ -81,6 +81,7 @@ import com.llpop.koil.R
 import com.llpop.koil.data.oil.ForecastDirection
 import com.llpop.koil.data.oil.forecastDirection
 import com.llpop.koil.domain.logic.NumberFormat
+import java.time.LocalDate
 import com.llpop.koil.ui.component.gradeValueLabel
 import com.llpop.koil.ui.component.fieldSurfaceColor
 import com.llpop.koil.ui.component.groupedCardItems
@@ -254,6 +255,24 @@ fun HomeScreen(
                     },
                 ),
             )
+
+            // 本月 / 上月花费：独立一卡（与油价四宫格信息主题不同，不并卡）。
+            // 设置页「消息推送」组里的开关控制显隐，默认开；关掉时整个 item 不产出，不留空档。
+            if (uiState.showMonthSpend) {
+                groupedCardItems(
+                    keyPrefix = "add_monthSpend",
+                    outerBottomPadding = 12.dp,
+                    items = listOf(
+                        CardItem("monthSpend") {
+                            MonthSpendBar(
+                                monthSpend = uiState.monthSpend,
+                                prevMonthSpend = uiState.prevMonthSpend,
+                                spendDate = uiState.spendDate,
+                            )
+                        },
+                    ),
+                )
+            }
 
             // 上次加油条：一组一卡，没有上一条记录时不出现
             if (uiState.lastRecord != null) {
@@ -907,6 +926,94 @@ private fun PriceCell(
             text = stringResource(R.string.koil_add_unit_per_liter),
             fontSize = KOiLType.Caption,
             color = MiuixTheme.colorScheme.onBackgroundVariant,
+        )
+    }
+}
+
+// ===== 本月 / 上月花费 =====
+/**
+ * 首页「本月花费 / 上月花费」双栏：每栏两行（标题 + 金额），中间一条竖分割。
+ *
+ * 标题口径是刻意的：本月只统计到今天，必须写明「截至 M 月 D 日」——月中看到本月比上月整月少，
+ * 不写清楚会被读成「这个月没怎么加油」。上月是整自然月；跨年后右栏直接写绝对年月
+ * （如「2025年12月花费」），不用「去年 12 月」——截图和长期回看时相对说法会漂。
+ */
+@Composable
+private fun MonthSpendBar(
+    monthSpend: Double,
+    prevMonthSpend: Double,
+    spendDate: String,
+) {
+    // spendDate 为空 = ViewModel 首帧还没算出参照日，先不画，避免先闪一版 ¥0.00 再跳成真实金额
+    val today = remember(spendDate) {
+        if (spendDate.isBlank()) null else runCatching { LocalDate.parse(spendDate) }.getOrNull()
+    } ?: return
+
+    val prev = remember(today) { today.minusMonths(1) }
+    val monthTitle = stringResource(
+        R.string.koil_home_month_spend_title,
+        today.monthValue,
+        today.dayOfMonth,
+    )
+    val prevTitle = if (prev.year == today.year) {
+        stringResource(R.string.koil_home_prev_spend_title, prev.monthValue)
+    } else {
+        stringResource(R.string.koil_home_prev_spend_title_year, prev.year, prev.monthValue)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = KOiLSpace.CardInset, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SpendColumn(
+            modifier = Modifier.weight(1f),
+            title = monthTitle,
+            amount = monthSpend,
+            isCurrent = true,
+        )
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(32.dp)
+                .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.15f)),
+        )
+        SpendColumn(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 16.dp),
+            title = prevTitle,
+            amount = prevMonthSpend,
+            isCurrent = false,
+        )
+    }
+}
+
+/** 花费条单栏：标题（含区间口径）+ 金额。金额两位小数带千分位，四位数以上不用数位。 */
+@Composable
+private fun SpendColumn(
+    modifier: Modifier,
+    title: String,
+    amount: Double,
+    isCurrent: Boolean,
+) {
+    Column(modifier) {
+        Text(
+            text = title,
+            fontSize = KOiLType.CaptionLarge,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "¥${NumberFormat.moneyGrouped(amount)}",
+            fontSize = KOiLType.Display,
+            fontWeight = FontWeight.Bold,
+            // 本月是"当前值"，与油价卡金额同为 primary；上月是历史值，退回正文色，两栏有主次但不抢
+            color = if (isCurrent) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackground,
+            maxLines = 1,
         )
     }
 }
