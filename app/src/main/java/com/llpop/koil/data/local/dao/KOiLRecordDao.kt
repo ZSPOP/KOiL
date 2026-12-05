@@ -47,6 +47,22 @@ interface KOiLRecordDao {
     @Query("SELECT * FROM koil_record ORDER BY reoilDate DESC, id DESC LIMIT 1")
     fun observeLatest(): Flow<KOiLRecordEntity?>
 
+    /**
+     * 区间实付合计（首页「本月花费 / 上月花费」用）。
+     * 区间左闭右开 [start, end)，入参是 yyyy-MM-dd 字符串——列上已有 reoilDate 索引，
+     * 字典序等价时间序，走索引区间扫描，不读整表。
+     * SUM 在空区间返回 NULL，故类型是 Double?，调用方按 0.0 处理。
+     */
+    @Query("SELECT SUM(actualAmount) FROM koil_record WHERE reoilDate >= :start AND reoilDate < :end")
+    fun observeActualSum(start: String, end: String): Flow<Double?>
+
+    /**
+     * 区间实付合计的一次性查询（左闭右开，走 reoilDate 索引）；空区间返回 NULL。
+     * 给通知/月报这类一次性计算用——它们不在 UI 生命周期里，不需要 Flow 订阅。
+     */
+    @Query("SELECT SUM(actualAmount) FROM koil_record WHERE reoilDate >= :start AND reoilDate < :end")
+    suspend fun sumActual(start: String, end: String): Double?
+
     /** 最早一条记录（用于日期校验：补录/编辑不能早于第一条；编辑自身时由调用方排除） */
     @Query("SELECT * FROM koil_record ORDER BY reoilDate ASC, id ASC LIMIT 1")
     suspend fun getEarliest(): KOiLRecordEntity?

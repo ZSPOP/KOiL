@@ -209,6 +209,11 @@
     <string name="koil_set_deviation_sum">Paid unit price vs ref ±%1$d%%</string>
     <string name="koil_set_price_alert">Price alert</string>
     <string name="koil_set_price_alert_sub">Show next window, forecast &amp; per-liter on home</string>
+    <string name="koil_set_home_month_spend">Fuel cost reminder</string>
+    <string name="koil_set_home_month_spend_sub">Show this month and last month fuel cost</string>
+    <string name="koil_home_month_spend_title">This month (to %2$d/%1$d)</string>
+    <string name="koil_home_prev_spend_title">%1$d-month fuel cost</string>
+    <string name="koil_home_prev_spend_title_year">%2$d-%1$02d fuel cost</string>
     <string name="koil_set_section_price_db">Price database</string>
     <string name="koil_pdb_provinces">Provinces</string>
     <string name="koil_pdb_grades">Grades</string>
@@ -328,6 +333,11 @@
     <string name="koil_pdb_seeding_waiting">Waiting for the price calendar, retrying automatically</string>
     <string name="koil_noti_price_channel">Price change notifications</string>
     <string name="koil_noti_price_channel_desc">System notification on adjustment &amp; day before window</string>
+    <string name="koil_noti_spend_channel">Monthly fuel cost</string>
+    <string name="koil_noti_spend_channel_desc">Last month fuel cost, sent on the 1st of each month</string>
+    <string name="koil_noti_title_month_spend">%1$d-month fuel cost</string>
+    <string name="koil_noti_title_month_spend_year">%2$d-%1$02d fuel cost</string>
+    <string name="koil_noti_msg_month_spend">Last month paid ¥%1$s</string>
     <string name="koil_set_notify">System notifications</string>
     <string name="koil_set_notify_sub">System message push and alerts</string>
     <string name="koil_set_notify_sub_channel_off">Update notification channel is off in system settings</string>

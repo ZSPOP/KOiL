@@ -25,6 +25,28 @@ object NumberFormat {
     /** 金额：固定 2 位小数 */
     fun money(v: Double): String = fixed(v, 2)
 
+    /**
+     * 金额（带千分位，固定 2 位小数）：合计类大额数字用（1240 → 1,240.00）。
+     * 与 [money] 的唯一差别是整数部分加千分位——四位以上金额在双栏里逐位扫读容易数错位，
+     * 小数位规则完全一致（分币显式、四舍五入到分）。
+     */
+    fun moneyGrouped(v: Double): String {
+        if (!v.isFinite()) return PLACEHOLDER
+        val bd = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP)
+        val negative = bd.signum() < 0
+        val abs = bd.abs()
+        val intPart = abs.toBigInteger().toString()
+        val frac = abs.subtract(BigDecimal(abs.toBigInteger()))
+            .movePointRight(2).toBigInteger().toString().padStart(2, '0')
+        val sb = StringBuilder(intPart.length + intPart.length / 3 + 4)
+        intPart.forEachIndexed { i, ch ->
+            if (i > 0 && (intPart.length - i) % 3 == 0) sb.append(',')
+            sb.append(ch)
+        }
+        if (negative) sb.insert(0, '-')
+        return "$sb.$frac"
+    }
+
     /** 度量值：最多 2 位小数，剪尾零，整数不带小数点（7.00 → 7，7.50 → 7.5，7.856 → 7.86） */
     fun measure(v: Double): String = trimmed(v, 2)
 

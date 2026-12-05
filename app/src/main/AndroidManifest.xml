@@ -18,6 +18,13 @@
       未授权就跳到授权页，而不是让系统安装器丢一句「未安装」。
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!--
+      本地提醒（月报 / 油价窗口日）：AlarmManager 的闹钟在设备重启和 App 升级后会被系统清空，
+      必须在这两个时机重排，否则用户装完新版本就再也收不到提醒。
+      注意：这里刻意不申请 SCHEDULE_EXACT_ALARM——那需要用户跳系统设置手动授权，
+      我们改用免权限的 setAndAllowWhileIdle（Doze 下仍会唤醒，误差分钟级）。
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
       Queries：SettingsScreen 跳"应用通知设置"前用 resolveActivity 预检处理者，
@@ -66,6 +73,19 @@
           重建只会白跑一次冷启动（闪一帧启动图、丢掉未提交的补录输入）。
           不接 uiMode：深色模式仍交给系统走重建，避免主题状态与框架不同步。
         -->
+        <!--
+          提醒闹钟落点：自定义 action 由 PendingIntent 显式投递；BOOT_COMPLETED / MY_PACKAGE_REPLACED
+          用于重启与升级后重排闹钟（闹钟不跨重启，这是必须补的坑）。exported=false 不影响系统广播投递。
+        -->
+        <receiver
+            android:name=".data.reminder.KOiLAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:configChanges="locale|layoutDirection"

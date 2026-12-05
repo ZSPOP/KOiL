@@ -47,6 +47,8 @@ data class SettingsUiState(
     val keepLastGrade: Boolean = false,
     val abnormalThreshold: Double = AppSettings.DEFAULT_ABNORMAL_THRESHOLD,
     val priceAlert: Boolean = false,
+    // 首页「本月花费 / 上月花费」双栏显隐（设置页「消息推送」组）
+    val homeMonthSpend: Boolean = true,
     val notifyEnabled: Boolean = true,
     val locationEnabled: Boolean = false,
     val priceDbAutoUpdate: Boolean = false,
@@ -648,6 +650,7 @@ class SettingsViewModel(
         settings.blurEnabled,
         settings.predictiveBack,
         settings.swipeDismissEnabled,
+        settings.homeMonthSpend,
     ) { args ->
         SettingsUiState(
             themeMode = args[0] as AppSettings.ThemeMode,
@@ -667,6 +670,7 @@ class SettingsViewModel(
             blurEnabled = args[14] as Boolean,
             predictiveBack = args[15] as Boolean,
             swipeDismissEnabled = args[16] as Boolean,
+            homeMonthSpend = args[17] as Boolean,
             loaded = true,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState())
@@ -685,6 +689,9 @@ class SettingsViewModel(
 
     fun setBlurEnabled(enabled: Boolean) =
         viewModelScope.launch { settings.setBlurEnabled(enabled) }
+
+    fun setHomeMonthSpend(enabled: Boolean) =
+        viewModelScope.launch { settings.setHomeMonthSpend(enabled) }
 
     fun setSwipeDismissEnabled(enabled: Boolean) =
         viewModelScope.launch { settings.setSwipeDismissEnabled(enabled) }

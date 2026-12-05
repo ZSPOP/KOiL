@@ -64,6 +64,8 @@ class AppSettings(private val context: Context) {
         private val KEY_KEEP_LAST_GRADE = booleanPreferencesKey("KOiL-keep-last-grade")
         private val KEY_ABNORMAL_THRESHOLD = doublePreferencesKey("KOiL-abnormal-threshold")
         private val KEY_PRICE_ALERT = booleanPreferencesKey("KOiL-price-alert")
+        private val KEY_HOME_MONTH_SPEND = booleanPreferencesKey("KOiL-home-month-spend")
+        private val KEY_MONTH_SPEND_LAST_NOTIFIED = stringPreferencesKey("KOiL-month-spend-last-notified")
         private val KEY_NOTIFY = booleanPreferencesKey("KOiL-notify")
         private val KEY_PRICE_LAST_NOTIFIED_DATE = stringPreferencesKey("KOiL-price-last-notified-date")
         private val KEY_NOTIFY_UPDATE_TAG = stringPreferencesKey("KOiL-notify-update-tag")
@@ -252,6 +254,22 @@ class AppSettings(private val context: Context) {
     val priceAlert: Flow<Boolean> = context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_ALERT] ?: true }
     suspend fun setPriceAlert(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_PRICE_ALERT] = on }
+    }
+
+    // ---- 首页本月花费条（koil-home-month-spend，默认开）----
+    // 与「调价提醒」并列的首页展示开关：关掉后首页不出现本月/上月花费双栏条。
+    val homeMonthSpend: Flow<Boolean> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_HOME_MONTH_SPEND] ?: true }
+    suspend fun setHomeMonthSpend(on: Boolean) {
+        context.KOiLDataStore.edit { it[KEY_HOME_MONTH_SPEND] = on }
+    }
+
+    // ---- 月度花费通知去重（koil-month-spend-last-notified，存"yyyy-MM"）----
+    // 只记"哪个月的月报已经发过"，不看时间戳：同一个月无论被调度/启动补发触发多少次都只发一次。
+    val monthSpendLastNotified: Flow<String> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_MONTH_SPEND_LAST_NOTIFIED] ?: "" }
+    suspend fun setMonthSpendLastNotified(monthKey: String) {
+        context.KOiLDataStore.edit { it[KEY_MONTH_SPEND_LAST_NOTIFIED] = monthKey }
     }
 
     // ---- 系统通知总开关（koil-notify，默认开）----

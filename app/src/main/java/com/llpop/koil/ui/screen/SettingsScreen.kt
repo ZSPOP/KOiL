@@ -339,6 +339,16 @@ fun SettingsScreen(
                                 onCheckedChange = viewModel::setPriceAlert,
                             )
                         })
+                        // 首页「本月花费 / 上月花费」双栏的显隐开关：用户明确要求放在「消息推送」组、
+                        // 紧跟调价提醒。它不涉及通知与权限，纯首页展示项，所以不带权限联动逻辑。
+                        add(CardItem("homeMonthSpend") {
+                            SettingSwitchRow(
+                                title = stringResource(R.string.koil_set_home_month_spend),
+                                subtitle = stringResource(R.string.koil_set_home_month_spend_sub),
+                                checked = uiState.homeMonthSpend,
+                                onCheckedChange = viewModel::setHomeMonthSpend,
+                            )
+                        })
                     }
                 },
             )

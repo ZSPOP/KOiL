@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -74,6 +75,14 @@ data class AddUiState(
     val tankCapacity: Float = 65f,
     val priceTrend: Map<String, Double> = emptyMap(), // 油号 -> 涨跌百分比(正涨负跌，调价窗口建议用)
     val locateMessage: String? = null,                 // 定位成功一次性提示（"已切换到X省"），UI 显示后清空
+    /** 首页「本月/上月花费」双栏：设置页开关，默认开 */
+    val showMonthSpend: Boolean = true,
+    /** 本月实付合计（元，截止 spendDate 当天，含当天） */
+    val monthSpend: Double = 0.0,
+    /** 上月实付合计（元，整自然月） */
+    val prevMonthSpend: Double = 0.0,
+    /** 本月区间的参照日（yyyy-MM-dd）：标题「截至M月D日」与上月年月都从它推出，跨天随 todayFlow 更新 */
+    val spendDate: String = "",
 )
 
 /** 实时预检结果 */
@@ -89,6 +98,13 @@ data class PrecheckResult(
     // 本地化消息：key 对应 strings.xml，args 为占位符参数（由 UI 层 stringResource 翻译）
     val messageKey: String = "default",
     val messageArgs: List<Any> = emptyList(),
+)
+
+/** 首页「本月/上月花费」订阅结果：show 为设置开关，其余为实付合计（元） */
+private data class MonthSpendView(
+    val show: Boolean,
+    val cur: Double,
+    val prev: Double,
 )
 
 private val GRADE_LABELS = mapOf(
@@ -147,6 +163,9 @@ class AddViewModel(
                 refreshForecast()
             }
         }
+
+        // 首页「本月 / 上月花费」：跟随 todayFlow 跨天重订阅，记录增删改由 DAO 的 SUM Flow 自主推送
+        observeMonthSpend()
 
         // 预检去抖执行（runPrecheck 只发信号）
         viewModelScope.launch {
@@ -280,6 +299,47 @@ class AddViewModel(
                 loadPriceAdjustInfo()
                 runPrecheck()
             }
+        }
+    }
+
+    /**
+     * 首页「本月花费 / 上月花费」双栏数据。
+     *
+     * 口径（已定稿）：只统计实付 actualAmount；本月是「1 日 ~ 今天」（含今天），
+     * 上月是整自然月（1 日 ~ 月末）；不看应付，不算环比百分比。
+     * 区间用 yyyy-MM-dd 字符串做左闭右开比较，走 reoilDate 索引，不读整表。
+     * SUM 空区间返回 NULL，这里统一落 0.0——「这个月还没加油」本身是有效信息，显示 ¥0.00。
+     */
+    private fun observeMonthSpend() {
+        viewModelScope.launch {
+            combine(
+                settings.homeMonthSpend,
+                todayFlow,
+            ) { show, today -> show to today }
+                .distinctUntilChanged()
+                .flatMapLatest { (show, todayStr) ->
+                    if (!show) {
+                        // 关掉开关就不查库：首页那条整体不组合，这里只同步开关状态
+                        flowOf(MonthSpendView(show = false, cur = 0.0, prev = 0.0))
+                    } else {
+                        val today = LocalDate.parse(todayStr)
+                        val monthStart = today.withDayOfMonth(1)
+                        combine(
+                            recordDao.observeActualSum(monthStart.toString(), today.plusDays(1).toString()),
+                            recordDao.observeActualSum(monthStart.minusMonths(1).toString(), monthStart.toString()),
+                        ) { cur, prev -> MonthSpendView(show = true, cur = cur ?: 0.0, prev = prev ?: 0.0) }
+                    }
+                }
+                .collect { view ->
+                    _uiState.update {
+                        it.copy(
+                            showMonthSpend = view.show,
+                            monthSpend = view.cur,
+                            prevMonthSpend = view.prev,
+                            spendDate = todayFlow.value,
+                        )
+                    }
+                }
         }
     }
 

@@ -11,6 +11,7 @@ import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.OilPriceNetwork
 import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.settings.AppSettings
+import com.llpop.koil.data.spend.MonthSpendNotifier
 import com.llpop.koil.data.sync.CloudSyncManager
 import com.llpop.koil.data.update.ApkUpdater
 import com.llpop.koil.data.update.UpdateChecker
@@ -42,6 +43,7 @@ val appModule = module {
     single { KOiLUsdCnyRateRepository(androidContext()) }
     singleOf(::CrudeOilEstimator)
     singleOf(::OilPriceDbSyncer)
+    singleOf(::MonthSpendNotifier)
     // WebDavClient 的 engine 参数只给单测注入 MockEngine，默认 null 表示生产走默认引擎。
     // 不能用 singleOf(::WebDavClient)：Koin 构造注入会去容器里解析 HttpClientEngine?，
     // 而工程没有（也不需要）注册该类型，解析失败会让 SyncViewModel 创建失败、设置页首帧闪退。
