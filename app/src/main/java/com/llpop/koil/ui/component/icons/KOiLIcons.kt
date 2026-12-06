@@ -27,8 +27,10 @@ import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Location
 import top.yukonga.miuix.kmp.icon.symbol.MoveFile
+import top.yukonga.miuix.kmp.icon.symbol.NextSetCircleBottom
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
@@ -78,6 +80,19 @@ object KOiLIcons {
     val ExpandMore: ImageVector by lazy { MiuixIcons.Symbol.ExpandMore1.toImageVector() }
     val ChevronBack: ImageVector by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward: ImageVector by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }
+    /**
+     * 官方「下一个」NextSetCircleBottom：油价资料库「详细」用 —— 进入下一页的圆底单箭头。
+     * 之前自绘过折线、也拿 CollapseList 旋转过，都不如直接用官方的这枚：
+     * 它自带 16dp 网格的左右留白，和管理那枚 ⌄ 并排时线宽与占位都天然一致。
+     */
+    val NextSetCircleBottom: ImageVector by lazy { MiuixIcons.Symbol.NextSetCircleBottom.toImageVector() }
+
+    /**
+     * 官方列表 ListView（三圆点 + 三横线）：只给数据页「加油记录」卡左侧用 ——
+     * 那张卡是下面月度索引这一组的表头，列表符号说明「下面是清单」，不带方向暗示。
+     */
+    val ListView: ImageVector by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
+
     /** 官方单折线朝上折角 CollapseList：资料与同步「管理 / 收起」用；展开态朝上、收起态 180° 朝下。 */
     val CollapseList: ImageVector by lazy { MiuixIcons.Symbol.CollapseList.toImageVector() }
 

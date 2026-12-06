@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -49,7 +50,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -102,12 +102,21 @@ internal fun EditRecordDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // 保存/确认即收焦点：浮层里的框还持焦时光标会一直闪，键盘也可能在面板收起后再弹回来。
+    // 所有「存」的入口（底栏储存、标题栏勾）都走这一个包装，避免只修一处
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val dismissFocusAndSave: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        onSave()
+    }
     KOiLFormSheet(
         show = true,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.koil_ov_edit_title),
         // header 右槽的勾等同底部储存，可用条件与储存按钮完全同一套判据
-        onConfirm = onSave,
+        onConfirm = dismissFocusAndSave,
         confirmEnabled = uiState.editReady && !uiState.isSavingEdit,
     ) {
         Column {
@@ -270,7 +279,7 @@ internal fun EditRecordDialog(
                     }
                     Spacer(Modifier.width(12.dp))
                     GlassDialogButton(
-                        onClick = onSave,
+                        onClick = dismissFocusAndSave,
                         modifier = Modifier.weight(1f),
                         enabled = uiState.editReady && !uiState.isSavingEdit,
                         // Primary 角色 = 主色底：校验通过才亮起，置灰语义与原来的蓝色可保存一致

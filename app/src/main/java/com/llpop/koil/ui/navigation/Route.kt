@@ -8,6 +8,13 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
  */
 sealed interface Route : NavKey {
     data object Main : Route
+
+    /**
+     * 某个月的油费明细。[monthKey] 固定为 `yyyy-MM`（与记录日期前 7 位同一口径）。
+     *
+     * 三个入口落到同一页：首页本月/上月油费栏、数据页月度索引行、每月 1 日的油费月报通知。
+     */
+    data class MonthDetail(val monthKey: String) : Route
     data object OilPriceDetail : Route
     data object About : Route
     data object More : Route

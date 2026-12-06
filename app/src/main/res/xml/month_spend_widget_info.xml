@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小组件尺寸与刷新。
+  updatePeriodMillis 只是兜底（系统最短 30 分钟才会真的按它推），主力刷新来自
+  App 启动与记录变化时的主动 updateAll（见 KOiLApplication）。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/koil_widget_desc"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="300dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:previewLayout="@layout/koil_widget_preview"
+    android:previewImage="@mipmap/ic_launcher"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

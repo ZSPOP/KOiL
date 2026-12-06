@@ -75,7 +75,7 @@
     <string name="koil_range_year">This year</string>
     <string name="koil_range_6m">6 months</string>
     <string name="koil_range_3m">3 months</string>
-    <string name="koil_ov_history">History</string>
+    <string name="koil_ov_history">Fuel log</string>
     <string name="koil_ov_empty_title">No refuel records yet</string>
     <string name="koil_ov_empty_action">Add Record</string>
     <string name="koil_ov_backfill">Backfill</string>
@@ -207,13 +207,35 @@
     <string name="koil_set_abnormal_sum">Flag beyond mean ±%1$d%%</string>
     <string name="koil_set_deviation">Price deviation threshold</string>
     <string name="koil_set_deviation_sum">Paid unit price vs ref ±%1$d%%</string>
-    <string name="koil_set_price_alert">Price alert</string>
-    <string name="koil_set_price_alert_sub">Show next window, forecast &amp; per-liter on home</string>
+    <string name="koil_set_price_alert">Price info</string>
+    <string name="koil_set_price_alert_sub">Show price forecast and next adjustment date</string>
     <string name="koil_set_home_month_spend">Fuel cost reminder</string>
     <string name="koil_set_home_month_spend_sub">Show this month and last month fuel cost</string>
     <string name="koil_home_month_spend_title">This month (to %2$d/%1$d)</string>
     <string name="koil_home_prev_spend_title">%1$d-month fuel cost</string>
     <string name="koil_home_prev_spend_title_year">%2$d-%1$02d fuel cost</string>
+    <string name="koil_md_title">%1$s fuel cost</string>
+    <string name="koil_md_total">Total</string>
+    <string name="koil_md_count">%1$d fills</string>
+    <string name="koil_md_oil_total">%1$s L total</string>
+    <string name="koil_md_empty">No fuel records this month</string>
+
+    <!-- 长按桌面图标的快捷方式 -->
+    <string name="koil_shortcut_add_short">Log fill-up</string>
+    <string name="koil_shortcut_add_long">Log a fill-up</string>
+
+    <!-- 桌面小组件 -->
+    <string name="koil_widget_name">Fuel widget</string>
+    <string name="koil_widget_desc">This month fuel cost and 92# price</string>
+    <string name="koil_widget_month_label">%1$d fuel cost</string>
+    <string name="koil_widget_total_none">No fills this month</string>
+    <string name="koil_widget_price_none">92# n/a</string>
+    <string name="koil_widget_add">Log</string>
+
+    <!-- 小部件预览用的示例值（非真实数据） -->
+    <string name="koil_widget_preview_month">November fuel</string>
+    <string name="koil_widget_preview_price">92# ¥7.45</string>
+    <string name="koil_widget_preview_amount">¥860.00</string>
     <string name="koil_set_section_price_db">Price database</string>
     <string name="koil_pdb_provinces">Provinces</string>
     <string name="koil_pdb_grades">Grades</string>
@@ -502,16 +524,16 @@
         <item quantity="other">%1$d records skipped as deleted (you deleted them here, they stay out)</item>
     </plurals>
     <plurals name="koil_sync_reconcile_merge">
-        <item quantity="one">Merge (recommended): add the %1$d cloud record here, nothing is deleted</item>
-        <item quantity="other">Merge (recommended): add the %1$d cloud records here, nothing is deleted</item>
+        <item quantity="one">Merge (recommended): bring in the %1$d cloud record, delete nothing</item>
+        <item quantity="other">Merge (recommended): bring in the %1$d cloud records, delete nothing</item>
     </plurals>
     <plurals name="koil_sync_reconcile_local_wins">
-        <item quantity="one">This device wins: overwrite the cloud, the %1$d cloud-only record will be gone</item>
-        <item quantity="other">This device wins: overwrite the cloud, the %1$d cloud-only records will be gone</item>
+        <item quantity="one">This device wins: overwrite cloud, its %1$d record is lost</item>
+        <item quantity="other">This device wins: overwrite cloud, its %1$d records are lost</item>
     </plurals>
     <plurals name="koil_sync_reconcile_cloud_wins">
-        <item quantity="one">Cloud wins: rebuild this device from cloud, the %1$d here-only record will be gone</item>
-        <item quantity="other">Cloud wins: rebuild this device from cloud, the %1$d here-only records will be gone</item>
+        <item quantity="one">Cloud wins: rebuild device, its %1$d record is lost</item>
+        <item quantity="other">Cloud wins: rebuild device, its %1$d records are lost</item>
     </plurals>
     <string name="koil_sync_reconcile_destructive_title">Confirm?</string>
     <string name="koil_sync_reconcile_destructive_msg">The current cloud snapshot is saved as a local copy first (last 3 kept). Overwriting itself cannot be undone.</string>
@@ -523,6 +545,26 @@
     <string name="koil_sync_reconcile_done">Reconcile finished as you chose</string>
     <string name="koil_sync_reconcile_failed">Reconcile failed, check account and network</string>
 
+    <!-- Reconcile: three radios inside the bottom sheet (title + one-line consequence) -->
+        <string name="koil_sync_reconcile_apply">Apply</string>
+    <string name="koil_sync_reconcile_opt_merge_title">Merge (recommended)</string>
+    <plurals name="koil_sync_reconcile_opt_merge_summary">
+        <item quantity="one">Bring in the %1$d cloud record, delete nothing</item>
+        <item quantity="other">Bring in the %1$d cloud records, delete nothing</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_merge_summary_plain">Keep both sides, delete nothing</string>
+    <string name="koil_sync_reconcile_opt_local_title">This device wins</string>
+    <plurals name="koil_sync_reconcile_opt_local_summary">
+        <item quantity="one">Overwrite cloud, its %1$d record is lost</item>
+        <item quantity="other">Overwrite cloud, its %1$d records are lost</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_local_summary_plain">Overwrite the cloud as a whole</string>
+    <string name="koil_sync_reconcile_opt_cloud_title">Cloud wins</string>
+    <plurals name="koil_sync_reconcile_opt_cloud_summary">
+        <item quantity="one">Rebuild device, its %1$d record is lost</item>
+        <item quantity="other">Rebuild device, its %1$d records are lost</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_cloud_summary_plain">Rebuild this device as a whole</string>
     <string name="koil_sync_reconcile_merge_plain">Merge (recommended): keep both sides, nothing is deleted</string>
     <string name="koil_sync_reconcile_local_wins_plain">This device wins: overwrite the cloud (the cloud copy is replaced)</string>
     <string name="koil_sync_reconcile_cloud_wins_plain">Cloud wins: rebuild this device from cloud (this copy is replaced)</string>

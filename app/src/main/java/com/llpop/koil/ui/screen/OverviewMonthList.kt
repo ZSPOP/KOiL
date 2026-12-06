@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +31,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.component.CardSegment
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.llpop.koil.ui.component.icons.KOiLIcons
+import com.llpop.koil.ui.component.KOiLSpace
 
 
 
@@ -62,47 +66,67 @@ internal fun monthSummaryText(records: List<RecordWithDerived>): String {
     )
 }
 
-/** 月份标题行（列表 item；布局/字号/间距与旧覆盖层一致，滚出即随内容消失） */
+/**
+ * 月度索引行：一行一个月，右侧是「N 笔 · 共 ¥xxx · xxL」，整行点进该月明细。
+ *
+ * 数据页不再逐笔铺记录卡——逐笔内容在 [MonthDetailScreen]；这里只留索引，
+ * 一年的数据也只有 12 行，滚动手感与信息密度都比流水好。
+ */
 @Composable
-internal fun MonthHeaderRow(monthKey: String, count: Int, summary: String?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+internal fun MonthIndexRow(
+    monthKey: String,
+    summary: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    CardSegment(
+        isFirst = true,
+        isLast = true,
+        modifier = modifier,
+        glass = true,
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
-        Text(
-            text = monthTitle(monthKey),
-            fontSize = KOiLType.Title,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Text(
-            // ④ 有月度小结时替代纯计数
-            text = summary ?: stringResource(R.string.koil_ov_month_count, count),
-            fontSize = KOiLType.Body,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(end = 4.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = KOiLSpace.CardInset, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = monthTitle(monthKey),
+                fontSize = KOiLType.Title,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.weight(1f))
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    fontSize = KOiLType.CaptionLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = KOiLIcons.ChevronForward,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
 
 
-/** 构建正序前一条记录映射（用于环比与区间） */
-internal fun buildPrevMap(records: List<RecordWithDerived>): Map<Long, RecordWithDerived> {
-    val map = mutableMapOf<Long, RecordWithDerived>()
-    val asc = records.asReversed()
-    for (i in 1 until asc.size) {
-        map[asc[i].record.id] = asc[i - 1]
-    }
-    return map
-}
+
+/** 构建正序前一条记录映射（口径见 [com.llpop.koil.domain.logic.buildPrevRecordMap]） */
+internal fun buildPrevMap(records: List<RecordWithDerived>): Map<Long, RecordWithDerived> =
+    com.llpop.koil.domain.logic.buildPrevRecordMap(records)
 
 /** 加油历史空态：无记录时的引导提示 */
 @Composable

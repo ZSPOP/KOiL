@@ -47,6 +47,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.KOiL.Starting">
+
         <!--
           返回链路直接使用 Activity 自身的 NavigationEventDispatcher
           （它就是 OnBackPressedDispatcher 的事件管道，已在 onCreate 与 window.onBackInvokedDispatcher 对接）。
@@ -90,6 +91,7 @@
             android:name=".MainActivity"
             android:configChanges="locale|layoutDirection"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.KOiL.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -97,6 +99,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 桌面小组件：本月油费 + 92# 价格 + 记一笔 -->
+        <receiver
+            android:name=".widget.MonthSpendWidgetReceiver"
+            android:exported="true"
+            android:label="@string/koil_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/month_spend_widget_info" />
+            <!-- 刻意不声明 miuiWidget 标识。
+                 一旦声明，HyperOS 就把它归到 MIUI 小部件体系（MiuiWidgetManager），
+                 未通过小米小部件审核的卡片不会被收录，同时「安卓小部件」入口也不再列出它
+                 —— 结果是两个入口都看不到。走原生 AppWidget 通道才立即可用。 -->
+        </receiver>
+
     </application>
 
 </manifest>

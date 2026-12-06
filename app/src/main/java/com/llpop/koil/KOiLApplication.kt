@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import androidx.glance.appwidget.updateAll
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -19,16 +20,20 @@ import com.llpop.koil.data.oil.OilPriceSyncWorker
 import com.llpop.koil.data.oil.decideForceCheckOnLaunch
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.data.spend.MonthSpendNotifier
+import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.sync.CloudSyncManager
 import com.llpop.koil.data.update.UpdateChecker
 import com.llpop.koil.data.update.UpdateNotifier
 import com.llpop.koil.di.appModule
 import com.llpop.koil.util.CrashReporter
 import com.llpop.koil.util.SystemLocaleBridge
+import com.llpop.koil.widget.MonthSpendWidget
+import com.llpop.koil.widget.ShortcutPublisher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
@@ -157,6 +162,24 @@ class KOiLApplication : Application() {
         appScope.launch {
             runCatching { adoptSystemLocale() }
                 .onFailure { Log.w("KOiL", "adopt system locale failed: ${it.message}") }
+        }
+
+        // 长按图标「记一笔」：动态注册，包名随变体走（见 ShortcutPublisher 的注释）
+        appScope.launch { runCatching { ShortcutPublisher.publish(this@KOiLApplication) } }
+
+        // 桌面小组件：进程启动刷一次，之后跟着记录表变化刷（记完一笔回桌面就是新数字）。
+        // 价格库更新不单独监听——小组件读的是已落库的当日价，油价调完还能靠下次启动/记账刷新，
+        // 为一条一天最多变一次的单价常驻一个订阅不划算。
+        appScope.launch {
+            try {
+                val widget = MonthSpendWidget()
+                widget.updateAll(this@KOiLApplication)
+                GlobalContext.get().get<KOiLRecordDao>().observeAll()
+                    .debounce(800)
+                    .collect { runCatching { widget.updateAll(this@KOiLApplication) } }
+            } catch (t: Throwable) {
+                Log.e("KOiL", "Widget refresh failed", t)
+            }
         }
 
         // 月度花费月报：每月 1 日 08:00 推「上月加油共花多少」。

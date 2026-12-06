@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小部件选择器里的预览（API 31+ 的 previewLayout 优先用它，HyperOS 同样读这个）。
+  刻意不用静态 PNG：静态图只能用构建机字体烘字，字形和真机 MiSans 对不上；
+  这里交给系统 inflate，字体、字号、深色模式全都跟真机一致。
+  内容是示例数据，与真实小组件同版式（顶行月份 + 92#、大字金额、右下记一笔）。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/koil_widget_preview_bg"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/koil_widget_preview_month"
+            android:textColor="@color/koil_widget_text_secondary"
+            android:textSize="12sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/koil_widget_preview_price"
+            android:textColor="@color/koil_widget_text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/koil_widget_preview_amount"
+        android:textColor="@color/koil_widget_text"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <Space
+        android:layout_width="1dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:background="@drawable/koil_widget_preview_button"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="7dp"
+        android:text="@string/koil_widget_add"
+        android:textColor="@color/koil_widget_on_accent"
+        android:textSize="12sp" />
+</LinearLayout>

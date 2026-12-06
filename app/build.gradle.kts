@@ -205,6 +205,9 @@ dependencies {
     // Android 12+ 系统 SplashScreen
     implementation(libs.androidx.core.splashscreen)
 
+    // 桌面小组件（Glance：本月油费 + 92# 价格 + 记一笔）
+    implementation(libs.androidx.glance.appwidget)
+
     // Tests
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)

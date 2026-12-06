@@ -3,4 +3,11 @@
     <!-- 深色模式启动屏底色：与 Miuix darkColorScheme 的 surface 同值（纯黑），
          让 Splash 淡出到 Compose 首帧时没有色差跳变 -->
     <color name="KOiL_splash_background">#000000</color>
+
+    <!-- 桌面小组件（深色） -->
+    <color name="koil_widget_background">#1C1C1E</color>
+    <color name="koil_widget_text">#F5F5F7</color>
+    <color name="koil_widget_text_secondary">#9A9AA0</color>
+    <color name="koil_widget_accent">#0A84FF</color>
+    <color name="koil_widget_on_accent">#FFFFFF</color>
 </resources>

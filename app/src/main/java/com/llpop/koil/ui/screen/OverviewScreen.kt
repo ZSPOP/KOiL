@@ -1,8 +1,5 @@
 package com.llpop.koil.ui.screen
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,20 +7,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,16 +33,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.CardItem
+import com.llpop.koil.ui.component.CardSegment
 import com.llpop.koil.ui.component.groupedCardItems
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.pageScrollModifiers
@@ -55,10 +48,8 @@ import com.llpop.koil.ui.component.pageContentPadding
 import com.llpop.koil.domain.logic.ConsumptionStatus
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.screen.overview.OverviewViewModel
-import com.llpop.koil.domain.logic.RecordWithDerived
 import com.llpop.koil.ui.theme.KOiLColors
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.Icon
@@ -74,10 +65,10 @@ import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import com.llpop.koil.ui.component.FullTankSwitchRow
 import com.llpop.koil.ui.component.KOiLDateField
 import com.llpop.koil.ui.component.KOiLFormSheet
-import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLListSheet
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLPillPlus
 import com.llpop.koil.ui.component.KOiLSegmentedTabRow
 import com.llpop.koil.ui.component.KOiLSpace
 import androidx.compose.runtime.getValue
@@ -100,6 +91,8 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     onNavigateToAdd: (() -> Unit)? = null,
+    /** 点月度索引行：进入该月明细（入参 yyyy-MM） */
+    onOpenMonth: (String) -> Unit = {},
     viewModel: OverviewViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,14 +105,8 @@ fun OverviewScreen(
     // 滚到底（列表无法继续前滚）时按钮不收起，而是降到半透明仍可点：
     // 末卡右下角的金额/单价不会被实心圆盖住，用户又保留一键回顶
     val atListBottom by remember(listState) { computedStateOf { !listState.canScrollForward } }
-    var moreMenuFor by remember { mutableStateOf<Long?>(null) }
     // 异常卡点击 → 异常明细弹窗
     var showAbnormalDetail by remember { mutableStateOf(false) }
-    // 长按操作的卡片引用 + 全局位置（全屏遮罩点击任意处收起）
-    var actionRecord by remember { mutableStateOf<RecordWithDerived?>(null) }
-    var actionRect by remember { mutableStateOf<Rect?>(null) }
-    // 待确认删除的记录（弹确认框后才真正删除）
-    var pendingDelete by remember { mutableStateOf<RecordWithDerived?>(null) }
 
 
     // snapshotFlow 监听 LazyList 滚动位置，仅在"是否显示返回顶部"翻转时更新状态，
@@ -132,46 +119,16 @@ fun OverviewScreen(
             .collect { showBackToTop = it }
     }
 
-    // 月分组与 prevMap 只在 records 变化时重算，不每次重组都 groupBy/buildPrevMap
+    // 月分组只在 records 变化时重算，不每次重组都 groupBy
     val monthGroups = remember(uiState.records) {
         // take(7) 而非 substring(0, 7)：CSV/备份/历史数据可能混入短日期或空串，
         // substring 会在组合期抛异常，导致总览页稳定复现地崩溃且用户无法自行恢复。
         uiState.records.groupBy { it.record.reoilDate.take(7) }.toList()
     }
-    val prevMap = remember(uiState.records) { buildPrevMap(uiState.records) }
-    // 每条记录的「近 N 次油耗均值」（含自身，往旧最多取 5 条有效油耗），供展开明细对比条
-    val recentAvgMap = remember(uiState.records) {
-        val map = HashMap<Long, Pair<Double, Int>>()
-        val list = uiState.records
-        for (i in list.indices) {
-            val vals = ArrayList<Double>(5)
-            var j = i
-            while (j < list.size && vals.size < 5) {
-                list[j].oilConsumption?.let { vals.add(it) }
-                j++
-            }
-            if (vals.size >= 2) map[list[i].record.id] = Pair(vals.average(), vals.size)
-        }
-        map
-    }
     // 趋势图以摘要卡内 sparkline 呈现，不设油号筛选胶囊——进入页面统一回「全部」
     LaunchedEffect(Unit) {
         if (uiState.trendGrade != "all") viewModel.setTrendGrade("all")
     }
-    // 长按相关回调稳定（remember 一次），配合 items(key=id) 让未变化卡片可跳过重组
-    val onMoreMenuCard = remember {
-        { rec: RecordWithDerived ->
-            if (moreMenuFor == rec.record.id) {
-                moreMenuFor = null
-                actionRecord = null
-            } else {
-                moreMenuFor = rec.record.id
-                actionRecord = rec
-            }
-        }
-    }
-    // 只有当前选中卡片才会触发 onRect（RecordCard 内以 showMoreMenu 门控），故无需 id 即可稳定
-    val onActionRect = remember { { rect: Rect -> actionRect = rect } }
 
     val rangeLabels = listOf(
         "all" to stringResource(R.string.koil_range_all),
@@ -228,75 +185,6 @@ fun OverviewScreen(
                             ),
                             modifier = Modifier.size(24.dp),
                         )
-                    }
-                }
-            }
-        },
-        // 长按全屏操作层——压在整页之上（含顶栏），点击任意处收起；圆按钮定位在长按卡片中央。
-        // 放在内容区里时遮罩压不暗顶栏：顶栏那条亮的渐进模糊带会孤零零贴在暗页上，
-        // 形成一块带硬边的亮灰矩形（用户实测的「顶部不协调」）。这层在页面 backdrop
-        // 录制树之外，玻璃仍采壁纸层，不会自采样。
-        aboveTopBarOverlay = {
-            CapturedAnimatedVisibility(
-                visible = moreMenuFor != null,
-                // 遮罩只淡入淡出，不叠加 scale：缩放是加在整块全屏遮罩上的，
-                // 缩到 0.98 时四周（长屏上就是上下各 1%）会先露出没被压暗的页面，
-                // 看上去是「先空一段再收回」。要收回感的只有圆按钮，与遮罩分开做。
-                enter = fadeIn(animationSpec = tween(150)),
-                exit = fadeOut(animationSpec = tween(120)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // 遮罩（屏蔽罩）压到 0.40：0.22 压不住、长按菜单聚焦感不足，
-                        // 0.34 实测仍偏亮，0.40 能把底压到只剩一层氛围又不至于死黑
-                        .background(Color.Black.copy(alpha = 0.40f))
-                        .clickable {
-                            moreMenuFor = null
-                            actionRecord = null
-                            actionRect = null
-                        },
-                ) {
-                    actionRect?.let { r ->
-                        val density = LocalDensity.current
-                        val rowW = with(density) { 54.dp.toPx() * 2 + 28.dp.toPx() }
-                        val rowH = with(density) { 54.dp.toPx() + 6.dp.toPx() + 16.dp.toPx() }
-                        Row(
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    (r.center.x - rowW / 2).roundToInt(),
-                                    (r.center.y - rowH / 2).roundToInt(),
-                                )
-                            },
-                            horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        ) {
-                            LongPressCircleAction(
-                                icon = KOiLIcons.Edit,
-                                label = stringResource(R.string.koil_ov_edit),
-                                color = if (LocalKOiLDarkTheme.current) KOiLColors.PrimaryDark else KOiLColors.Primary,
-                                // 采「壁纸层」而不是 pageBackdrop：浮层不在任何页面录制层内部，
-                                // 壁纸层在页面之下，安全且同材质（回顶按钮同一口径）。
-                                backdrop = LocalWallpaperBackdrop.current,
-                            ) {
-                                moreMenuFor = null
-                                actionRecord?.let { viewModel.startEdit(it.record) }
-                                actionRecord = null
-                                actionRect = null
-                            }
-                            LongPressCircleAction(
-                                icon = KOiLIcons.Delete,
-                                label = stringResource(R.string.koil_ov_delete),
-                                color = KOiLColors.Danger,
-                                backdrop = LocalWallpaperBackdrop.current,
-                            ) {
-                                val rec = actionRecord
-                                moreMenuFor = null
-                                actionRecord = null
-                                actionRect = null
-                                // 先弹确认框，确认后才真正删除
-                                rec?.let { pendingDelete = it }
-                            }
-                        }
                     }
                 }
             }
@@ -380,80 +268,76 @@ fun OverviewScreen(
                 )
             }
 
-            // 加油历史区（对齐 Web：标题 + 共N条 + 补录）
-            item {
-                // 标题行不是卡片，横向 12dp 与卡片外边距同值（contentPadding 已不再给横向）
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            // 「加油记录」卡：与首页「上次加油」同构——一张卡里左标题、右玻璃胶囊。
+            // 标题不再裸放在页面上，和下面的月度索引读成一组：卡是组的头，索引行是组的内容。
+            item(key = "history-header") {
+                CardSegment(
+                    isFirst = true,
+                    isLast = true,
+                    glass = true,
+                    outerBottomPadding = 12.dp,
+                    // 与上方「异常油耗记录」卡等高：异常卡内容两行（14sp 标题 + 11sp 说明）≈35dp、
+                    // 内距 16dp，总高 67dp；这张只有一行标题，用同样的 16dp 内距 + 35dp 最小行高
+                    // 把两块卡的行高节奏对齐（不再靠 12dp 内距压扁）。
+                    insidePadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 ) {
-                    SmallTitle(
-                        text = stringResource(R.string.koil_ov_history),
-                        modifier = Modifier.weight(1f),
-                        insideMargin = PaddingValues(start = 4.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
-                    )
-                    // 全 App 唯一玻璃胶囊：材质、描边、兜底薄纱、按下反馈都收在组件里，
-                    // 与油价明细两个下拉 pill 同一份实现。
-                    // 兜底色只给深色保留主色淡底：浅色一关玻璃，12% 主色在纯色页上就是
-                    // 一块浅蓝胶囊，跟旁边卡片/分段条的实底白对不上；浅色交回组件默认的
-                    // surfaceContainer，深色观感不参与这次调整。
-                    KOiLGlassCapsule(
-                        backdrop = LocalWallpaperBackdrop.current,
-                        fallbackColor = if (LocalKOiLDarkTheme.current) {
-                            KOiLColors.Primary.copy(alpha = 0.12f)
-                        } else {
-                            null
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        onClick = { viewModel.openBackfill() },
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.heightIn(min = 35.dp),
                     ) {
                         Icon(
-                            imageVector = KOiLIcons.Add,
+                            // 官方列表 ListView（三点 + 三线）：这张卡是下面月度索引这一组的表头，
+                            // 列表符号说明「下面是一份清单」；不用折叠/方向类图标（会以为能展开）
+                            imageVector = KOiLIcons.ListView,
                             contentDescription = null,
-                            tint = KOiLColors.Primary,
-                            modifier = Modifier.size(15.dp),
+                            tint = MiuixTheme.colorScheme.onBackgroundVariant,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.koil_ov_backfill),
-                            fontSize = KOiLType.BodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = KOiLColors.Primary,
+                            text = stringResource(R.string.koil_ov_history),
+                            fontSize = KOiLType.Title,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
                         )
-                    }
-                }
-            }
-            // LazyColumn 惰性渲染——月份标题分组展示，卡片仅组合可见项；
-            // 无记录时显示空态引导。不设手动按月分页（visibleMonths）与"滚动加载更多"提示。
-            // 月份标题是普通 item，跟内容一起滚走（不做吸顶）
-            if (uiState.records.isEmpty()) {
-                item { EmptyHistoryBox(onAddClick = onNavigateToAdd) }
-            } else {
-                monthGroups.forEach { (monthKey, monthRecords) ->
-                    item(key = "header-$monthKey") {
-                        Box(Modifier.padding(horizontal = 12.dp)) {
-                            MonthHeaderRow(
-                                monthKey = monthKey,
-                                count = monthRecords.size,
-                                summary = monthSummaryText(monthRecords),
+                        // 与上方「查看明细」同一枚品牌蓝玻璃胶囊：叠 12% 主色从玻璃卡里拉出来
+                        KOiLGlassCapsule(
+                            tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                            fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                            // 左右同内距：加号是自绘折线，没有网格留白，12/12 才是视觉居中
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            onClick = { viewModel.openBackfill() },
+                        ) {
+                            // 自绘加号：与管理 ⌄、详细 › 共用同一条 1.4dp 圆头笔画，
+                            // 官方 Add 的 2px 粗线在小尺寸下明显更重
+                            KOiLPillPlus(tint = KOiLColors.Primary)
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = stringResource(R.string.koil_ov_backfill),
+                                fontSize = KOiLType.BodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = KOiLColors.Primary,
                             )
                         }
                     }
-                    // key=记录 id，回调稳定；未变化的滚出/滚入卡片可被跳过/回收
-                    itemsIndexed(items = monthRecords, key = { _, it -> it.record.id }) { _, record ->
-                        RecordCard(
-                            record = record,
-                            prevRecord = prevMap[record.record.id],
-                            isInitial = prevMap[record.record.id] == null,
-                            showMoreMenu = moreMenuFor == record.record.id,
-                            onMoreMenu = onMoreMenuCard,
-                            onRect = onActionRect,
-                            recentAvg = recentAvgMap[record.record.id]?.first,
-                            recentCount = recentAvgMap[record.record.id]?.second ?: 0,
-                            // 卡间距与组底距同一个值：12dp
-                            modifier = Modifier.padding(bottom = 12.dp),
-                        )
-                    }
+                }
+            }
+            // 加油历史 = 月度索引：一行一个月，点进去才是该月每一笔。
+            // 逐笔记录搬到月度明细页（/Route.MonthDetail），这里不再渲染记录卡：
+            // 两处同时摆同一份流水，改动和口径都要维护两遍。
+            // 索引行数很少（一年 12 行），全量交给 LazyColumn 惰性渲染即可，不做分页。
+            if (uiState.records.isEmpty()) {
+                item { EmptyHistoryBox(onAddClick = onNavigateToAdd) }
+            } else {
+                items(items = monthGroups, key = { "month-${it.first}" }) { (monthKey, monthRecords) ->
+                    MonthIndexRow(
+                        monthKey = monthKey,
+                        summary = monthSummaryText(monthRecords),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                        onClick = { onOpenMonth(monthKey) },
+                    )
                 }
             }
         }
@@ -533,73 +417,6 @@ fun OverviewScreen(
                 }
             }
         }
-    }
-
-    // 删除确认弹窗（防误删）
-    pendingDelete?.let { rec ->
-        KOiLGlassDialog(
-            show = true,
-            onDismissRequest = { pendingDelete = null },
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.koil_ov_delete_confirm_title),
-                    fontSize = KOiLType.TitleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onBackground,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.koil_ov_delete_confirm_sub),
-                    fontSize = KOiLType.Body,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                )
-                Spacer(Modifier.height(20.dp))
-                // 两个按钮交回官方 GlassDialogButton：取消 = Normal（半透明玻璃底），
-                // 删除 = Destructive（危险色），底色/按下态/圆角都跟弹窗面板同一套 material
-                Row(horizontalArrangement = Arrangement.spacedBy(KOiLSpace.GroupGap), verticalAlignment = Alignment.CenterVertically) {
-                    GlassDialogButton(
-                        onClick = { pendingDelete = null },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Normal,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_common_cancel),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                    GlassDialogButton(
-                        onClick = {
-                            pendingDelete = null
-                            viewModel.deleteRecord(rec.record.id)
-                        },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_ov_delete_confirm),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // 编辑弹窗（复刻补录卡：日期只读 + 全量校验 + 保存置灰/变蓝）
-    if (dlg.showEditDialog) {
-        EditRecordDialog(
-            uiState = dlg,
-            onMileageChange = viewModel::setEditMileage,
-            onOilAmountChange = viewModel::setEditOilAmount,
-            onActualAmountChange = viewModel::setEditActualAmount,
-            onGradeChange = viewModel::setEditGrade,
-            onProvinceChange = viewModel::setEditProvince,
-            onFullTankChange = viewModel::setEditFullTank,
-            onPayableChange = {},
-            onSave = viewModel::saveEdit,
-            onDismiss = viewModel::cancelEdit,
-        )
     }
 
     // 补录弹窗（source=backfill_modal）
