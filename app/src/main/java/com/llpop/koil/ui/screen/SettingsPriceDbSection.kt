@@ -243,7 +243,8 @@ internal fun PriceDbSection(
                     // 与调价记录页「广东 ⌄ / 2026 年 ⌄」同一枚中性玻璃胶囊：不叠语义色，
                     // 靠玻璃面 + 描边立起来；不再用品牌蓝（同屏已有蓝色的版本徽章与开关）。
                     KOiLGlassCapsule(
-                        // 与「管理」同一份内距：12/10 —— 右少 2dp 抵消官方图标右侧的网格留白
+                        // 与「管理」同一枚中性胶囊，但内距按各自图标的网格留白微调：
+                        // 这枚箭头是 24 网格里居中的小图形，上下用 5dp、右侧 7dp 才不会显松
                         contentPadding = PaddingValues(start = 12.dp, top = 5.dp, end = 7.dp, bottom = 5.dp),
                         onClick = onOpenPriceDetail,
                     ) {

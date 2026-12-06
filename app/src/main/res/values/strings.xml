@@ -223,7 +223,6 @@
     <!-- 长按桌面图标的快捷方式 -->
     <string name="koil_shortcut_add_short">记一笔</string>
     <string name="koil_shortcut_add_long">记一笔加油</string>
-    <string name="koil_shortcut_add_disabled">快捷方式不可用</string>
 
     <!-- 桌面小组件 -->
     <string name="koil_widget_name">油费小组件</string>

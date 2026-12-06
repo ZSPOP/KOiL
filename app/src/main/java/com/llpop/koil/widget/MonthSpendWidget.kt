@@ -3,7 +3,7 @@ package com.llpop.koil.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -106,15 +106,15 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
             action = MainActivity.ACTION_ADD_RECORD
         },
     )
-    val primary = ColorProvider(R.color.koil_widget_text)
-    val secondary = ColorProvider(R.color.koil_widget_text_secondary)
-    val accent = ColorProvider(R.color.koil_widget_accent)
-    val onAccent = ColorProvider(R.color.koil_widget_on_accent)
+    val primary = ColorProvider(Color(context.getColor(R.color.koil_widget_text)))
+    val secondary = ColorProvider(Color(context.getColor(R.color.koil_widget_text_secondary)))
+    val accent = ColorProvider(Color(context.getColor(R.color.koil_widget_accent)))
+    val onAccent = ColorProvider(Color(context.getColor(R.color.koil_widget_on_accent)))
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ColorProvider(R.color.koil_widget_background))
+            .background(ColorProvider(Color(context.getColor(R.color.koil_widget_background))))
             .cornerRadius(22.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .clickable(openApp),
@@ -165,6 +165,3 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
 class MonthSpendWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MonthSpendWidget()
 }
-
-/** 小组件尺寸档（供 info.xml 参考，也便于以后加变体） */
-internal val WidgetPreviewSizes = setOf(DpSize(250.dp, 110.dp), DpSize(320.dp, 140.dp))

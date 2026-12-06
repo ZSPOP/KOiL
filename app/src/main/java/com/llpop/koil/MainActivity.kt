@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** 与 res/xml/shortcuts.xml 里「记一笔」的 action 保持一致 */
+        /** 与 ShortcutPublisher 动态注册的「记一笔」action 保持一致 */
         const val ACTION_ADD_RECORD = "com.llpop.koil.action.ADD_RECORD"
     }
 }

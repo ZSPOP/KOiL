@@ -223,7 +223,6 @@
     <!-- 长按桌面图标的快捷方式 -->
     <string name="koil_shortcut_add_short">Log fill-up</string>
     <string name="koil_shortcut_add_long">Log a fill-up</string>
-    <string name="koil_shortcut_add_disabled">Shortcut unavailable</string>
 
     <!-- 桌面小组件 -->
     <string name="koil_widget_name">Fuel widget</string>

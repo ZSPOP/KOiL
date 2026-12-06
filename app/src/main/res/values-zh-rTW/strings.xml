@@ -220,7 +220,6 @@
     <!-- 长按桌面图标的快捷方式 -->
     <string name="koil_shortcut_add_short">記一筆</string>
     <string name="koil_shortcut_add_long">記一筆加油</string>
-    <string name="koil_shortcut_add_disabled">捷徑無法使用</string>
 
     <!-- 桌面小组件 -->
     <string name="koil_widget_name">油費小工具</string>
