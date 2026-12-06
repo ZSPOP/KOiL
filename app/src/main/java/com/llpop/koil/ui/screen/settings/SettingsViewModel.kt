@@ -47,7 +47,7 @@ data class SettingsUiState(
     val keepLastGrade: Boolean = false,
     val abnormalThreshold: Double = AppSettings.DEFAULT_ABNORMAL_THRESHOLD,
     val priceAlert: Boolean = false,
-    // 首页「本月花费 / 上月花费」双栏显隐（设置页「消息推送」组）
+    // 首页「本月油费 / 上月油费」双栏显隐（设置页「消息推送」组）
     val homeMonthSpend: Boolean = true,
     val notifyEnabled: Boolean = true,
     val locationEnabled: Boolean = false,

@@ -75,7 +75,7 @@ data class AddUiState(
     val tankCapacity: Float = 65f,
     val priceTrend: Map<String, Double> = emptyMap(), // 油号 -> 涨跌百分比(正涨负跌，调价窗口建议用)
     val locateMessage: String? = null,                 // 定位成功一次性提示（"已切换到X省"），UI 显示后清空
-    /** 首页「本月/上月花费」双栏：设置页开关，默认开 */
+    /** 首页「本月/上月油费」双栏：设置页开关，默认开 */
     val showMonthSpend: Boolean = true,
     /** 本月实付合计（元，截止 spendDate 当天，含当天） */
     val monthSpend: Double = 0.0,
@@ -100,7 +100,7 @@ data class PrecheckResult(
     val messageArgs: List<Any> = emptyList(),
 )
 
-/** 首页「本月/上月花费」订阅结果：show 为设置开关，其余为实付合计（元） */
+/** 首页「本月/上月油费」订阅结果：show 为设置开关，其余为实付合计（元） */
 private data class MonthSpendView(
     val show: Boolean,
     val cur: Double,
@@ -164,7 +164,7 @@ class AddViewModel(
             }
         }
 
-        // 首页「本月 / 上月花费」：跟随 todayFlow 跨天重订阅，记录增删改由 DAO 的 SUM Flow 自主推送
+        // 首页「本月 / 上月油费」：跟随 todayFlow 跨天重订阅，记录增删改由 DAO 的 SUM Flow 自主推送
         observeMonthSpend()
 
         // 预检去抖执行（runPrecheck 只发信号）
@@ -303,7 +303,7 @@ class AddViewModel(
     }
 
     /**
-     * 首页「本月花费 / 上月花费」双栏数据。
+     * 首页「本月油费 / 上月油费」双栏数据。
      *
      * 口径（已定稿）：只统计实付 actualAmount；本月是「1 日 ~ 今天」（含今天），
      * 上月是整自然月（1 日 ~ 月末）；不看应付，不算环比百分比。

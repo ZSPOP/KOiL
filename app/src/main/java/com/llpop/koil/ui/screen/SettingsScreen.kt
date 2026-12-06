@@ -338,7 +338,7 @@ fun SettingsScreen(
                                 onCheckedChange = viewModel::setPriceAlert,
                             )
                         })
-                        // 首页「本月花费 / 上月花费」双栏的显隐开关：用户明确要求放在「消息推送」组、
+                        // 首页「本月油费 / 上月油费」双栏的显隐开关：用户明确要求放在「消息推送」组、
                         // 紧跟调价提醒。它不涉及通知与权限，纯首页展示项，所以不带权限联动逻辑。
                         add(CardItem("homeMonthSpend") {
                             SettingSwitchRow(

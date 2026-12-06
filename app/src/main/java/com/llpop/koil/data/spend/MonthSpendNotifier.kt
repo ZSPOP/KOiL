@@ -28,7 +28,7 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * 月度花费报告：每月 1 日 08:00 推送「上月加油共花了多少钱」。
+ * 油费月报：每月 1 日 08:00 推送「上月加油花了多少油费」。
  *
  * 口径与首页双栏一致：只统计实付 actualAmount，上月按整自然月（1 日 ~ 月末），不看应付。
  *
@@ -184,7 +184,7 @@ internal class MonthSpendNotifier(
 internal fun monthKey(date: LocalDate): String = "%04d-%02d".format(date.year, date.monthValue)
 
 /**
- * 现在该不该发「上月花费」月报。
+ * 现在该不该发「上月油费」月报。
  *
  * 抽成纯函数是为了能钉住时钟跑边界：1 日 07:59 不该发、08:00 该发、
  * 同月已发过不再发、跨年时算的是去年 12 月。
