@@ -296,9 +296,10 @@ class CloudSyncManager(
 
         // 云端已经是这份内容：不再 PUT 一遍。
         // 最常见的来源是上一轮推送把云端独有记录合进了本地，表失效流 5s 后又会来一次请求——
-        // 那次算出来的 JSON 与云端完全一致，传上去是把同一份字节原样覆盖，纯流量。
+        // 那次算出来的 JSON 与云端业务内容一致，传上去是把同一份数据原样覆盖，纯流量。
+        // 比的是内容不是字节：exportTime 每次生成都取当前秒，逐字节比永远不相等。
         // 这不算"没同步"：内容相同即云端已镜像，收尾照常执行（清墓碑、写状态）。
-        if (cloudBody != plan.json) {
+        if (cloudBody == null || !BackupCodec.sameContent(cloudBody, plan.json)) {
             client.upload(
                 url, BackupCodec.CLOUD_FILE_NAME, plan.json, username, password,
                 expectedEtag = snapshot.etag, cloudExists = cloudExists,
