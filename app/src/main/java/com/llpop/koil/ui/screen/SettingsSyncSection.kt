@@ -216,62 +216,74 @@ internal fun SyncPanelBody(
         val healthy = configured && !syncUi.passwordInvalid
         val unhealthy = !healthy || syncUi.lastStatus.startsWith("fail:")
         Column(modifier = Modifier.padding(horizontal = KOiLSpace.CardInset, vertical = KOiLSpace.GroupGap)) {
-                // —— 两个常用动作：常态可见 ——
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Box(
+                // —— 两个常用动作：与上方「自动更新 / 立即更新」完全同一套搭配 ——
+                // 左「从云端还原」= 主色 14% 淡底 + 主色字（可点、次要，不再是像禁用的灰块）；
+                // 右「立即备份」= 卡内唯一实心主色 + 白字
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KOiLColors.Primary.copy(alpha = 0.14f))
+                            .clickable(enabled = !syncUi.busy) {
+                                syncVm.restoreNow(
+                                    urlState.text.toString(),
+                                    usernameState.text.toString(),
+                                    effectivePwd,
+                                )
+                            }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = KOiLIcons.Download,
+                            contentDescription = null,
+                            tint = KOiLColors.Primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.koil_sync_restore),
+                            fontSize = KOiLType.Body,
+                            fontWeight = FontWeight.Medium,
+                            color = KOiLColors.Primary,
+                            maxLines = 1,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(KOiLColors.Primary)
                             .clickable(enabled = !syncUi.busy) {
-                                syncVm.backupNow(urlState.text.toString(), usernameState.text.toString(), effectivePwd)
+                                syncVm.backupNow(
+                                    urlState.text.toString(),
+                                    usernameState.text.toString(),
+                                    effectivePwd,
+                                )
                             }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = KOiLIcons.Upload,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.koil_sync_backup_now),
-                                fontSize = KOiLType.BodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MiuixTheme.colorScheme.secondaryContainer)
-                            .clickable(enabled = !syncUi.busy) {
-                                syncVm.restoreNow(urlState.text.toString(), usernameState.text.toString(), effectivePwd)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = KOiLIcons.Download,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.koil_sync_restore),
-                                fontSize = KOiLType.BodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
+                        Icon(
+                            imageVector = KOiLIcons.Upload,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.koil_sync_backup_now),
+                            fontSize = KOiLType.Body,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
                     }
                 }
 
@@ -677,7 +689,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                     GlassDialogButton(
                         onClick = viewModel::confirmReconcileCorrupt,
                         modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
+                        role = GlassDialogButtonRole.Primary,
                     ) {
                         Text(
                             text = stringResource(R.string.koil_sync_reconcile_corrupt_overwrite),
@@ -721,7 +733,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                             if (mode != null) viewModel.confirmReconcile(mode)
                         },
                         modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
+                        role = GlassDialogButtonRole.Primary,
                     ) {
                         Text(
                             text = stringResource(R.string.koil_sync_reconcile_confirm),
@@ -754,22 +766,18 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                 onDismissRequest = viewModel::dismissReconcile,
                 title = stringResource(R.string.koil_sync_reconcile_title),
                 onConfirm = applyChoice,
-                // 官方 demo 同款：底部常驻一颗整宽主色按钮，不随内容滚走
+                // 官方 demo 同款：底部常驻一颗整宽主色按钮，不随内容滚走。
+                // 用官方 GlassDialogButton 而不是自绘 Box：高度 50dp、圆角 16dp、
+                // 文本走 textStyles.button，和其它弹窗的确认键完全同规格
                 bottomAction = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(KOiLColors.Primary)
-                            .clickable { applyChoice() }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
+                    GlassDialogButton(
+                        onClick = applyChoice,
+                        modifier = Modifier.fillMaxWidth(),
+                        role = GlassDialogButtonRole.Primary,
                     ) {
                         Text(
                             text = stringResource(R.string.koil_sync_reconcile_apply),
-                            fontSize = KOiLType.Body,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            style = MiuixTheme.textStyles.button,
                         )
                     }
                 },
@@ -908,8 +916,8 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                // 官方 GlassDialog 的按钮行口径：Row + spacedBy(GroupGap) + 各 weight(1f)，
-                // 破坏性一项用 Destructive 配色（色调填充 + 错误色文字）；Row 必须 fillMaxWidth，
+                // 官方 GlassDialog 的按钮行口径：Row + spacedBy(GroupGap) + 各 weight(1f)；
+                // 全是官方 Normal / Primary 两档，不叠自定色。Row 必须 fillMaxWidth，
                 // 否则 weight 子项没有可分配宽度
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -922,7 +930,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                             viewModel.clearLocalBackups()
                         },
                         modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
+                        role = GlassDialogButtonRole.Primary,
                     )
                     GlassDialogTextButton(
                         text = stringResource(R.string.koil_common_cancel),
@@ -970,18 +978,12 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                             .clickable(enabled = canRestore) { viewModel.restoreLocalBackup(b) }
                             .padding(vertical = 12.dp),
                     )
-                    // 弹窗内动作统一用官方 GlassDialogButton（实心圆角 + 按压反馈，
-                    // 与 demo 的 Cancel/Confirm 同一套材质），不使用文字链接式的 TextButton
-                    GlassDialogButton(
-                        onClick = { viewModel.deleteLocalBackup(b) },
-                        role = GlassDialogButtonRole.Destructive,
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 14.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_sync_backup_delete),
-                            style = MiuixTheme.textStyles.button,
-                            maxLines = 1,
+                    // 行内次要动作：官方 IconButton + 默认图标尺寸，不再自定按钮高度与内距
+                    IconButton(onClick = { viewModel.deleteLocalBackup(b) }) {
+                        Icon(
+                            imageVector = KOiLIcons.Delete,
+                            contentDescription = stringResource(R.string.koil_sync_backup_delete),
+                            tint = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
                     }
                 }
@@ -995,7 +997,6 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                     text = stringResource(R.string.koil_sync_backup_clear),
                     onClick = { confirmClear = true },
                     modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive,
                 )
                 GlassDialogTextButton(
                     text = stringResource(R.string.koil_common_cancel),
