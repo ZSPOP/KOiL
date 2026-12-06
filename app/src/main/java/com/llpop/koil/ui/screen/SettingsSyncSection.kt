@@ -73,6 +73,7 @@ import com.llpop.koil.ui.component.KOiLPasswordMask
 import com.llpop.koil.data.sync.SyncConfig
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.rememberSnackbar
 import com.llpop.koil.data.sync.SyncReconcile
@@ -287,29 +288,15 @@ internal fun SyncPanelBody(
                     }
                 }
 
-                // 有副本时多给一行入口；没有就不占位（不给一个永远空的面板）
-                val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
-                if (backupCount > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
-                        fontSize = KOiLType.BodySmall,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { syncVm.loadLocalBackups() }
-                            .padding(vertical = 4.dp),
-                    )
-                }
-
                 Spacer(Modifier.height(10.dp))
                 // —— 状态行：备份状态在左，管理/收起贴着同一行右侧 ——
                 // 徽章挂在开关标题旁，这一行只留「文本 + 管理」，少一行高度。
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 与右侧「管理」胶囊同一官方文字样式（body2），字号/行高完全一致，
+                    // 同处一个 CenterVertically 的 Row 里才是真居中
                     Text(
                         text = statusText,
-                        fontSize = KOiLType.BodySmall,
-                        lineHeight = 15.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = if (unhealthy) KOiLColors.Warning
                         else MiuixTheme.colorScheme.onBackgroundVariant,
                         maxLines = 2,
@@ -338,8 +325,7 @@ internal fun SyncPanelBody(
                         Text(
                             text = if (formExpanded) stringResource(R.string.koil_sync_collapse)
                             else stringResource(R.string.koil_sync_manage),
-                            fontSize = KOiLType.BodySmall,
-                            fontWeight = FontWeight.Medium,
+                            style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onBackground,
                             maxLines = 1,
                         )
@@ -559,6 +545,37 @@ internal fun SyncPanelBody(
                     }
                 }
             }
+
+                // —— 本机副本入口：卡片最底一行（「管理」表单之后），
+                // 与「导出与备份 ›」「崩溃日志 ›」同族的行式入口：整行可点、行尾折角示意
+                val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
+                if (backupCount > 0) {
+                    Spacer(Modifier.height(14.dp))
+                    KOiLHorizontalDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { syncVm.loadLocalBackups() }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
+                            fontSize = KOiLType.Body,
+                            color = MiuixTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = KOiLIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
 
         // 云同步结果提示（备份/恢复）：走全局 Snackbar
         val syncMessage by syncVm.message.collectAsStateWithLifecycle()
@@ -997,6 +1014,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                     text = stringResource(R.string.koil_sync_backup_clear),
                     onClick = { confirmClear = true },
                     modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
                 )
                 GlassDialogTextButton(
                     text = stringResource(R.string.koil_common_cancel),
