@@ -1,10 +1,10 @@
 package com.llpop.koil.domain.logic
 
 /** 「近几次有效油耗均值」的取样窗口：含自身，往旧最多看几条 */
-const val RECENT_AVG_WINDOW = 5
+private const val RECENT_AVG_WINDOW = 5
 
 /** 少于这个条数不出均值：两条都没有的样本，平均出来只会误导 */
-const val RECENT_AVG_MIN_COUNT = 2
+private const val RECENT_AVG_MIN_COUNT = 2
 
 /**
  * 在升序整表里切出某个月的连续区间（闭区间下标）。
