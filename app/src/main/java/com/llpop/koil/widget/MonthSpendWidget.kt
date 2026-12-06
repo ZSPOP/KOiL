@@ -35,11 +35,9 @@ import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.oil.PriceLookup
 import com.llpop.koil.data.settings.AppSettings
-import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.flow.first
 import org.koin.core.context.GlobalContext
-import java.util.Locale
 
 /**
  * 桌面小组件：本月油费 + 当前 92# 价格 + 「记一笔」。
@@ -79,8 +77,8 @@ class MonthSpendWidget : GlanceAppWidget() {
 
         return WidgetSnapshot(
             monthLabel = context.getString(R.string.koil_widget_month_label, today.monthValue),
-            totalText = monthTotal?.takeIf { it > 0.0 }?.let { "¥" + NumberFormat.moneyGrouped(it) },
-            priceText = price?.let { "92# ¥" + String.format(Locale.ROOT, "%.2f", it) },
+            totalText = widgetTotalText(monthTotal),
+            priceText = widgetPriceText(price),
         )
     }
 }

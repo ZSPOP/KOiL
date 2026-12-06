@@ -7,7 +7,7 @@ import kotlinx.coroutines.CancellationException
 import org.koin.core.context.GlobalContext
 
 /**
- * 每月 1 日 08:00「上月加油花费」月报 Worker。
+ * 每月 1 日 08:00「上月油费」月报 Worker。
  * 由 [MonthSpendNotifier.scheduleNext] 一次性精准调度；执行完自己把下个月的排上（链式续期），
  * 所以哪怕 App 长期不打开、只在系统里跑 Worker，月报也不会断。
  *

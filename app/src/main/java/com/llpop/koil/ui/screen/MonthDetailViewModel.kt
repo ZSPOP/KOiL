@@ -8,6 +8,8 @@ import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.domain.logic.DerivedCalculator
 import com.llpop.koil.domain.logic.RecordWithDerived
 import com.llpop.koil.domain.logic.buildPrevRecordMap
+import com.llpop.koil.domain.logic.buildRecentAvgMap
+import com.llpop.koil.domain.logic.monthSliceRange
 import com.llpop.koil.domain.logic.inChronologicalOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,40 +70,16 @@ class MonthDetailViewModel(
         val computed = withContext(Dispatchers.Default) {
             val sorted = raw.inChronologicalOrder()
             val derived = DerivedCalculator.compute(sorted, abnormalThresholdPct)
-            // 升序列表里同月记录一定连续，取首尾即可
-            var from = -1
-            var to = -1
-            for (i in derived.indices) {
-                if (derived[i].record.reoilDate.take(7) == monthKey) {
-                    if (from < 0) from = i
-                    to = i
-                } else if (from >= 0) {
-                    break
-                }
-            }
-            if (from < 0) {
-                return@withContext MonthDetailUiState(monthKey = monthKey, loading = false)
-            }
-            val slice = derived.subList(from, to + 1)
+            val range = monthSliceRange(derived, monthKey)
+                ?: return@withContext MonthDetailUiState(monthKey = monthKey, loading = false)
+            val slice = derived.subList(range.first, range.last + 1)
             // 本月第一条的「上一条」要落到上月最后一条，其余与数据页同一份口径
             val recordsDesc = slice.reversed()
             val prevMap = buildPrevRecordMap(
                 recordsDesc = recordsDesc,
-                previousBeforeFirst = if (from > 0) derived[from - 1] else null,
+                previousBeforeFirst = if (range.first > 0) derived[range.first - 1] else null,
             )
-            // 每条「含自身、往旧最多 5 条」的有效油耗均值；不足 2 条不展示（与数据页同口径）
-            val recentAvgMap = HashMap<Long, Pair<Double, Int>>()
-            for (i in from..to) {
-                val values = ArrayList<Double>(5)
-                var j = i
-                while (j >= 0 && values.size < 5) {
-                    derived[j].oilConsumption?.let { values.add(it) }
-                    j--
-                }
-                if (values.size >= 2) {
-                    recentAvgMap[derived[i].record.id] = values.average() to values.size
-                }
-            }
+            val recentAvgMap = buildRecentAvgMap(derived, range)
             MonthDetailUiState(
                 monthKey = monthKey,
                 records = recordsDesc,

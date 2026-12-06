@@ -256,15 +256,15 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_PRICE_ALERT] = on }
     }
 
-    // ---- 首页本月花费条（koil-home-month-spend，默认开）----
-    // 与「调价提醒」并列的首页展示开关：关掉后首页不出现本月/上月花费双栏条。
+    // ---- 首页本月油费条（koil-home-month-spend，默认开）----
+    // 与「调价提醒」并列的首页展示开关：关掉后首页不出现本月/上月油费双栏条。
     val homeMonthSpend: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_HOME_MONTH_SPEND] ?: true }
     suspend fun setHomeMonthSpend(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_HOME_MONTH_SPEND] = on }
     }
 
-    // ---- 月度花费通知去重（koil-month-spend-last-notified，存"yyyy-MM"）----
+    // ---- 月度油费通知去重（koil-month-spend-last-notified，存"yyyy-MM"）----
     // 只记"哪个月的月报已经发过"，不看时间戳：同一个月无论被调度/启动补发触发多少次都只发一次。
     val monthSpendLastNotified: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_MONTH_SPEND_LAST_NOTIFIED] ?: "" }
