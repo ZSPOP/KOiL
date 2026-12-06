@@ -209,7 +209,7 @@
     <string name="koil_set_deviation_sum">Paid unit price vs ref ±%1$d%%</string>
     <string name="koil_set_price_alert">Price info</string>
     <string name="koil_set_price_alert_sub">Show price forecast and next adjustment date</string>
-    <string name="koil_set_home_month_spend">Fuel cost reminder</string>
+    <string name="koil_set_home_month_spend">Fuel cost overview</string>
     <string name="koil_set_home_month_spend_sub">Show this month and last month fuel cost</string>
     <string name="koil_home_month_spend_title">This month (to %2$d/%1$d)</string>
     <string name="koil_home_prev_spend_title">%1$d-month fuel cost</string>
