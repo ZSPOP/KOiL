@@ -44,6 +44,7 @@ import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.KOiLCheckMark
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.screen.settings.SettingsUiState
@@ -212,306 +213,277 @@ internal fun PriceDbSection(
                 }
             }
 
-            Column(modifier = Modifier.padding(16.dp)) {
-                // —— 标题行：数据库 + 版本徽章 + 明细入口 ——
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.koil_pdb_db_title_short),
-                        fontSize = KOiLType.TitleLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onBackground,
-                    )
-                    if (priceDbStatus.versionLabel != "V——") {
-                        Spacer(Modifier.width(8.dp))
-                        // 与数据页「補錄」同一枚玻璃胶囊，叠 12% 主色把胶囊从玻璃卡上拉出来；
-                        // 版本正常时恒为蓝，兜底同色 —— 关模糊时退回原来的实底徽章。压感无：
-                        // onClick 传 null，胶囊不带按下反馈。
-                        KOiLGlassCapsule(
-                            tint = KOiLColors.Primary.copy(alpha = 0.12f),
-                            fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            Column {
+                // —— 标题行：直接复用设置行的行体（ArrowPreference）——
+                // 箭头、整行按压反馈都与下面「匯出與備份」同源，不再自绘图标 + 自写 clickable。
+                // 行体保持官方默认 insideMargin（与「雲端配置」「匯出與備份」同一套参数）：
+                // 行高、箭头位置、按下高亮都由官方行体决定，不再为了对齐四宫格把它归零——
+                // 归零等于把这行踢出设置行的统一口径，按压块会变成一块内缩的方角块。
+                ArrowPreference(
+                    title = stringResource(R.string.koil_pdb_db_title_short),
+                    onClick = onOpenPriceDetail,
+                    endActions = {
+                        if (priceDbStatus.versionLabel != "V——") {
+                            // 与数据页「補錄」同一枚玻璃胶囊，叠 12% 主色把胶囊从玻璃卡上拉出来
+                            KOiLGlassCapsule(
+                                tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = priceDbStatus.versionLabel,
+                                    fontSize = KOiLType.CaptionLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = KOiLColors.Primary,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                    },
+                )
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    // —— 完整性缺口提示（补灌未覆盖完的省，红色警示）——
+                    // 需要 total > 0 —— 库完全为空时四宫格已是 0、"数据库(待检测)"，
+                    // 再叠一句"31 省未拉取完整"会在首装头几秒闪屏，且此时信息量重复。
+                    if (priceDbStatus.incompleteProvinceCount > 0 && priceDbStatus.total > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = pluralStringResource(R.plurals.koil_pdb_incomplete, priceDbStatus.incompleteProvinceCount, priceDbStatus.incompleteProvinceCount),
+                            fontSize = KOiLType.BodySmall,
+                            color = KOiLColors.Alert,
+                        )
+                        // 按真实补灌状态分文案——不用恒定一句"后台补灌中，完成后自动刷新"，
+                        // 重试预算用尽后没任何东西在跑，恒定文案会让用户对着假进度干等。
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = when (priceDbStatus.seedState) {
+                                OilPriceDbSyncer.SeedState.RUNNING -> stringResource(
+                                    R.string.koil_pdb_seeding_progress,
+                                    priceDbStatus.seedDone,
+                                    priceDbStatus.seedTotal,
+                                )
+                                OilPriceDbSyncer.SeedState.WAITING -> stringResource(R.string.koil_pdb_seeding_waiting)
+                                OilPriceDbSyncer.SeedState.GAVE_UP ->
+                                    if (priceDbStatus.seedFailedCount > 0) {
+                                        pluralStringResource(R.plurals.koil_pdb_seeding_failed, priceDbStatus.seedFailedCount, priceDbStatus.seedFailedCount)
+                                    } else {
+                                        stringResource(R.string.koil_pdb_seeding)
+                                    }
+                                else -> stringResource(R.string.koil_pdb_seeding)
+                            },
+                            fontSize = KOiLType.CaptionLarge,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    // —— 统计四宫格：每格独立灰底圆角块，格间 8dp ——
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
+                    ) {
+                        val statBox = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.05f))
+                            .padding(vertical = 12.dp)
+                        StatQuadItem(
+                            modifier = statBox,
+                            icon = KOiLIcons.Location,
+                            value = priceDbStatus.provinceCount.toString(),
+                            label = stringResource(R.string.koil_pdb_provinces),
+                        )
+                        StatQuadItem(
+                            modifier = statBox,
+                            icon = KOiLIcons.FuelPump,
+                            value = priceDbStatus.gradeCount.toString(),
+                            label = stringResource(R.string.koil_pdb_grades),
+                        )
+                        StatQuadItem(
+                            modifier = statBox,
+                            icon = KOiLIcons.Schedule,
+                            value = priceDbStatus.adjustmentCount.toString(),
+                            label = stringResource(R.string.koil_pdb_adjustments),
+                        )
+                        StatQuadItem(
+                            modifier = statBox,
+                            icon = KOiLIcons.Data,
+                            value = priceDbStatus.total.toString(),
+                            label = stringResource(R.string.koil_pdb_records),
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    // —— 行 1：结论（最近一次窗口调价 / 搁浅 / 尚未检测）——
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (priceDbStatus.windowStranded && w1Short != null) {
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(PriceUpColor)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        } else if (priceDbStatus.windowRecordMissing && w1Short != null) {
+                            // 缺数据用中性灰点：不是异常，也不能用搁浅的红点暗示"官方维持"
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.45f))
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = line1,
+                            fontSize = KOiLType.Body,
+                            lineHeight = 17.sp,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                    }
+                    // —— 行 2：接下来（倒计时） + 数据新鲜度（上次检查）——
+                    if (countdownText != null || lastCheckedText != null) {
+                        Spacer(Modifier.height(4.dp))
+                        // FlowRow：空间不足时整段换行，文案不会被从中间折断
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (countdownText != null) {
+                                Text(
+                                    text = countdownText,
+                                    fontSize = KOiLType.BodySmall,
+                                    lineHeight = 15.sp,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                                )
+                            }
+                            if (countdownText != null && lastCheckedText != null) {
+                                Text(
+                                    text = "·",
+                                    fontSize = KOiLType.BodySmall,
+                                    lineHeight = 15.sp,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                                )
+                            }
+                            if (lastCheckedText != null) {
+                                Text(
+                                    text = stringResource(R.string.koil_pdb_checked, lastCheckedText),
+                                    fontSize = KOiLType.BodySmall,
+                                    lineHeight = 15.sp,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                                )
+                            }
+                        }
+                    }
+                    // —— 行 3：上次核对结论（仅异常/跳过/存疑类显示）——
+                    // 光有「最近检查 21:44」看不出那次到底怎么了：是入库了、搁浅了、源滞后跳过，
+                    // 还是直接失败。但正常的「已入库/无变化/搁浅」由行 1 + 行 2 已表达，再念一遍
+                    // 只是噪音——所以按 presentation.tier 折叠：失败类琥珀色 ⚠，跳过/存疑类中性 ⓘ，
+                    // 正常类整行不显示。这样常态只有两行，出问题时才冒出第三行。
+                    val lastOutcome = priceDbStatus.lastOutcome
+                    val presentation = lastOutcome?.let { presentOutcome(it) }
+                    if (presentation != null && presentation.tier != OutcomeTier.HIDDEN && presentation.text != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (presentation.tier == OutcomeTier.WARNING) KOiLIcons.Warning else KOiLIcons.Info,
+                                contentDescription = null,
+                                tint = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
+                                       else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = presentation.text,
+                                fontSize = KOiLType.BodySmall,
+                                lineHeight = 15.sp,
+                                color = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
+                                       else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    // —— 底部双按钮：左「自动更新」（状态色，非实心）/ 右「立即更新」（卡内唯一实心主色）——
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val autoOn = uiState.priceDbAutoUpdate
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (autoOn) KOiLColors.Primary.copy(alpha = 0.14f)
+                                    else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f)
+                                )
+                                .clickable(enabled = uiState.loaded) {
+                                    viewModel.setPriceDbAutoUpdate(!autoOn)
+                                }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = priceDbStatus.versionLabel,
-                                fontSize = KOiLType.CaptionLarge,
+                                text = stringResource(R.string.koil_pdb_auto_short),
+                                fontSize = KOiLType.Body,
                                 fontWeight = FontWeight.Medium,
-                                color = KOiLColors.Primary,
+                                color = if (autoOn) KOiLColors.Primary else MiuixTheme.colorScheme.onBackgroundVariant,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            // 纯状态标记：点击由整个按钮驱动，这里只表达「开 / 关」
+                            KOiLCheckMark(
+                                checked = autoOn,
+                                activeColor = KOiLColors.Primary,
+                                inactiveColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                                // 13sp 按钮文字旁边取 16dp：视觉高度与文字齐平；20dp 会顶满 pill 高度、
+                                // 显得比文字重一级
+                                iconSize = 16.dp,
                             )
                         }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    // 与调价记录页「广东 ⌄ / 2026 年 ⌄」同一枚中性玻璃胶囊：不叠语义色，
-                    // 靠玻璃面 + 描边立起来；不再用品牌蓝（同屏已有蓝色的版本徽章与开关）。
-                    KOiLGlassCapsule(
-                        // 与「管理」同一枚中性胶囊，但内距按各自图标的网格留白微调：
-                        // 这枚箭头是 24 网格里居中的小图形，上下用 5dp、右侧 7dp 才不会显松
-                        contentPadding = PaddingValues(start = 12.dp, top = 5.dp, end = 7.dp, bottom = 5.dp),
-                        onClick = onOpenPriceDetail,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_pdb_view_detail),
-                            fontSize = KOiLType.BodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onBackground,
-                        )
-                        // 官方 NextSetCircleBottom：24 网格里箭头只占中间一小块，四周留白很大，
-                        // 所以「调 size」既撑高了胶囊、也没把箭头放大多少。这里布局仍给 16dp 的框，
-                        // 只把绘制放大 1.6 倍：箭头本身变大，向左的溢出又把与文字的视觉距离压近。
-                        // 右侧 8dp 内距足够容纳放大后的溢出（16 × 0.6 / 2 = 4.8dp），不会被胶囊裁到。
-                        Icon(
-                            imageVector = KOiLIcons.NextSetCircleBottom,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onBackground,
+                        Row(
                             modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer {
-                                    scaleX = 1.6f
-                                    scaleY = 1.6f
-                                },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                // —— 完整性缺口提示（补灌未覆盖完的省，红色警示）——
-                // 需要 total > 0 —— 库完全为空时四宫格已是 0、"数据库(待检测)"，
-                // 再叠一句"31 省未拉取完整"会在首装头几秒闪屏，且此时信息量重复。
-                if (priceDbStatus.incompleteProvinceCount > 0 && priceDbStatus.total > 0) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = pluralStringResource(R.plurals.koil_pdb_incomplete, priceDbStatus.incompleteProvinceCount, priceDbStatus.incompleteProvinceCount),
-                        fontSize = KOiLType.BodySmall,
-                        color = KOiLColors.Alert,
-                    )
-                    // 按真实补灌状态分文案——不用恒定一句"后台补灌中，完成后自动刷新"，
-                    // 重试预算用尽后没任何东西在跑，恒定文案会让用户对着假进度干等。
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = when (priceDbStatus.seedState) {
-                            OilPriceDbSyncer.SeedState.RUNNING -> stringResource(
-                                R.string.koil_pdb_seeding_progress,
-                                priceDbStatus.seedDone,
-                                priceDbStatus.seedTotal,
-                            )
-                            OilPriceDbSyncer.SeedState.WAITING -> stringResource(R.string.koil_pdb_seeding_waiting)
-                            OilPriceDbSyncer.SeedState.GAVE_UP ->
-                                if (priceDbStatus.seedFailedCount > 0) {
-                                    pluralStringResource(R.plurals.koil_pdb_seeding_failed, priceDbStatus.seedFailedCount, priceDbStatus.seedFailedCount)
-                                } else {
-                                    stringResource(R.string.koil_pdb_seeding)
-                                }
-                            else -> stringResource(R.string.koil_pdb_seeding)
-                        },
-                        fontSize = KOiLType.CaptionLarge,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // —— 统计四宫格：每格独立灰底圆角块，格间 8dp ——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
-                ) {
-                    val statBox = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.05f))
-                        .padding(vertical = 12.dp)
-                    StatQuadItem(
-                        modifier = statBox,
-                        icon = KOiLIcons.Location,
-                        value = priceDbStatus.provinceCount.toString(),
-                        label = stringResource(R.string.koil_pdb_provinces),
-                    )
-                    StatQuadItem(
-                        modifier = statBox,
-                        icon = KOiLIcons.FuelPump,
-                        value = priceDbStatus.gradeCount.toString(),
-                        label = stringResource(R.string.koil_pdb_grades),
-                    )
-                    StatQuadItem(
-                        modifier = statBox,
-                        icon = KOiLIcons.Schedule,
-                        value = priceDbStatus.adjustmentCount.toString(),
-                        label = stringResource(R.string.koil_pdb_adjustments),
-                    )
-                    StatQuadItem(
-                        modifier = statBox,
-                        icon = KOiLIcons.Data,
-                        value = priceDbStatus.total.toString(),
-                        label = stringResource(R.string.koil_pdb_records),
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-
-                // —— 行 1：结论（最近一次窗口调价 / 搁浅 / 尚未检测）——
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (priceDbStatus.windowStranded && w1Short != null) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(PriceUpColor)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    } else if (priceDbStatus.windowRecordMissing && w1Short != null) {
-                        // 缺数据用中性灰点：不是异常，也不能用搁浅的红点暗示"官方维持"
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.45f))
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        text = line1,
-                        fontSize = KOiLType.Body,
-                        lineHeight = 17.sp,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                }
-                // —— 行 2：接下来（倒计时） + 数据新鲜度（上次检查）——
-                if (countdownText != null || lastCheckedText != null) {
-                    Spacer(Modifier.height(4.dp))
-                    // FlowRow：空间不足时整段换行，文案不会被从中间折断
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (countdownText != null) {
-                            Text(
-                                text = countdownText,
-                                fontSize = KOiLType.BodySmall,
-                                lineHeight = 15.sp,
-                                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                            )
-                        }
-                        if (countdownText != null && lastCheckedText != null) {
-                            Text(
-                                text = "·",
-                                fontSize = KOiLType.BodySmall,
-                                lineHeight = 15.sp,
-                                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                            )
-                        }
-                        if (lastCheckedText != null) {
-                            Text(
-                                text = stringResource(R.string.koil_pdb_checked, lastCheckedText),
-                                fontSize = KOiLType.BodySmall,
-                                lineHeight = 15.sp,
-                                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                            )
-                        }
-                    }
-                }
-                // —— 行 3：上次核对结论（仅异常/跳过/存疑类显示）——
-                // 光有「最近检查 21:44」看不出那次到底怎么了：是入库了、搁浅了、源滞后跳过，
-                // 还是直接失败。但正常的「已入库/无变化/搁浅」由行 1 + 行 2 已表达，再念一遍
-                // 只是噪音——所以按 presentation.tier 折叠：失败类琥珀色 ⚠，跳过/存疑类中性 ⓘ，
-                // 正常类整行不显示。这样常态只有两行，出问题时才冒出第三行。
-                val lastOutcome = priceDbStatus.lastOutcome
-                val presentation = lastOutcome?.let { presentOutcome(it) }
-                if (presentation != null && presentation.tier != OutcomeTier.HIDDEN && presentation.text != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (presentation.tier == OutcomeTier.WARNING) KOiLIcons.Warning else KOiLIcons.Info,
-                            contentDescription = null,
-                            tint = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
-                                   else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = presentation.text,
-                            fontSize = KOiLType.BodySmall,
-                            lineHeight = 15.sp,
-                            color = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
-                                   else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-
-                // —— 底部双按钮：左「自动更新」（状态色，非实心）/ 右「立即更新」（卡内唯一实心主色）——
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val autoOn = uiState.priceDbAutoUpdate
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (autoOn) KOiLColors.Primary.copy(alpha = 0.14f)
-                                else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f)
-                            )
-                            .clickable(enabled = uiState.loaded) {
-                                viewModel.setPriceDbAutoUpdate(!autoOn)
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(KOiLColors.Primary)
+                                .clickable(enabled = !priceDbUpdating) { viewModel.checkPriceDbNow() }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (priceDbUpdating) {
+                                CircularProgressIndicator(
+                                    size = 14.dp,
+                                    strokeWidth = 2.dp,
+                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                        foregroundColor = Color.White,
+                                        backgroundColor = Color.Transparent,
+                                    ),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = KOiLIcons.Refresh,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
                             }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_pdb_auto_short),
-                            fontSize = KOiLType.Body,
-                            fontWeight = FontWeight.Medium,
-                            color = if (autoOn) KOiLColors.Primary else MiuixTheme.colorScheme.onBackgroundVariant,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        // 纯状态标记：点击由整个按钮驱动，这里只表达「开 / 关」
-                        KOiLCheckMark(
-                            checked = autoOn,
-                            activeColor = KOiLColors.Primary,
-                            inactiveColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
-                            // 13sp 按钮文字旁边取 16dp：视觉高度与文字齐平；20dp 会顶满 pill 高度、
-                            // 显得比文字重一级
-                            iconSize = 16.dp,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(KOiLColors.Primary)
-                            .clickable(enabled = !priceDbUpdating) { viewModel.checkPriceDbNow() }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (priceDbUpdating) {
-                            CircularProgressIndicator(
-                                size = 14.dp,
-                                strokeWidth = 2.dp,
-                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                    foregroundColor = Color.White,
-                                    backgroundColor = Color.Transparent,
-                                ),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = KOiLIcons.Refresh,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp),
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(if (priceDbUpdating) R.string.koil_pdb_updating else R.string.koil_pdb_update_now),
+                                fontSize = KOiLType.Body,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                maxLines = 1,
                             )
                         }
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(if (priceDbUpdating) R.string.koil_pdb_updating else R.string.koil_pdb_update_now),
-                            fontSize = KOiLType.Body,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
-                            maxLines = 1,
-                        )
                     }
-                }
 
+                }
             }
 }
 

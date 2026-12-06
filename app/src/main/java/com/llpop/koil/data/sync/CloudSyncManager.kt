@@ -65,8 +65,12 @@ class CloudSyncManager(
         private const val RECORD_DEBOUNCE_MS = 5_000L
         /** 覆盖前副本的文件名前缀（`koil_backup.before-<UTC 毫秒>.json`） */
         internal const val LOCAL_BACKUP_PREFIX = "koil_backup.before-"
-        /** 进度推送失败后的进程内补推间隔（避免一次失败后只能等下次启动） */
-        private const val FAILURE_RETRY_DELAY_MS = 60_000L
+        /**
+         * 进程内补推间隔（避免一次失败后只能等下次启动）。
+         * 递增而不是固定：断网时每 60s 醒一次、试一次、失败，一小时就是 60 次无用请求；
+         * 连续失败到第三次后降到 5 分钟一次，恢复联网后仍在 30s 节流内正常推。
+         */
+        private val FAILURE_RETRY_DELAYS_MS = longArrayOf(60_000L, 120_000L, 300_000L)
         private val DEFAULT_RETRY_DELAYS_MS = longArrayOf(15_000L, 60_000L)
 
         /**
@@ -86,6 +90,9 @@ class CloudSyncManager(
 
     private val initialized = AtomicBoolean(false)
     private val pushMutex = Mutex()
+
+    /** 连续失败次数：只用于选补推间隔，成功一次归零 */
+    private var failureStreak = 0
 
     /** 变更触发推送请求：CONFLATED 只保留最新一次，消费者串行处理，避免事件堆积 */
     private val pushRequests = Channel<Unit>(Channel.CONFLATED)
@@ -169,6 +176,19 @@ class CloudSyncManager(
     // ===== 推送 =====
 
     /**
+     * 真实连通的成功路径都记一次「这套配置已验证」：推送成功、从云端恢复成功。
+     * 设置页「已連接」按这条判定——只要真的连通过一次，就不该继续显示未验证。
+     */
+    private suspend fun markVerifiedAgainstCurrentConfig() {
+        val url = SyncConfig.effectiveUrl(settings.syncUrl.first())
+        val username = SyncConfig.effectiveUsername(settings.syncUsername.first())
+        val password = getAppPassword()
+        if (SyncConfig.isComplete(url, username, password)) {
+            settings.setSyncVerifiedFingerprint(SyncConfig.fingerprint(url, username, password))
+        }
+    }
+
+    /**
      * 推送（变更触发 / 定时 / 手动立即备份都走这里）。
      *
      * @param force true＝无视 30s 频率闸立即推；false＝与变更触发同口径，距上次成功推送不足
@@ -197,7 +217,7 @@ class CloudSyncManager(
             // 首次配对还没对账完：自动推送会让对账面板形同虚设——
             // 用户还在「合并 / 以本机为准 / 以云端为准」之间犹豫，云端已被合并写回。
             // 显式入口（面板确认、立即备份、云端无快照时的首次上传）不走队列，各自直接 pushNow。
-            if (!autoPushAllowed(isConfigured(), settings.syncEverConfigured.first())) continue
+            if (!autoPushAllowed(isConfigured(), settings.syncFirstPairDone.first())) continue
             val last = settings.syncLastPushAt.first()
             val wait = pushWaitMs(last, AppClock.millis())
             if (wait > 0) kotlinx.coroutines.delay(wait)
@@ -211,9 +231,14 @@ class CloudSyncManager(
             if (!ok) {
                 // 云端读不懂：重推不会让它变得可读，用户还没在对账面板上决定之前不要空转
                 if (settings.syncLastStatus.first() != STATUS_FAIL_CORRUPT) {
-                    kotlinx.coroutines.delay(FAILURE_RETRY_DELAY_MS)
+                    val idx = failureStreak.coerceAtMost(FAILURE_RETRY_DELAYS_MS.lastIndex)
+                    failureStreak++
+                    kotlinx.coroutines.delay(FAILURE_RETRY_DELAYS_MS[idx])
                     pushRequests.trySend(Unit)
                 }
+            } else {
+                // 成功一次就回到第一档，别让历史失败把后续间隔一直顶在最长
+                failureStreak = 0
             }
         }
     }
@@ -282,10 +307,17 @@ class CloudSyncManager(
             history = cacheAtStart,
         )
 
-        client.upload(
-            url, BackupCodec.CLOUD_FILE_NAME, plan.json, username, password,
-            expectedEtag = snapshot.etag, cloudExists = cloudExists,
-        )
+        // 云端已经是这份内容：不再 PUT 一遍。
+        // 最常见的来源是上一轮推送把云端独有记录合进了本地，表失效流 5s 后又会来一次请求——
+        // 那次算出来的 JSON 与云端业务内容一致，传上去是把同一份数据原样覆盖，纯流量。
+        // 比的是内容不是字节：exportTime 每次生成都取当前秒，逐字节比永远不相等。
+        // 这不算"没同步"：内容相同即云端已镜像，收尾照常执行（清墓碑、写状态）。
+        if (cloudBody == null || !BackupCodec.sameContent(cloudBody, plan.json)) {
+            client.upload(
+                url, BackupCodec.CLOUD_FILE_NAME, plan.json, username, password,
+                expectedEtag = snapshot.etag, cloudExists = cloudExists,
+            )
+        }
 
         // 只清“推送开始前已存在”的墓碑；推送期间新增的删除必须保留到下一轮，
         // 否则本轮快照仍含被删记录，云端会把刚删掉的记录重新拉回来。
@@ -299,6 +331,7 @@ class CloudSyncManager(
         settings.setSyncLastPushAt(AppClock.millis())
         // 首次真正推送成功 = "配置过同步"：墓碑判定据此生效
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
         settings.setSyncLastStatus(
             "ok@${TimeFormats.minute()}"
         )
@@ -489,6 +522,7 @@ class CloudSyncManager(
         // inserted=0（云端与本机一致 / 全被墓碑覆盖）不再写 restore@——否则看起来像"刚恢复过
         // 一批数据"，用户会以为丢了又找回来了；改写 restore-none@ 明确"无需恢复"，
         // 设置页按前缀区分显示。两者都以 restore 开头：曾执行过恢复 = 曾配置过同步。
+        markVerifiedAgainstCurrentConfig()
         settings.setSyncLastStatus(
             (if (inserted > 0) "restore@" else "restore-none@") +
                 TimeFormats.minute()
@@ -630,6 +664,8 @@ class CloudSyncManager(
                         applyCloudAsTruth(preview.cloudJson)
                     }
                 }
+                // 用户在面板上定过了：此后自动推送才允许跑
+                settings.setSyncFirstPairDone()
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -672,6 +708,7 @@ class CloudSyncManager(
         settings.setSyncRevivedKeys(settings.syncRevivedKeys.first() - plan.clearedRevived)
         settings.setSyncLastPushAt(AppClock.millis())
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
         settings.setSyncLastStatus(
             "ok@" + TimeFormats.minute()
         )
@@ -728,6 +765,7 @@ class CloudSyncManager(
         // 显式声明「配置过」：不能靠 lastStatus 的 "restore@" 前缀间接让墓碑判定生效——
         // 将来改状态文案，墓碑会静默失效，已删记录下次推送就会被拉回来
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
         settings.setSyncLastStatus(
             "restore@" + TimeFormats.minute()
         )
@@ -741,6 +779,14 @@ class CloudSyncManager(
         /** 展示用：本地时区的 MM-dd HH:mm（UTC 串直接给用户看，早晚差 8 小时对不上自己刚操作的时间） */
         val displayTime: String,
         val recordCount: Int,
+        /**
+         * 这份副本现在还能往本地补进几条。
+         *
+         * 只报总条数会误导：副本存的是「覆盖前的云端全量」，其中绝大部分往往已经在本地了，
+         * 点恢复得到 0 条新增、只弹一句「无需恢复」——用户看到的就是「点了没用」。
+         * -1 = 文件读不懂；0 = 已全部合并，只剩删除价值。
+         */
+        val mergeable: Int,
     )
 
     /** 把文件名里的 UTC 时间戳转成本地可读时间；解析失败就原样返回（不吞掉信息） */
@@ -749,6 +795,12 @@ class CloudSyncManager(
 
     /** 列出本地副本，最新的在前。recordCount = -1 表示这份副本本身读不懂 */
     suspend fun listLocalBackups(): List<LocalBackup> = withContext(Dispatchers.IO) {
+        // 本地全量与墓碑各取一次，别在每份副本的循环里反复查
+        val local = recordDao.getRange("1970-01-01", "2999-12-31")
+        val tombstones = RecordMerger.effectiveTombstones(
+            settings.syncDeletedKeys.first().associateWith { 0L },
+            settings.syncRevivedKeys.first(),
+        )
         val dir = File(context.filesDir, "sync-backups")
         dir.listFiles { f: File -> f.name.startsWith(LOCAL_BACKUP_PREFIX) }
             ?.sortedByDescending { it.name }
@@ -760,20 +812,31 @@ class CloudSyncManager(
                 } catch (_: Exception) {
                     ""
                 }
-                val count = if (BackupCodec.looksLikeBackup(text)) {
-                    BackupCodec.parse(text).records.size
-                } else {
-                    -1
-                }
+                val parsed = if (BackupCodec.looksLikeBackup(text)) BackupCodec.parse(text) else null
                 val stamp = f.name.removePrefix(LOCAL_BACKUP_PREFIX).removeSuffix(".json")
                 LocalBackup(
                     file = f,
                     stamp = stamp,
                     displayTime = formatBackupStamp(stamp),
-                    recordCount = count,
+                    recordCount = parsed?.records?.size ?: -1,
+                    // 与「从云端恢复」同一把闸：墓碑挡住的键不算可补入
+                    mergeable = parsed?.let { RecordMerger.missing(it.records, local, tombstones).size } ?: -1,
                 )
             }
             .orEmpty()
+    }
+
+    /** 删除单份副本；文件不在也算成功（幂等） */
+    suspend fun deleteLocalBackup(backup: LocalBackup): Boolean = withContext(Dispatchers.IO) {
+        runCatching { !backup.file.exists() || backup.file.delete() }.getOrDefault(false)
+    }
+
+    /** 清空所有覆盖前副本，返回真正删掉的份数 */
+    suspend fun clearLocalBackups(): Int = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "sync-backups")
+        dir.listFiles { f: File -> f.name.startsWith(LOCAL_BACKUP_PREFIX) }
+            ?.count { runCatching { it.delete() }.getOrDefault(false) }
+            ?: 0
     }
 
     /**
@@ -848,7 +911,7 @@ class CloudSyncManager(
                 // 本地有数据：上次推送失败则补推一次（失败重试，不进恢复路径）。
                 // 与变更订阅同一道闸：首次配对未对账时不得自动推。
                 val lastStatus = settings.syncLastStatus.first()
-                val paired = settings.syncEverConfigured.first()
+                val paired = settings.syncFirstPairDone.first()
                 if (lastStatus.startsWith("fail:") && autoPushAllowed(configured, paired)) {
                     pushWithRetry()
                 }

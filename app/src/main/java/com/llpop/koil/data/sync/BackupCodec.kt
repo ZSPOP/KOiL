@@ -169,6 +169,39 @@ object BackupCodec {
         return backup.toString()
     }
 
+    /**
+     * 两份备份文本的**内容**是否一致。
+     *
+     * 不能直接比字符串：[buildBackup] 每次都写入当前秒级 exportTime，而两次推送之间
+     * 至少隔 30s 频率闸，逐字节比对永远不相等 —— 跳过 PUT 的分支会变成死代码。
+     * 这里剔除每次生成必然变化的 exportTime，其余字段按 key 排序后比较。
+     *
+     * 解析失败一律判"不一致"：宁可多传一次，也不能把不同内容当成相同而不传。
+     */
+    fun sameContent(a: String, b: String): Boolean {
+        if (a == b) return true
+        return try {
+            canonical(JSONObject(a)) == canonical(JSONObject(b))
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 每次生成都会变、不参与内容比较的字段 */
+    private val VOLATILE_FIELDS = setOf("exportTime")
+
+    /** 规范化：对象按键排序、剔除易变字段；数组保持顺序（records 已按日期升序） */
+    private fun canonical(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> value.keys().asSequence()
+            .filter { it !in VOLATILE_FIELDS }
+            .sorted()
+            .joinToString(",", "{", "}") { JSONObject.quote(it) + ":" + canonical(value.opt(it)) }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { canonical(value.opt(it)) }
+        is String -> JSONObject.quote(value)
+        else -> value.toString()   // Boolean / 数值：toString 足够且两边同源
+    }
+
     // ===== 解析 =====
 
     /**

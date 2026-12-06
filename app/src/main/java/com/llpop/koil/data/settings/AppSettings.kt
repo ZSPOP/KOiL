@@ -121,6 +121,8 @@ class AppSettings(private val context: Context) {
         private val KEY_SYNC_REVIVED_KEYS = stringSetPreferencesKey("KOiL-sync-revived-keys")
         /** 是否成功推送过云端快照（墓碑判定用；键缺失按 false 处理，下一次成功推送自动补上） */
         private val KEY_SYNC_EVER_CONFIGURED = booleanPreferencesKey("KOiL-sync-ever-configured")
+        private val KEY_SYNC_VERIFIED_FP = stringPreferencesKey("KOiL-sync-verified-fp")
+        private val KEY_SYNC_FIRST_PAIR_DONE = booleanPreferencesKey("KOiL-sync-first-pair-done")
         /**
          * 删除历史缓存（key → at，序列化成 JSON 数组）。
          *
@@ -626,11 +628,39 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_SYNC_EVER_CONFIGURED] = true }
     }
 
+    /**
+     * 首次配对是否已经由用户在面板上定过。
+     *
+     * 与 [syncEverConfigured] 分开：后者回答"要不要写删除墓碑"（只要成功推过或恢复过就算），
+     * 前者回答"第一次面对云端已有备份时，用户到底选了吗"。混用一个键的后果已经出现过一次——
+     * 后台自动推送拿它当"配置齐备"的替代品，面板还没人选就把数据合并写回了。
+     *
+     * 迁移取并集：老用户显式键没写过，但历史上成功推送/恢复过，同样算已配对，
+     * 否则升级后会被当成"没对账过"，自动推送被闸住。
+     */
+    val syncFirstPairDone: Flow<Boolean> =
+        context.KOiLDataStore.data.distinctValue { p ->
+            p[KEY_SYNC_FIRST_PAIR_DONE] == true || p[KEY_SYNC_EVER_CONFIGURED] == true ||
+                (p[KEY_SYNC_LAST_PUSH_AT] ?: 0L) > 0L ||
+                p[KEY_SYNC_LAST_STATUS]?.startsWith("restore") == true ||
+                p[KEY_SYNC_LAST_STATUS]?.startsWith("ok@") == true
+        }
+    suspend fun setSyncFirstPairDone() {
+        context.KOiLDataStore.edit { it[KEY_SYNC_FIRST_PAIR_DONE] = true }
+    }
+
     /** 同步状态（"ok@MM-dd HH:mm" / "restore@MM-dd HH:mm" / "fail:<原因>" / 空=未同步过），设置页状态行展示 */
     val syncLastStatus: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_LAST_STATUS] ?: "" }
     suspend fun setSyncLastStatus(status: String) {
         context.KOiLDataStore.edit { it[KEY_SYNC_LAST_STATUS] = status }
+    }
+
+    /** 「測試連線」通过时那套配置的指纹；与当前配置不一致即视为未验证 */
+    val syncVerifiedFingerprint: Flow<String> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_VERIFIED_FP] ?: "" }
+    suspend fun setSyncVerifiedFingerprint(fingerprint: String) {
+        context.KOiLDataStore.edit { it[KEY_SYNC_VERIFIED_FP] = fingerprint }
     }
 
     /**
@@ -715,6 +745,7 @@ class AppSettings(private val context: Context) {
             prefs.remove(KEY_SYNC_DELETED_CACHE)
             prefs.remove(KEY_LAST_PUSHED_BACKUP_VERSION)
             prefs.remove(KEY_SYNC_EVER_CONFIGURED)
+            prefs.remove(KEY_SYNC_FIRST_PAIR_DONE)
         }
     }
 

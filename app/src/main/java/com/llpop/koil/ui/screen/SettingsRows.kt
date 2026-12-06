@@ -112,6 +112,8 @@ internal fun SettingRow(
         KOiLIcons.ChevronForward,
     badgeDot: Boolean = false,
     subtitleMaxLines: Int = 1,
+    /** 行尾自定义内容（徽章等）；给了就不再渲染 value 文本 */
+    endContent: (@Composable () -> Unit)? = null,
 ) {
     // 行体交回 ArrowPreference（16dp insideMargin、主题字号、官方箭头），
     // value 放 endActions，红点作为提醒标记跟在 value 前。
@@ -130,7 +132,9 @@ internal fun SettingRow(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            if (value.isNotEmpty()) {
+            if (endContent != null) {
+                endContent()
+            } else if (value.isNotEmpty()) {
                 Text(
                     text = value,
                     fontSize = KOiLType.BodyLarge,

@@ -53,6 +53,8 @@ data class SyncUiState(
     val effectiveUsername: String = "",
     /** 三项都有效且密文可解。「已設定完整」与开关是否放行只认这一条 */
     val configured: Boolean = false,
+    /** 这套配置真的被「測試連線」验证通过过；地址/账号/密码任一改动后自动失效 */
+    val verified: Boolean = false,
 ) {
     /**
      * 界面与输入框共用的「有效密码草稿」：存过就回显，没设置过回落内置默认，
@@ -138,6 +140,7 @@ class SyncViewModel(
         _busy,
         passwordInfoFlow,
         settings.syncPasswordEverSet,
+        settings.syncVerifiedFingerprint,
     ) { args ->
         val stored = args[3] as String
         val pwd = args[7] as PasswordInfo
@@ -161,6 +164,10 @@ class SyncViewModel(
             effectiveUrl = effUrl,
             effectiveUsername = effUser,
             configured = SyncConfig.isComplete(effUrl, effUser, effPwd),
+            verified = SyncConfig.isComplete(effUrl, effUser, effPwd) &&
+                (args[9] as String).let { fp ->
+                    fp.isNotEmpty() && fp == SyncConfig.fingerprint(effUrl, effUser, effPwd)
+                },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncUiState())
 
@@ -381,6 +388,28 @@ class SyncViewModel(
         _localBackups.value = emptyList()
     }
 
+    /** 删单份：删完立刻重算列表与入口计数，不留「删了但数字还在」的中间态 */
+    fun deleteLocalBackup(backup: CloudSyncManager.LocalBackup) {
+        viewModelScope.launch {
+            manager.deleteLocalBackup(backup)
+            refreshLocalBackupList()
+        }
+    }
+
+    fun clearLocalBackups() {
+        viewModelScope.launch {
+            manager.clearLocalBackups()
+            _localBackups.value = emptyList()
+            _backupCount.value = 0
+        }
+    }
+
+    private suspend fun refreshLocalBackupList() {
+        val list = manager.listLocalBackups()
+        _localBackups.value = list
+        _backupCount.value = list.size
+    }
+
     /** 从某份副本恢复（只插入、不删本地） */
     fun restoreLocalBackup(backup: CloudSyncManager.LocalBackup) {
         if (!_busy.compareAndSet(false, true)) return
@@ -486,6 +515,48 @@ class SyncViewModel(
      * 2. 连上就把开关打开并跑一次同步。用户点这个按钮的语义就是「用这套配置开始同步」，
      *    否则连上了、开关还关着，他得再点一次开关才算数。
      */
+    /**
+     * 记下「这套配置已验证」：指纹取自身设置层的有效值（草稿此时已落盘）。
+     * 地址/账号/密码任一变化都会让指纹对不上，徽章自动退回未验证。
+     */
+    private suspend fun markVerified() {
+        val fp = SyncConfig.fingerprint(
+            SyncConfig.effectiveUrl(settings.syncUrl.first()),
+            SyncConfig.effectiveUsername(settings.syncUsername.first()),
+            manager.getAppPassword(),
+        )
+        settings.setSyncVerifiedFingerprint(fp)
+    }
+
+    /**
+     * 「先验后开」：开关点击时若上次连接不可用，先测一次，成功才真正打开。
+     *
+     * 与 [saveAndTest] 的区别：这里不写草稿（值已在失焦时落盘），
+     * 失败时不改开关状态——受控开关会自然回弹，用户还停在关。
+     */
+    fun testAndEnable() {
+        if (!_busy.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val ok = manager.testConnection()
+                if (ok) {
+                    markVerified()
+                    settings.setSyncEnabled(true)
+                    _message.value = "config_saved"
+                    runAfterEnable()
+                } else {
+                    _message.value = "config_test_failed"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "config_test_failed"
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
     fun saveAndTest(
         urlDraft: String? = null,
         usernameDraft: String? = null,
@@ -501,9 +572,9 @@ class SyncViewModel(
                     passwordOverride = passwordDraft?.takeIf { it.isNotBlank() },
                 )
                 if (ok) {
-                    settings.setSyncEnabled(true)
+                    // 只落盘 + 报成功：同步开关由用户自己开，测试连接不代劳
+                    markVerified()
                     _message.value = "config_saved"
-                    runAfterEnable()
                 } else {
                     _message.value = "config_test_failed"
                 }

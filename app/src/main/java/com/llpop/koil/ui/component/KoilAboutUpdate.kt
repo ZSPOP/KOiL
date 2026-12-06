@@ -1,7 +1,10 @@
 package com.llpop.koil.ui.component
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -16,12 +19,9 @@ import com.llpop.koil.data.update.AboutCapsuleState
 import com.llpop.koil.data.update.AboutUpdateStatus
 import com.llpop.koil.data.update.UpdateDownloadState
 import com.llpop.koil.data.update.resolveCapsuleState
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
@@ -85,51 +85,33 @@ fun KoilAboutUpdateButton(
         else -> onDownload
     }
 
-    // 底走全 App 唯一原语：官方 puredThinGlass 材质 + 全站那条描边。
-    // 不再是「本页单独传半径/混色」——材质档与深浅由 material 自己定，
-    // 这样关于页的胶囊与卡片、底栏是同一套底。
-    val actionShape = remember { GlassShape(ACTION_CORNER) }
-    val glassSurface = if (blurBackdrop != null) {
-        Modifier.koilGlassPanelSurface(
-            shape = actionShape,
-            backdrop = blurBackdrop,
-        )
-    } else {
-        null
-    }
-    // 关玻璃：走统一兜底（实底 + 描边 + 阴影），替掉 Button 自绘的纯实色底
-    val glassFallback = if (blurBackdrop == null || glassSurface == null) {
-        Modifier.koilGlassFallbackSurface(actionShape)
-    } else {
-        null
-    }
-
+    // 全站唯一那枚透明玻璃胶囊：材质、描边、按下反馈都与数据页「補錄」同一份，
+    // 不再用官方 Button 自绘一层底（那样会与卡片/底栏的玻璃不同源）。
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Button(
-            onClick = onClick,
+        KOiLGlassCapsule(
             modifier = Modifier
                 .fillMaxWidth(ACTION_WIDTH_FRACTION)
-                .then(glassSurface ?: glassFallback ?: Modifier),
-            cornerRadius = ACTION_CORNER,
-            minHeight = ACTION_HEIGHT,
-            colors = ButtonDefaults.buttonColors(
-                // 底色必须透明，否则 Button 自绘的实色会把采样结果整块盖掉（信息卡踩过同一个坑）
-                // 兜底也已经由原语铺了 surfaceContainer 实底，这里必须同样透明，
-                // 否则会叠出第二层实色、把描边和阴影盖掉
-                color = if (glassSurface != null || glassFallback != null) Color.Transparent
-                else MiuixTheme.colorScheme.surfaceContainer,
-                contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
-            ),
+                .height(ACTION_HEIGHT),
+            backdrop = blurBackdrop,
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            onClick = onClick,
         ) {
-            Text(
-                text = label,
-                fontSize = KOiLType.Headline,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = KOiLType.Headline,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    color = MiuixTheme.colorScheme.onBackground,
+                )
+            }
         }
         // 进度条不再挂在这里：它挪到 hero 的「状态文案那一行」（见 AboutScreen 的
         // DownloadProgressLine）。胶囊槽位因此从 89dp 收回 52dp，下载前后 hero 高度都不变。

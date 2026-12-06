@@ -409,9 +409,8 @@ internal fun AbnormalAlertCard(
             // 右侧不用「范围 + 条数」两行（跟顶部筛选器、摘要卡全重复），用明确的点击入口。
             // 按下走组件内的 Sink 回弹；不再是一段纯文字 + 箭头。
             KOiLGlassCapsule(
-                // 品牌蓝玻璃胶囊：数据页这两枚是行动入口，叠 12% 主色从玻璃卡里拉出来
-                tint = KOiLColors.Primary.copy(alpha = 0.12f),
-                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                // 不染主色：数据页只有「補錄」是品牌蓝（新增动作），这枚是查看入口，
+                // 与设置页「详细 / 管理」同口径 —— 玻璃本身 + 中性文字
                 // 这枚只有文字没有图标，左右同内距才是视觉居中
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 onClick = onClick,
@@ -420,7 +419,7 @@ internal fun AbnormalAlertCard(
                     text = stringResource(R.string.koil_ov_detail_go),
                     fontSize = KOiLType.BodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = KOiLColors.Primary,
+                    color = MiuixTheme.colorScheme.onBackground,
                     maxLines = 1,
                     softWrap = false,
                 )

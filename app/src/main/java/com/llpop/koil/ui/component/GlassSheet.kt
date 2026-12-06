@@ -81,7 +81,7 @@ fun KOiLFormSheet(
      *
      * 不放进滚动内容：内容长时它会跟着滚走，用户得先滚到底才看得见「确认」；
      * 也不替换 header 右槽的勾 —— 官方 demo 两者并存，勾给熟悉手势的人、按钮给其余人。
-     * 传了就自动在滚动内容尾部留出 [SheetBottomActionGap]，最后一行不会被按钮压住。
+     * 传了就和滚动内容同列排布，按钮独占底部一条，最后一行不会被按钮压住。
      */
     bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -162,40 +162,41 @@ fun KOiLFormSheet(
                             memory = imeMemory,
                             windowInfo = windowInfo,
                             topInset = topInset,
-                        )
-                        // 越界修饰符必须挂在滚动容器外层（与页面列表同一写法）：
-                        // 放内层时它看不到滚动容器之外的手势，越界与交接都不会触发
-                        .overScrollVertical(onOffsetChanged = sheetScroll.overScrollHandler)
-                        .verticalScroll(sheetScroll.contentScroll)
-                        // 官方写法：innerPadding 给在滚动容器内侧，header 高度算进滚动内容，
-                        // 正文才是从标题下「穿过」而不是被裁在标题下方
-                        .padding(innerPadding),
+                        ),
                 ) {
-                    content()
-                    // 常驻按钮会盖住最后一段内容，滚动区自己补一份等高留白
-                    if (bottomAction != null) {
-                        Spacer(Modifier.height(SheetBottomActionGap))
-                    }
-                }
-                if (bottomAction != null) {
-                    Box(
+                    // 滚动区与底部动作条是同一列里的上下两项，按钮不再浮在内容之上：
+                    // 内容短时按钮贴着最后一项（不再露出一段为浮动按钮预留的死白），
+                    // 内容长时滚动区拿到剩余高度，最后一行也永远不会被按钮压住。
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
-                            // 导航栏留白：面板已贴着屏幕底，按钮不能压在手势条上
-                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                            // 越界修饰符必须挂在滚动容器外层（与页面列表同一写法）：
+                            // 放内层时它看不到滚动容器之外的手势，越界与交接都不会触发
+                            .overScrollVertical(onOffsetChanged = sheetScroll.overScrollHandler)
+                            .verticalScroll(sheetScroll.contentScroll)
+                            // 官方写法：innerPadding 给在滚动容器内侧，header 高度算进滚动内容，
+                            // 正文才是从标题下「穿过」而不是被裁在标题下方
+                            .padding(innerPadding),
                     ) {
-                        bottomAction()
+                        content()
+                    }
+                    if (bottomAction != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // 导航栏留白：面板已贴着屏幕底，按钮不能压在手势条上
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                        ) {
+                            bottomAction()
+                        }
                     }
                 }
             }
         }
     }
 }
-
-/** 常驻底部动作条占的高度（按钮约 48dp + 上下各 12dp），滚动内容末尾按它留白 */
-private val SheetBottomActionGap = 96.dp
 
 /** 弹层顶边与状态栏之间保留的余量，与外面的 16dp 视觉节奏一致 */
 private val SheetTopGap = 16.dp

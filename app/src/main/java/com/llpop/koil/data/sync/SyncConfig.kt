@@ -39,6 +39,17 @@ object SyncConfig {
     fun effectivePassword(stored: String, everSet: Boolean): String =
         stored.ifBlank { if (everSet) "" else DEFAULT_APP_PASSWORD }
 
+    /**
+     * 配置指纹：只有「这套地址/账号/密码」被真实连通过一次，才算已验证。
+     * 存哈希而不是明文——验证标记不该多存一份密码。
+     */
+    fun fingerprint(url: String, username: String, password: String): String {
+        val raw = "$url\n$username\n$password"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     /** 三项是否都有效（界面「已設定完整」与开关回调共用这一条判定） */
     fun isComplete(url: String, username: String, password: String): Boolean =
         url.isNotBlank() && username.isNotBlank() && password.isNotBlank()

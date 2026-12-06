@@ -303,7 +303,7 @@ class SyncReconcileFlowTest {
         settings.markRecordDeleted("2026-08-03", 1200.0)   // 已删过的键不许复活
 
         val inserted = manager.restoreFromLocalBackup(
-            CloudSyncManager.LocalBackup(backup, "stamp", "08-01 12:00", 2),
+            CloudSyncManager.LocalBackup(backup, "stamp", "08-01 12:00", 2, 1),
         )
 
         assertEquals(1, inserted)

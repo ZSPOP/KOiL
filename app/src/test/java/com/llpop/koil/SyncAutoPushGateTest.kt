@@ -16,18 +16,18 @@ class SyncAutoPushGateTest {
 
     @Test
     fun `配置齐备且已对账才放行`() {
-        assertTrue(autoPushAllowed(configured = true, everConfigured = true))
+        assertTrue(autoPushAllowed(configured = true, firstPairDone = true))
     }
 
     @Test
     fun `首次对账未完成一律挡下`() {
-        assertFalse(autoPushAllowed(configured = true, everConfigured = false))
+        assertFalse(autoPushAllowed(configured = true, firstPairDone = false))
     }
 
     @Test
     fun `未配置也挡下`() {
-        assertFalse(autoPushAllowed(configured = false, everConfigured = false))
+        assertFalse(autoPushAllowed(configured = false, firstPairDone = false))
         // 配置被清掉但历史上同步过（换机/停用后 Re-enable），同样不该自动推
-        assertFalse(autoPushAllowed(configured = false, everConfigured = true))
+        assertFalse(autoPushAllowed(configured = false, firstPairDone = true))
     }
 }

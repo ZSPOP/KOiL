@@ -285,7 +285,7 @@ fun MonthDetailScreen(
                             editViewModel.deleteRecord(rec.record.id)
                         },
                         modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
+                        role = GlassDialogButtonRole.Primary,
                     ) {
                         Text(
                             text = stringResource(R.string.koil_ov_delete_confirm),
