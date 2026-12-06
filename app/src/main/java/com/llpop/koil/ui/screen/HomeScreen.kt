@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -146,6 +149,10 @@ import com.llpop.koil.ui.component.icons.KOiLIcons
 fun HomeScreen(
     modifier: Modifier = Modifier,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    /** 点首页「本月/上月油费」栏：进入该月明细（入参 yyyy-MM） */
+    onOpenMonth: (String) -> Unit = {},
+    /** 「记一笔」快捷方式每次点都 +1：把首页滚回表单顶部（用户可能正停在下面是上次加油卡） */
+    scrollToTopSignal: Int = 0,
     viewModel: AddViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -199,6 +206,11 @@ fun HomeScreen(
 
     // 顶栏模糊判据用列表状态（见 KOiLScreenScaffold 的 listState 参数）
     val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0 && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.animateScrollToItem(0)
+        }
+    }
     // 页面自己的 backdrop，录制挂在下方的滚动容器上（顶栏渐变带与卡片玻璃都采样它）
     val pageBackdrop = rememberBlurBackdrop()
     KOiLScreenScaffold(
@@ -268,6 +280,7 @@ fun HomeScreen(
                                 monthSpend = uiState.monthSpend,
                                 prevMonthSpend = uiState.prevMonthSpend,
                                 spendDate = uiState.spendDate,
+                                onOpenMonth = onOpenMonth,
                             )
                         },
                     ),
@@ -381,10 +394,19 @@ fun HomeScreen(
                         // 底部 16dp = miuix 行内基准（BasicComponentDefaults.InsideMargin），与
                         // 设置页等卡片末行到卡底的距离一致；原先四边统一 8dp，玻璃整卡化后
                         // 按钮离卡片下缘明显比别的卡窄
+                        val focusManager = LocalFocusManager.current
+                        val keyboard = LocalSoftwareKeyboardController.current
                         Box(modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
                             // 添加记录按钮（全部校验通过 → 蓝色可提交，否则一律提交不了）
                             Button(
-                    onClick = viewModel::addRecord,
+                    // 提交即收焦点：不清的话光标停在被填过的那个框里继续闪、键盘还挂着。
+                    // 先 clearFocus(force) 让不可聚焦的父节点也让位，再显式 hide 一次兜住
+                    // 「clearFocus 只移焦、不落键盘」的机型
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        keyboard?.hide()
+                        viewModel.addRecord()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
@@ -943,6 +965,7 @@ private fun MonthSpendBar(
     monthSpend: Double,
     prevMonthSpend: Double,
     spendDate: String,
+    onOpenMonth: (String) -> Unit,
 ) {
     // spendDate 为空 = ViewModel 首帧还没算出参照日，先不画，避免先闪一版 ¥0.00 再跳成真实金额
     val today = remember(spendDate) {
@@ -972,6 +995,8 @@ private fun MonthSpendBar(
             title = monthTitle,
             amount = monthSpend,
             isCurrent = true,
+            // 两栏各自可点：左进本月、右进上月，避免整条只能去一个月的歧义
+            onClick = { onOpenMonth(monthKeyOf(today.year, today.monthValue)) },
         )
         Box(
             Modifier
@@ -986,9 +1011,13 @@ private fun MonthSpendBar(
             title = prevTitle,
             amount = prevMonthSpend,
             isCurrent = false,
+            onClick = { onOpenMonth(monthKeyOf(prev.year, prev.monthValue)) },
         )
     }
 }
+
+/** 与记录日期前 7 位同口径：yyyy-MM，零填充 */
+private fun monthKeyOf(year: Int, month: Int): String = "%04d-%02d".format(year, month)
 
 /** 花费条单栏：标题（含区间口径）+ 金额。金额两位小数带千分位，四位数以上不用数位。 */
 @Composable
@@ -997,8 +1026,18 @@ private fun SpendColumn(
     title: String,
     amount: Double,
     isCurrent: Boolean,
+    onClick: () -> Unit,
 ) {
-    Column(modifier) {
+    // 与全站卡片同一套按压反馈（整栏轻微下沉），不用系统 ripple：
+    // ripple 在玻璃卡上是一整块矩形白闪，边界还会压在中间分隔线上
+    val interaction = remember { MutableInteractionSource() }
+    val pressFeedback = remember { SinkFeedback() }
+    Column(
+        modifier = modifier
+            .pressable(interactionSource = interaction, indication = pressFeedback, delay = null)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 2.dp),
+    ) {
         Text(
             text = title,
             fontSize = KOiLType.CaptionLarge,

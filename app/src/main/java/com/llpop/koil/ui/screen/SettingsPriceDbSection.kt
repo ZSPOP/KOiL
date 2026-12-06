@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
@@ -239,28 +240,33 @@ internal fun PriceDbSection(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    // 点击区只在左侧和纵向留内距：右侧不留，箭头右缘与下方
-                    // 「导出与备份 / 崩溃日志」等 SettingRow 行的箭头同在
-                    // 「卡片边 - 16dp」一条线上，纵向对齐。
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onOpenPriceDetail() }
-                            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // 与调价记录页「广东 ⌄ / 2026 年 ⌄」同一枚中性玻璃胶囊：不叠语义色，
+                    // 靠玻璃面 + 描边立起来；不再用品牌蓝（同屏已有蓝色的版本徽章与开关）。
+                    KOiLGlassCapsule(
+                        // 与「管理」同一份内距：12/10 —— 右少 2dp 抵消官方图标右侧的网格留白
+                        contentPadding = PaddingValues(start = 12.dp, top = 5.dp, end = 7.dp, bottom = 5.dp),
+                        onClick = onOpenPriceDetail,
                     ) {
                         Text(
                             text = stringResource(R.string.koil_pdb_view_detail),
-                            fontSize = KOiLType.BodyLarge,
+                            fontSize = KOiLType.BodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            color = MiuixTheme.colorScheme.onBackground,
                         )
-                        Spacer(Modifier.width(2.dp))
+                        // 官方 NextSetCircleBottom：24 网格里箭头只占中间一小块，四周留白很大，
+                        // 所以「调 size」既撑高了胶囊、也没把箭头放大多少。这里布局仍给 16dp 的框，
+                        // 只把绘制放大 1.6 倍：箭头本身变大，向左的溢出又把与文字的视觉距离压近。
+                        // 右侧 8dp 内距足够容纳放大后的溢出（16 × 0.6 / 2 = 4.8dp），不会被胶囊裁到。
                         Icon(
-                            imageVector = KOiLIcons.ChevronForward,
+                            imageVector = KOiLIcons.NextSetCircleBottom,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                            modifier = Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    scaleX = 1.6f
+                                    scaleY = 1.6f
+                                },
                         )
                     }
                 }

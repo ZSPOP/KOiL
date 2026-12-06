@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.llpop.koil.data.settings.AppSettings
+import com.llpop.koil.data.spend.MonthSpendNotifier
 import com.llpop.koil.data.update.UpdateNotifier
 import com.llpop.koil.ui.MainScreen
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,15 @@ class MainActivity : ComponentActivity() {
     private var openAboutRequested by mutableStateOf(false)
 
     /**
+     * 「油费月报」通知点进来时要打开哪个月（yyyy-MM），MainScreen 消费后清掉。
+     * 与上面 openAboutRequested 同一套理由：onNewIntent 不会触发重组，必须走状态。
+     */
+    private var openMonthRequested by mutableStateOf<String?>(null)
+
+    /** 长按图标「记一笔」快捷方式：回到首页 tab 栈底，MainScreen 消费后清掉 */
+    private var openAddRequested by mutableStateOf(false)
+
+    /**
      * 最近一次应用的浅/深判定。窗口重新拿到焦点、onResume 时用它再刷一遍系统栏：
      * Android 15 起系统会在这些时机重置栏区外观，不重刷就会回到「按系统深浅」的默认。
      */
@@ -48,6 +58,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openAboutRequested = intent?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_ABOUT, false) == true
         if (openAboutRequested) acknowledgeUpdateNotification(intent)
+        openMonthRequested = intent?.getStringExtra(MonthSpendNotifier.EXTRA_OPEN_MONTH)
+            ?.takeIf { it.length == 7 }
+        openAddRequested = intent?.action == ACTION_ADD_RECORD
         // 调价推送通知权限（API 33+ 运行时申请；仅首次安装请求一次，拒绝后标记记忆，
         // 避免每次启动重复无效请求——Android 13+ 拒绝后系统静默不弹框；用户想开启时经设置页开关跳系统通知设置）
         // minSdk 33 起 POST_NOTIFICATIONS 恒存在，无需 SDK_INT 判断
@@ -76,6 +89,10 @@ class MainActivity : ComponentActivity() {
                 MainScreen(
                     openAboutOnLaunch = openAboutRequested,
                     onOpenAboutHandled = { openAboutRequested = false },
+                    openMonthOnLaunch = openMonthRequested,
+                    onOpenMonthHandled = { openMonthRequested = null },
+                    openAddOnLaunch = openAddRequested,
+                    onOpenAddHandled = { openAddRequested = false },
                     onDarkThemeChange = ::applySystemBars,
                 )
             }
@@ -89,6 +106,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_ABOUT, false)) {
             openAboutRequested = true
             acknowledgeUpdateNotification(intent)
+        }
+        if (intent.action == ACTION_ADD_RECORD) openAddRequested = true
+        intent.getStringExtra(MonthSpendNotifier.EXTRA_OPEN_MONTH)?.takeIf { it.length == 7 }?.let {
+            openMonthRequested = it
         }
     }
 
@@ -169,5 +190,10 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) appliedDarkTheme?.let(::applySystemBars)
+    }
+
+    companion object {
+        /** 与 res/xml/shortcuts.xml 里「记一笔」的 action 保持一致 */
+        const val ACTION_ADD_RECORD = "com.llpop.koil.action.ADD_RECORD"
     }
 }

@@ -1,14 +1,17 @@
 package com.llpop.koil.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
@@ -73,6 +76,14 @@ fun KOiLFormSheet(
     endAction: (@Composable () -> Unit)? = null,
     onConfirm: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
+    /**
+     * 常驻在弹层底部的整宽动作条（官方 demo 里那颗蓝色 Done）。
+     *
+     * 不放进滚动内容：内容长时它会跟着滚走，用户得先滚到底才看得见「确认」；
+     * 也不替换 header 右槽的勾 —— 官方 demo 两者并存，勾给熟悉手势的人、按钮给其余人。
+     * 传了就自动在滚动内容尾部留出 [SheetBottomActionGap]，最后一行不会被按钮压住。
+     */
+    bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // 采样源（底色层 + 页面层按 [SheetContentAlpha] 合成）与弹层自身层，语义见 [OverlayHost]。
@@ -136,30 +147,55 @@ fun KOiLFormSheet(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 键盘态封顶 + 底部留白，都在测量阶段按 ime 进度连续计算
-                    .imeAwareContent(
-                        imeInsets = imeInsets,
-                        navInsets = navInsets,
-                        imeVisible = imeVisible,
-                        memory = imeMemory,
-                        windowInfo = windowInfo,
-                        topInset = topInset,
-                    )
-                    // 越界修饰符必须挂在滚动容器外层（与页面列表同一写法）：
-                    // 放内层时它看不到滚动容器之外的手势，越界与交接都不会触发
-                    .overScrollVertical(onOffsetChanged = sheetScroll.overScrollHandler)
-                    .verticalScroll(sheetScroll.contentScroll)
-                    // 官方写法：innerPadding 给在滚动容器内侧，header 高度算进滚动内容，
-                    // 正文才是从标题下「穿过」而不是被裁在标题下方
-                    .padding(innerPadding),
-                content = content,
-            )
+            // 只给宽度、不给 fillMaxSize：fillMaxSize 会把面板撑到「封顶高度」，
+            // 内容只有三行时弹层也长成整屏。高度必须继续随内容走，底部按钮靠
+            // align(BottomCenter) 落在面板真正的底边（内容短时就是内容底部）
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 键盘态封顶 + 底部留白，都在测量阶段按 ime 进度连续计算
+                        .imeAwareContent(
+                            imeInsets = imeInsets,
+                            navInsets = navInsets,
+                            imeVisible = imeVisible,
+                            memory = imeMemory,
+                            windowInfo = windowInfo,
+                            topInset = topInset,
+                        )
+                        // 越界修饰符必须挂在滚动容器外层（与页面列表同一写法）：
+                        // 放内层时它看不到滚动容器之外的手势，越界与交接都不会触发
+                        .overScrollVertical(onOffsetChanged = sheetScroll.overScrollHandler)
+                        .verticalScroll(sheetScroll.contentScroll)
+                        // 官方写法：innerPadding 给在滚动容器内侧，header 高度算进滚动内容，
+                        // 正文才是从标题下「穿过」而不是被裁在标题下方
+                        .padding(innerPadding),
+                ) {
+                    content()
+                    // 常驻按钮会盖住最后一段内容，滚动区自己补一份等高留白
+                    if (bottomAction != null) {
+                        Spacer(Modifier.height(SheetBottomActionGap))
+                    }
+                }
+                if (bottomAction != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            // 导航栏留白：面板已贴着屏幕底，按钮不能压在手势条上
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                    ) {
+                        bottomAction()
+                    }
+                }
+            }
         }
     }
 }
+
+/** 常驻底部动作条占的高度（按钮约 48dp + 上下各 12dp），滚动内容末尾按它留白 */
+private val SheetBottomActionGap = 96.dp
 
 /** 弹层顶边与状态栏之间保留的余量，与外面的 16dp 视觉节奏一致 */
 private val SheetTopGap = 16.dp

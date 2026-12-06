@@ -57,3 +57,36 @@ fun KOiLPillChevron(
     }
 }
 
+/**
+ * 胶囊内的加号（10×10dp，1.4dp 圆头笔画），给「补录」用。
+ *
+ * 不用官方 Add：那是 24 网格里的 2px 实心粗线，16dp 下折算 1.33dp 但方头收尾，
+ * 和胶囊里折角的圆头折线并排时读起来更「方、更重」。自绘保证三枚胶囊（⌄ / + / …）
+ * 共用同一笔画宽度与端点。
+ */
+@Composable
+fun KOiLPillPlus(tint: Color) {
+    Canvas(
+        modifier = Modifier
+            .width(10.dp)
+            .height(10.dp),
+    ) {
+        val stroke = 1.4.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawLine(
+            color = tint,
+            start = Offset(0f, h / 2f),
+            end = Offset(w, h / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w / 2f, 0f),
+            end = Offset(w / 2f, h),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}

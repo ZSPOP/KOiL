@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import com.llpop.koil.ui.navigation.Route
 import com.llpop.koil.ui.navigation.isSettingsPaneRoute
@@ -69,6 +70,7 @@ import com.llpop.koil.ui.component.LocalWallpaperBackdrop
 import com.llpop.koil.ui.component.liquid.rememberCombinedBackdrop
 import com.llpop.koil.ui.component.liquid.IosLiquidGlassNavigationBar
 import com.llpop.koil.ui.screen.HomeScreen
+import com.llpop.koil.ui.screen.MonthDetailScreen
 import com.llpop.koil.ui.screen.OverviewScreen
 import com.llpop.koil.ui.screen.SettingsScreen
 import com.llpop.koil.ui.screen.settings.OilPriceDetailScreen
@@ -135,6 +137,14 @@ fun MainScreen(
     openAboutOnLaunch: Boolean = false,
     /** 消费掉上面那个请求，避免返回首页后又被它弹回关于页 */
     onOpenAboutHandled: () -> Unit = {},
+    /** 从「油费月报」通知点进来：直接打开通知里那个月的明细（yyyy-MM） */
+    openMonthOnLaunch: String? = null,
+    /** 消费掉月报的打开请求，避免返回后又被它弹回来 */
+    onOpenMonthHandled: () -> Unit = {},
+    /** 长按图标「记一笔」快捷方式点进来：回到首页 tab（首屏即录入表单） */
+    openAddOnLaunch: Boolean = false,
+    /** 消费掉「记一笔」请求 */
+    onOpenAddHandled: () -> Unit = {},
     /** 主题算出来（含跟随系统的实际深浅）后上报，供 Activity 刷系统栏图标明暗 */
     onDarkThemeChange: (Boolean) -> Unit = {},
     viewModel: MainViewModel = koinViewModel(),
@@ -345,6 +355,8 @@ fun MainScreen(
             // 二级页（关于 / 调价明细）改由导航层承载：back stack 里 Main 常驻，
             // 二级页作为 entry 压栈，转场与交互式侧滑返回由 NavDisplay 负责
             val backStack = remember { mutableStateListOf<NavKey>(Route.Main) }
+            // 「记一笔」快捷方式：每次点都递增，首页据此滚回表单顶部
+            var homeScrollSignal by remember { mutableIntStateOf(0) }
             // 宽屏设置双栏的右栏栈：与官方 AppNavigation 同构（左栏永远留在设置列表，
             // 二级页只压在这条栈里，不进 backStack）。窄屏时才走 nav.push 的整页打开。
             val settingsDetailStack = remember { mutableStateListOf<NavKey>() }
@@ -381,6 +393,26 @@ fun MainScreen(
                 if (openAboutOnLaunch) {
                     if (backStack.last() != Route.About) nav.push(Route.About)
                     onOpenAboutHandled()
+                }
+            }
+            // 油费月报通知：打开对应月份明细。与上面同一套「状态变化才生效」的理由。
+            LaunchedEffect(openMonthOnLaunch) {
+                if (openMonthOnLaunch != null) {
+                    nav.push(Route.MonthDetail(openMonthOnLaunch))
+                    onOpenMonthHandled()
+                }
+            }
+            // 「记一笔」快捷方式：先退回三 tab 栈底（用户可能停在明细页），再切首页。
+            // 首页首屏就是录入表单，所以不需要再找某个路由。
+            LaunchedEffect(openAddOnLaunch) {
+                if (openAddOnLaunch) {
+                    if (backStack.last() != Route.Main) {
+                        backStack.clear()
+                        backStack.add(Route.Main)
+                    }
+                    scope.launch { pagerState.springAnimateToPage(0) }
+                    homeScrollSignal++
+                    onOpenAddHandled()
                 }
             }
 
@@ -645,12 +677,17 @@ fun MainScreen(
                                     0 -> HomeScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomPad,
+                                        // 首页本月/上月油费栏：点进该月明细
+                                        onOpenMonth = { monthKey -> nav.push(Route.MonthDetail(monthKey)) },
+                                        scrollToTopSignal = homeScrollSignal,
                                     )
                                     1 -> OverviewScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomPad,
                                         // #5 空态「去录入」一键跳转录入页：与底部导航一致走 springAnimateToPage
                                         onNavigateToAdd = { scope.launch { pagerState.springAnimateToPage(0) } },
+                                        // 月度索引行：点进该月明细
+                                        onOpenMonth = { monthKey -> nav.push(Route.MonthDetail(monthKey)) },
                                     )
                                     2 -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                         // 设置双栏：阈值与主栏宽度照官方 AppNavigation.kt ——
@@ -757,6 +794,9 @@ fun MainScreen(
                 }
                 entry<Route.About>(swipeDismiss = swipeDismiss) {
                     AboutScreen(onBack = { nav.pop() })
+                }
+                entry<Route.MonthDetail>(swipeDismiss = swipeDismiss) { detail ->
+                    MonthDetailScreen(monthKey = detail.monthKey, onBack = { nav.pop() })
                 }
                 entry<Route.OilPriceDetail>(swipeDismiss = swipeDismiss) {
                     OilPriceDetailScreen(onBack = { nav.pop() })

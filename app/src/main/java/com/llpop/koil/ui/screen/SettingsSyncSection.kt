@@ -69,6 +69,7 @@ import com.llpop.koil.R
 import com.llpop.koil.ui.component.KOiLNoWhitespaceInput
 import com.llpop.koil.ui.component.KOiLPasswordMask
 import com.llpop.koil.data.sync.SyncConfig
+import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.rememberSnackbar
@@ -80,6 +81,8 @@ import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.component.icons.KOiLIcons
@@ -312,19 +315,18 @@ internal fun SyncPanelBody(
                         animationSpec = tween(200),
                         label = "syncManageChevronRotation",
                     )
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { formExpanded = !formExpanded }
-                            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // 与「详细」同一枚中性玻璃胶囊（对齐调价记录页的下拉 pill）；文字随展开状态
+                    // 在「管理 / 收起」间切换，折角图标仍按同一 200ms 补间旋转
+                    KOiLGlassCapsule(
+                        contentPadding = PaddingValues(start = 12.dp, top = 6.dp, end = 10.dp, bottom = 6.dp),
+                        onClick = { formExpanded = !formExpanded },
                     ) {
                         Text(
                             text = if (formExpanded) stringResource(R.string.koil_sync_collapse)
                             else stringResource(R.string.koil_sync_manage),
-                            fontSize = KOiLType.BodyLarge,
+                            fontSize = KOiLType.BodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            color = MiuixTheme.colorScheme.onBackground,
                             maxLines = 1,
                         )
                         Spacer(Modifier.width(2.dp))
@@ -333,9 +335,9 @@ internal fun SyncPanelBody(
                             // 展开态朝上（收起），收起态旋转 180° 朝下（展开）
                             imageVector = KOiLIcons.CollapseList,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            tint = MiuixTheme.colorScheme.onBackground,
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(16.dp)
                                 .graphicsLayer { rotationZ = manageChevronRotation },
                         )
                     }
@@ -728,93 +730,131 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
             }
         }
 
-        // ③ 对账面板本体
+        // ③ 对账面板本体：底部弹层（GlassBottomSheet）+ 三个单选
+        // 原来是居中小弹窗里叠三个满宽长句按钮，一行字包不住就折成两行、末字孤行；
+        // 换官方 RadioButtonPreference 后「选哪个」和「选了会怎样」分成标题与副标题两级，
+        // 破坏性动作先选中、再点右上角勾，二次确认仍走 ②。
         reconcilePreview != null -> {
             val st = reconcilePreview.stats
-            KOiLGlassDialog(
+            // 默认落在最安全的「合并」；每次重新对账（preview 换新）时重置
+            var choice by remember(reconcilePreview) { mutableStateOf(SyncReconcile.Mode.MERGE) }
+            // 勾和底部按钮做同一件事，抽一份出来
+            val applyChoice: () -> Unit = {
+                // 合并是安全的，直接执行；另外两个先弹 ② 说清「会丢什么」
+                if (choice == SyncReconcile.Mode.MERGE) {
+                    viewModel.confirmReconcile(SyncReconcile.Mode.MERGE)
+                } else {
+                    pendingDestructive = choice
+                }
+            }
+            KOiLFormSheet(
                 show = true,
                 onDismissRequest = viewModel::dismissReconcile,
                 title = stringResource(R.string.koil_sync_reconcile_title),
-            ) {
-                Column {
-                    Text(
-                        stringResource(R.string.koil_sync_reconcile_counts, st.localCount, st.cloudCount),
-                        fontSize = KOiLType.BodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    if (st.bothCount > 0) {
-                        ReconcileLine(stringResource(R.string.koil_sync_reconcile_both, st.bothCount, st.conflictCount))
-                    }
-                    if (st.cloudOnlyCount > 0) {
-                        ReconcileLine(pluralStringResource(R.plurals.koil_sync_reconcile_cloud_only, st.cloudOnlyCount, st.cloudOnlyCount))
-                    }
-                    if (st.localOnlyCount > 0) {
-                        ReconcileLine(stringResource(R.string.koil_sync_reconcile_local_only, st.localOnlyCount))
-                    }
-                    if (st.tombstoneSkippedCount > 0) {
-                        ReconcileLine(pluralStringResource(R.plurals.koil_sync_reconcile_skipped, st.tombstoneSkippedCount, st.tombstoneSkippedCount))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    // 默认选项（推荐）放最上：用户不进面板直接点第一个就是最安全的
-                    GlassDialogButton(
-                        onClick = { viewModel.confirmReconcile(SyncReconcile.Mode.MERGE) },
-                        modifier = Modifier.fillMaxWidth(),
-                        role = GlassDialogButtonRole.Normal,
-                    ) {
-                        // 数字为 0 时不说「补进 0 条」——按钮文案要能单独读懂
-                        Text(
-                            text = if (st.cloudOnlyCount > 0) {
-                                pluralStringResource(R.plurals.koil_sync_reconcile_merge, st.cloudOnlyCount, st.cloudOnlyCount)
-                            } else {
-                                stringResource(R.string.koil_sync_reconcile_merge_plain)
-                            },
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    GlassDialogButton(
-                        onClick = { pendingDestructive = SyncReconcile.Mode.LOCAL_WINS },
-                        modifier = Modifier.fillMaxWidth(),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(
-                            text = if (st.cloudOnlyCount > 0) {
-                                pluralStringResource(R.plurals.koil_sync_reconcile_local_wins, st.cloudOnlyCount, st.cloudOnlyCount)
-                            } else {
-                                stringResource(R.string.koil_sync_reconcile_local_wins_plain)
-                            },
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    GlassDialogButton(
-                        onClick = { pendingDestructive = SyncReconcile.Mode.CLOUD_WINS },
-                        modifier = Modifier.fillMaxWidth(),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(
-                            text = if (st.localOnlyCount > 0) {
-                                pluralStringResource(R.plurals.koil_sync_reconcile_cloud_wins, st.localOnlyCount, st.localOnlyCount)
-                            } else {
-                                stringResource(R.string.koil_sync_reconcile_cloud_wins_plain)
-                            },
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.koil_common_cancel),
-                        fontSize = KOiLType.Body,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                onConfirm = applyChoice,
+                // 官方 demo 同款：底部常驻一颗整宽主色按钮，不随内容滚走
+                bottomAction = {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { viewModel.dismissReconcile() }
-                            .padding(vertical = 10.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(KOiLColors.Primary)
+                            .clickable { applyChoice() }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.koil_sync_reconcile_apply),
+                            fontSize = KOiLType.Body,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                        )
+                    }
+                },
+            ) {
+                // —— 统计块：本机/云端各有多少，差异在哪 ——
+                // 做成一张 GlassCard（官方 demo 就是这个组合）：三行说明原来裸在页面上，
+                // 和下面第一条单选项糊成一片，分不清「这是现状」还是「这是选项」
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    // 行内距由内容自己给，卡片不再叠一层默认值
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.koil_sync_reconcile_counts, st.localCount, st.cloudCount),
+                            fontSize = KOiLType.BodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        if (st.bothCount > 0) {
+                            ReconcileLine(stringResource(R.string.koil_sync_reconcile_both, st.bothCount, st.conflictCount))
+                        }
+                        if (st.cloudOnlyCount > 0) {
+                            ReconcileLine(pluralStringResource(R.plurals.koil_sync_reconcile_cloud_only, st.cloudOnlyCount, st.cloudOnlyCount))
+                        }
+                        if (st.localOnlyCount > 0) {
+                            ReconcileLine(stringResource(R.string.koil_sync_reconcile_local_only, st.localOnlyCount))
+                        }
+                        if (st.tombstoneSkippedCount > 0) {
+                            ReconcileLine(pluralStringResource(R.plurals.koil_sync_reconcile_skipped, st.tombstoneSkippedCount, st.tombstoneSkippedCount))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                // 三个选项包进同一张 GlassCard：靠卡片材质分组，不用分割线
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    val rowMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    // 推荐项排最上：不进细节直接选第一条就是最安全的
+                    RadioButtonPreference(
+                        title = stringResource(R.string.koil_sync_reconcile_opt_merge_title),
+                        // 条数为 0 时不说「补进 0 条」——副标题要能单独读懂
+                        summary = if (st.cloudOnlyCount > 0) {
+                            pluralStringResource(R.plurals.koil_sync_reconcile_opt_merge_summary, st.cloudOnlyCount, st.cloudOnlyCount)
+                        } else {
+                            stringResource(R.string.koil_sync_reconcile_opt_merge_summary_plain)
+                        },
+                        selected = choice == SyncReconcile.Mode.MERGE,
+                        onClick = { choice = SyncReconcile.Mode.MERGE },
+                        insideMargin = rowMargin,
+                    )
+                    RadioButtonPreference(
+                        title = stringResource(R.string.koil_sync_reconcile_opt_local_title),
+                        summary = if (st.cloudOnlyCount > 0) {
+                            pluralStringResource(R.plurals.koil_sync_reconcile_opt_local_summary, st.cloudOnlyCount, st.cloudOnlyCount)
+                        } else {
+                            stringResource(R.string.koil_sync_reconcile_opt_local_summary_plain)
+                        },
+                        selected = choice == SyncReconcile.Mode.LOCAL_WINS,
+                        onClick = { choice = SyncReconcile.Mode.LOCAL_WINS },
+                        insideMargin = rowMargin,
+                    )
+                    RadioButtonPreference(
+                        title = stringResource(R.string.koil_sync_reconcile_opt_cloud_title),
+                        summary = if (st.localOnlyCount > 0) {
+                            pluralStringResource(R.plurals.koil_sync_reconcile_opt_cloud_summary, st.localOnlyCount, st.localOnlyCount)
+                        } else {
+                            stringResource(R.string.koil_sync_reconcile_opt_cloud_summary_plain)
+                        },
+                        selected = choice == SyncReconcile.Mode.CLOUD_WINS,
+                        onClick = { choice = SyncReconcile.Mode.CLOUD_WINS },
+                        insideMargin = rowMargin,
                     )
                 }
+                // 底部留白：最后一行贴着导航栏不好点
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

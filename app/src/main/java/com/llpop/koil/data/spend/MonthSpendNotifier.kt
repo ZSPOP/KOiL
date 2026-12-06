@@ -86,7 +86,7 @@ internal class MonthSpendNotifier(
             )
         }
         val message = context.getString(R.string.koil_noti_msg_month_spend, NumberFormat.moneyGrouped(total))
-        notify(context, title, message)
+        notify(context, title, message, monthKey(lastMonth))
     }
 
     /**
@@ -121,7 +121,7 @@ internal class MonthSpendNotifier(
         )
     }
 
-    private fun notify(context: Context, title: String, message: String) {
+    private fun notify(context: Context, title: String, message: String, monthKey: String) {
         // minSdk 33 起 POST_NOTIFICATIONS 恒存在（与 OilPriceNotifier 同口径）
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -131,6 +131,8 @@ internal class MonthSpendNotifier(
         ensureChannel(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            // 点通知直接落在「上月油费」明细页；只有月份 key，不传记录内容
+            putExtra(EXTRA_OPEN_MONTH, monthKey)
         }
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -167,6 +169,8 @@ internal class MonthSpendNotifier(
     companion object {
         /** 通知通道（独立于调价提醒，可被单独静音） */
         const val CHANNEL_ID = "month_spend_report"
+        /** 点击月报通知时携带的月份键（yyyy-MM），MainActivity 据此直接打开该月明细 */
+        const val EXTRA_OPEN_MONTH = "com.llpop.koil.extra.OPEN_MONTH"
         /** 月报通知 ID——避开调价 1001~1003 三个 ID */
         const val NOTIFICATION_ID = 1004
         /** 唯一工作名（REPLACE 语义，全局只保留一个待执行任务） */

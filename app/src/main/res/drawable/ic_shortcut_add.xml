@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「记一笔」快捷方式图标：品牌蓝圆 + 白色加号。
+  不能再用单色镂空：Launcher 不会给快捷方式图标上色，单色 path 会原样渲染成
+  一个黑圆挖洞，摆在浅色桌面上就是一块黑疙瘩。这里直接给死颜色，两层实心叠加。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#0071E3"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11,7h2v4h4v2h-4v4h-2v-4H7v-2h4z" />
+</vector>

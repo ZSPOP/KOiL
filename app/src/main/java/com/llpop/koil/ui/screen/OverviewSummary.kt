@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.llpop.koil.R
+import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.screen.overview.OverviewUiState
@@ -364,10 +366,11 @@ internal fun AbnormalAlertCard(
     latestConsumption: Double?,
     onClick: () -> Unit,
 ) {
+        // 整行不再可点：只有右侧的「查看明细」胶囊是入口。
+        // 之前整行 clickable，误触卡片空白处也会弹明细面板。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -403,14 +406,24 @@ internal fun AbnormalAlertCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            // 右侧不用「范围 + 条数」两行（跟顶部筛选器、摘要卡全重复），用明确的点击入口
-            Text(
-                text = stringResource(R.string.koil_ov_detail_go) + " ›",
-                fontSize = KOiLType.CaptionXLarge,
-                fontWeight = FontWeight.Medium,
-                color = KOiLColors.Primary,
-                maxLines = 1,
-                softWrap = false,
-            )
+            // 右侧不用「范围 + 条数」两行（跟顶部筛选器、摘要卡全重复），用明确的点击入口。
+            // 按下走组件内的 Sink 回弹；不再是一段纯文字 + 箭头。
+            KOiLGlassCapsule(
+                // 品牌蓝玻璃胶囊：数据页这两枚是行动入口，叠 12% 主色从玻璃卡里拉出来
+                tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                // 这枚只有文字没有图标，左右同内距才是视觉居中
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                onClick = onClick,
+            ) {
+                Text(
+                    text = stringResource(R.string.koil_ov_detail_go),
+                    fontSize = KOiLType.BodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = KOiLColors.Primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
 }

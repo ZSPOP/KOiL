@@ -76,7 +76,7 @@
     <string name="koil_range_year">今年</string>
     <string name="koil_range_6m">近6月</string>
     <string name="koil_range_3m">近3月</string>
-    <string name="koil_ov_history">加油历史</string>
+    <string name="koil_ov_history">加油记录</string>
     <string name="koil_ov_empty_title">暂无加油记录</string>
     <string name="koil_ov_empty_action">去录入</string>
     <string name="koil_ov_backfill">补录</string>
@@ -213,6 +213,30 @@
     <string name="koil_home_prev_spend_title">%1$d月油费</string>
     <!-- 跨年时不用「去年12月」，直接写绝对年月，截图与长期回看不漂 -->
     <string name="koil_home_prev_spend_title_year">%1$d年%2$d月油费</string>
+    <!-- 月度油费明细页（首页油费栏 / 数据页月度索引 / 月报通知三处入口） -->
+    <string name="koil_md_title">%1$s油费</string>
+    <string name="koil_md_total">合计</string>
+    <string name="koil_md_count">%1$d 笔</string>
+    <string name="koil_md_oil_total">共 %1$s L</string>
+    <string name="koil_md_empty">这个月还没有加油记录</string>
+
+    <!-- 长按桌面图标的快捷方式 -->
+    <string name="koil_shortcut_add_short">记一笔</string>
+    <string name="koil_shortcut_add_long">记一笔加油</string>
+    <string name="koil_shortcut_add_disabled">快捷方式不可用</string>
+
+    <!-- 桌面小组件 -->
+    <string name="koil_widget_name">油费小组件</string>
+    <string name="koil_widget_desc">本月油费与 92# 价格</string>
+    <string name="koil_widget_month_label">%1$d月油费</string>
+    <string name="koil_widget_total_none">本月还没记录</string>
+    <string name="koil_widget_price_none">92# 暂无数据</string>
+    <string name="koil_widget_add">记一笔</string>
+
+    <!-- 小部件预览用的示例值（非真实数据） -->
+    <string name="koil_widget_preview_month">11月油费</string>
+    <string name="koil_widget_preview_price">92# ¥7.45</string>
+    <string name="koil_widget_preview_amount">¥860.00</string>
     <string name="koil_set_section_price_db">油价数据库</string>
     <string name="koil_pdb_provinces">省份</string>
     <string name="koil_pdb_grades">油号</string>
@@ -492,13 +516,13 @@
         <item quantity="other">已删跳过 %1$d 条（你本机删过，不会拉回来）</item>
     </plurals>
     <plurals name="koil_sync_reconcile_merge">
-        <item quantity="other">合并（推荐）：把云端 %1$d 条补进本机，两边都不删</item>
+        <item quantity="other">合并（推荐）：补进云端 %1$d 条，两边都不删</item>
     </plurals>
     <plurals name="koil_sync_reconcile_local_wins">
-        <item quantity="other">以本机为准：用本机覆盖云端，云端独有 %1$d 条会消失</item>
+        <item quantity="other">以本机为准：覆盖云端，云端 %1$d 条会消失</item>
     </plurals>
     <plurals name="koil_sync_reconcile_cloud_wins">
-        <item quantity="other">以云端为准：用云端重建本机，本机独有 %1$d 条会消失</item>
+        <item quantity="other">以云端为准：重建本机，本机 %1$d 条会消失</item>
     </plurals>
     <string name="koil_sync_reconcile_destructive_title">确认执行？</string>
     <string name="koil_sync_reconcile_destructive_msg">执行前会把当前云端快照另存为本地副本（保留最近 3 份）。覆盖本身不可撤销。</string>
@@ -509,9 +533,26 @@
     <string name="koil_sync_reconcile_done">已按你的选择完成对账</string>
     <string name="koil_sync_reconcile_failed">对账失败，请检查账号与网络</string>
 
+    <!-- 对账：底部弹层里的三个单选（标题 + 一行后果说明） -->
+        <string name="koil_sync_reconcile_apply">执行</string>
+<string name="koil_sync_reconcile_opt_merge_title">合并（建议）</string>
+    <plurals name="koil_sync_reconcile_opt_merge_summary">
+        <item quantity="other">把云端 %1$d 条补进来，两边都不删</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_merge_summary_plain">两边都保留，不做任何删除</string>
+    <string name="koil_sync_reconcile_opt_local_title">以本机为准</string>
+    <plurals name="koil_sync_reconcile_opt_local_summary">
+        <item quantity="other">覆盖云端，云端独有 %1$d 条会消失</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_local_summary_plain">覆盖云端，云端将被整体替换</string>
+    <string name="koil_sync_reconcile_opt_cloud_title">以云端为准</string>
+    <plurals name="koil_sync_reconcile_opt_cloud_summary">
+        <item quantity="other">重建本机，本机独有 %1$d 条会消失</item>
+    </plurals>
+    <string name="koil_sync_reconcile_opt_cloud_summary_plain">重建本机，本机将被整体替换</string>
     <string name="koil_sync_reconcile_merge_plain">合并（推荐）：两边都保留，不做任何删除</string>
-    <string name="koil_sync_reconcile_local_wins_plain">以本机为准：用本机覆盖云端（云端将被整体替换）</string>
-    <string name="koil_sync_reconcile_cloud_wins_plain">以云端为准：用云端重建本机（本机将被整体替换）</string>
+    <string name="koil_sync_reconcile_local_wins_plain">以本机为准：覆盖云端，云端将被整体替换</string>
+    <string name="koil_sync_reconcile_cloud_wins_plain">以云端为准：重建本机，本机将被整体替换</string>
 
     <string name="koil_sync_reconcile_corrupt_title">云端备份无法解析</string>
     <string name="koil_sync_reconcile_corrupt_msg">云端那份备份读不出来（可能来自更新版本，或文件被改动过）。本次没有改动任何数据。</string>
