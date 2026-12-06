@@ -94,3 +94,15 @@ object SyncReconcile {
             local.source == cloud.source &&
             local.isFullTank == cloud.isFullTank
 }
+
+/**
+ * 自动推送闸门：后台变更触发、启动补推都必须过这一关。
+ *
+ * 光看「配置齐备」是不够的 —— 用户刚打开同步、对账面板还挂着的那一刻，配置就是齐备的，
+ * 于是自动推送抢在用户选择之前把两边合并写回，面板上的三个选项全部落空。
+ * 首次对账完成的标志复用 [com.llpop.koil.data.settings.AppSettings.syncEverConfigured]：
+ * 用户在对账面板上选定后，MERGE / LOCAL_WINS 走 uploadLocalSnapshot、CLOUD_WINS 走
+ * applyCloudAsTruth，两者都会置位并各自完成写入，所以这个闸只拦自动路径，不会让流程卡死。
+ */
+fun autoPushAllowed(configured: Boolean, everConfigured: Boolean): Boolean =
+    configured && everConfigured

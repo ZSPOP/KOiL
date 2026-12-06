@@ -194,7 +194,10 @@ class CloudSyncManager(
      */
     private suspend fun pushRequestLoop() {
         for (ignored in pushRequests) {
-            if (!isConfigured()) continue
+            // 首次配对还没对账完：自动推送会让对账面板形同虚设——
+            // 用户还在「合并 / 以本机为准 / 以云端为准」之间犹豫，云端已被合并写回。
+            // 显式入口（面板确认、立即备份、云端无快照时的首次上传）不走队列，各自直接 pushNow。
+            if (!autoPushAllowed(isConfigured(), settings.syncEverConfigured.first())) continue
             val last = settings.syncLastPushAt.first()
             val wait = pushWaitMs(last, AppClock.millis())
             if (wait > 0) kotlinx.coroutines.delay(wait)
@@ -841,9 +844,14 @@ class CloudSyncManager(
                     pushWithRetry()
                 }
             } else {
-                // 本地有数据：上次推送失败则补推一次（失败重试，不进恢复路径）
+                // 本地有数据：上次推送失败则补推一次（失败重试，不进恢复路径）。
+                // 与变更订阅同一道闸：首次配对未对账时不得自动推。
                 val lastStatus = settings.syncLastStatus.first()
-                if (lastStatus.startsWith("fail:")) pushWithRetry()
+                if (lastStatus.startsWith("fail:") &&
+                    autoPushAllowed(isConfigured(), settings.syncEverConfigured.first())
+                ) {
+                    pushWithRetry()
+                }
             }
         } catch (e: CancellationException) {
             throw e
