@@ -84,7 +84,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
@@ -288,21 +287,47 @@ internal fun SyncPanelBody(
                     }
                 }
 
+                // 本机副本数量：状态行徽章与下方入口共用
+                val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
+
                 Spacer(Modifier.height(10.dp))
                 // —— 状态行：备份状态在左，管理/收起贴着同一行右侧 ——
                 // 徽章挂在开关标题旁，这一行只留「文本 + 管理」，少一行高度。
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 与右侧「管理」胶囊同一官方文字样式（body2），字号/行高完全一致，
-                    // 同处一个 CenterVertically 的 Row 里才是真居中
-                    Text(
-                        text = statusText,
-                        style = MiuixTheme.textStyles.body2,
-                        color = if (unhealthy) KOiLColors.Warning
-                        else MiuixTheme.colorScheme.onBackgroundVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    // 时间文字与「详细 / 管理」同一档 12sp
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = statusText,
+                            fontSize = KOiLType.BodySmall,
+                            color = if (unhealthy) KOiLColors.Warning
+                            else MiuixTheme.colorScheme.onBackgroundVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        // 本机备份：材质与「已连接」徽章同一套（玻璃 + 12% 主色），
+                        // 紧跟时间后面；徽章本身就是入口，点开副本列表
+                        if (backupCount > 0) {
+                            Spacer(Modifier.width(8.dp))
+                            KOiLGlassCapsule(
+                                tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                                onClick = { syncVm.loadLocalBackups() },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
+                                    fontSize = KOiLType.BodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = KOiLColors.Primary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.width(8.dp))
                     // 「管理 ⌄」与油价卡「详细 ›」同族——同字号 14sp、同图标 18dp，
                     // 且箭头右缘都贴到「卡片边 - 16dp」，与「导出与备份 / 崩溃日志」
@@ -325,7 +350,8 @@ internal fun SyncPanelBody(
                         Text(
                             text = if (formExpanded) stringResource(R.string.koil_sync_collapse)
                             else stringResource(R.string.koil_sync_manage),
-                            style = MiuixTheme.textStyles.body2,
+                            fontSize = KOiLType.BodySmall,
+                            fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.onBackground,
                             maxLines = 1,
                         )
@@ -543,17 +569,6 @@ internal fun SyncPanelBody(
                             )
                         }
                     }
-                }
-                // —— 本机副本入口：与「导出与备份 / 崩溃日志」同一枚官方 ArrowPreference 行，
-                // 同字号、同行尾折角、同按压反馈；挂在「管理」表单之后，卡片最底
-                val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
-                if (backupCount > 0) {
-                    ArrowPreference(
-                        title = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
-                        // 外层 Column 已经给了卡片内距，这里不再叠一层，标题左缘与「已备份」对齐
-                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                        onClick = { syncVm.loadLocalBackups() },
-                    )
                 }
             }
 
