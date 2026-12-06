@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.llpop.koil.ui.component.GlassDialogTextButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import androidx.compose.runtime.Composable
@@ -883,11 +885,55 @@ internal fun ReconcileLine(text: String) {
 internal fun LocalBackupDialog(viewModel: SyncViewModel) {
     val backups by viewModel.localBackups.collectAsStateWithLifecycle()
     if (backups.isEmpty()) return
+    // 清空一次抹掉所有兜底副本且不可撤销：多一层确认。单份删除不拦——真删错了，
+    // 下次覆盖前还会再存一份，不值得为它多一次点击。
+    var confirmClear by remember { mutableStateOf(false) }
     KOiLGlassDialog(
         show = true,
-        onDismissRequest = viewModel::dismissLocalBackups,
-        title = stringResource(R.string.koil_sync_backup_restore_title),
+        onDismissRequest = {
+            if (confirmClear) confirmClear = false else viewModel.dismissLocalBackups()
+        },
+        title = if (confirmClear) {
+            stringResource(R.string.koil_sync_backup_clear)
+        } else {
+            stringResource(R.string.koil_sync_backup_restore_title)
+        },
     ) {
+        if (confirmClear) {
+            Column {
+                Text(
+                    text = stringResource(R.string.koil_sync_backup_clear_confirm_msg),
+                    fontSize = KOiLType.Body,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                // 官方 GlassDialog 的按钮行口径：Row + spacedBy(GroupGap) + 各 weight(1f)，
+                // 破坏性一项用 Destructive 配色（色调填充 + 错误色文字）；Row 必须 fillMaxWidth，
+                // 否则 weight 子项没有可分配宽度
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(KOiLSpace.GroupGap),
+                ) {
+                    GlassDialogTextButton(
+                        text = stringResource(R.string.koil_sync_backup_clear),
+                        onClick = {
+                            confirmClear = false
+                            viewModel.clearLocalBackups()
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Destructive,
+                    )
+                    GlassDialogTextButton(
+                        text = stringResource(R.string.koil_common_cancel),
+                        onClick = { confirmClear = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            return@KOiLGlassDialog
+        }
+
         Column {
             Text(
                 stringResource(R.string.koil_sync_backup_restore_hint),
@@ -895,7 +941,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                 lineHeight = 17.sp,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
             backups.forEach { b ->
                 // 报「可补入几条」而不是总条数：副本存的是覆盖前的云端全量，
                 // 其中大部分往往已经在本地，点恢复只会得到 0 条新增
@@ -907,7 +953,12 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                         R.plurals.koil_sync_backup_mergeable_item, b.mergeable, b.displayTime, b.mergeable,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 恢复是主要动作，整行可点（点击区撑满左侧、按下有水面反馈）；
+                    // 右侧删除用官方 GlassDialogButton 的 36dp 矮版，不占满 50dp 的标准按钮高
                     Text(
                         text = label,
                         fontSize = KOiLType.Body,
@@ -917,41 +968,41 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = canRestore) { viewModel.restoreLocalBackup(b) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                            .padding(vertical = 12.dp),
                     )
-                    Text(
-                        text = stringResource(R.string.koil_sync_backup_delete),
-                        fontSize = KOiLType.BodySmall,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { viewModel.deleteLocalBackup(b) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
+                    // 弹窗内动作统一用官方 GlassDialogButton（实心圆角 + 按压反馈，
+                    // 与 demo 的 Cancel/Confirm 同一套材质），不使用文字链接式的 TextButton
+                    GlassDialogButton(
+                        onClick = { viewModel.deleteLocalBackup(b) },
+                        role = GlassDialogButtonRole.Destructive,
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.koil_sync_backup_delete),
+                            style = MiuixTheme.textStyles.button,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.koil_sync_backup_clear),
-                fontSize = KOiLType.BodySmall,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { viewModel.clearLocalBackups() }
-                    .padding(vertical = 8.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.koil_common_cancel),
-                fontSize = KOiLType.Body,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.dismissLocalBackups() }
-                    .padding(vertical = 10.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(KOiLSpace.GroupGap),
+            ) {
+                GlassDialogTextButton(
+                    text = stringResource(R.string.koil_sync_backup_clear),
+                    onClick = { confirmClear = true },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
+                )
+                GlassDialogTextButton(
+                    text = stringResource(R.string.koil_common_cancel),
+                    onClick = { viewModel.dismissLocalBackups() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

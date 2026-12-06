@@ -586,6 +586,7 @@
     <string name="koil_sync_backup_merged">%1$s · already merged</string>
     <string name="koil_sync_backup_delete">Delete</string>
     <string name="koil_sync_backup_clear">Clear backups</string>
+    <string name="koil_sync_backup_clear_confirm_msg">These copies can\'t be recovered once cleared. Your current data is not affected.</string>
     <string name="koil_sync_backup_restore_broken">This copy cannot be read</string>
     <string name="koil_local_backup_broken">This copy cannot be parsed; nothing was modified</string>
     <!-- TalkBack label for number stepper buttons; %1$s is the setting title -->
