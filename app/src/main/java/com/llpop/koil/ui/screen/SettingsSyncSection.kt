@@ -73,7 +73,6 @@ import com.llpop.koil.ui.component.KOiLPasswordMask
 import com.llpop.koil.data.sync.SyncConfig
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.KOiLGlassCapsule
-import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.rememberSnackbar
 import com.llpop.koil.data.sync.SyncReconcile
@@ -85,6 +84,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
 import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
@@ -544,38 +544,18 @@ internal fun SyncPanelBody(
                         }
                     }
                 }
-            }
-
-                // —— 本机副本入口：卡片最底一行（「管理」表单之后），
-                // 与「导出与备份 ›」「崩溃日志 ›」同族的行式入口：整行可点、行尾折角示意
+                // —— 本机副本入口：与「导出与备份 / 崩溃日志」同一枚官方 ArrowPreference 行，
+                // 同字号、同行尾折角、同按压反馈；挂在「管理」表单之后，卡片最底
                 val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
                 if (backupCount > 0) {
-                    Spacer(Modifier.height(14.dp))
-                    KOiLHorizontalDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { syncVm.loadLocalBackups() }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
-                            fontSize = KOiLType.Body,
-                            color = MiuixTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = KOiLIcons.ChevronForward,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    ArrowPreference(
+                        title = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
+                        // 外层 Column 已经给了卡片内距，这里不再叠一层，标题左缘与「已备份」对齐
+                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
+                        onClick = { syncVm.loadLocalBackups() },
+                    )
                 }
+            }
 
         // 云同步结果提示（备份/恢复）：走全局 Snackbar
         val syncMessage by syncVm.message.collectAsStateWithLifecycle()
