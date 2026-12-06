@@ -831,7 +831,8 @@ class CloudSyncManager(
     /** 首拉自动恢复：本地空库且已配置 → 直接恢复（合并预览全 valid 场景） */
     private suspend fun startupCheck() {
         try {
-            if (!isConfigured()) return
+            val configured = isConfigured()
+            if (!configured) return
             if (recordDao.count() == 0) {
                 val preview = restorePreview()
                 if (preview?.valid?.isNotEmpty() == true) {
@@ -847,9 +848,8 @@ class CloudSyncManager(
                 // 本地有数据：上次推送失败则补推一次（失败重试，不进恢复路径）。
                 // 与变更订阅同一道闸：首次配对未对账时不得自动推。
                 val lastStatus = settings.syncLastStatus.first()
-                if (lastStatus.startsWith("fail:") &&
-                    autoPushAllowed(isConfigured(), settings.syncEverConfigured.first())
-                ) {
+                val paired = settings.syncEverConfigured.first()
+                if (lastStatus.startsWith("fail:") && autoPushAllowed(configured, paired)) {
                     pushWithRetry()
                 }
             }

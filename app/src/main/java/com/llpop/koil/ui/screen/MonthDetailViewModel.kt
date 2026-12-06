@@ -72,13 +72,12 @@ class MonthDetailViewModel(
             val derived = DerivedCalculator.compute(sorted, abnormalThresholdPct)
             val range = monthSliceRange(derived, monthKey)
                 ?: return@withContext MonthDetailUiState(monthKey = monthKey, loading = false)
-            val from = range.first
             val slice = derived.subList(range.first, range.last + 1)
             // 本月第一条的「上一条」要落到上月最后一条，其余与数据页同一份口径
             val recordsDesc = slice.reversed()
             val prevMap = buildPrevRecordMap(
                 recordsDesc = recordsDesc,
-                previousBeforeFirst = if (from > 0) derived[from - 1] else null,
+                previousBeforeFirst = if (range.first > 0) derived[range.first - 1] else null,
             )
             val recentAvgMap = buildRecentAvgMap(derived, range)
             MonthDetailUiState(
