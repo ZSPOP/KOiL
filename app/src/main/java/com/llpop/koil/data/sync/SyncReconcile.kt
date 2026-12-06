@@ -104,5 +104,5 @@ object SyncReconcile {
  * 用户在对账面板上选定后，MERGE / LOCAL_WINS 走 uploadLocalSnapshot、CLOUD_WINS 走
  * applyCloudAsTruth，两者都会置位并各自完成写入，所以这个闸只拦自动路径，不会让流程卡死。
  */
-fun autoPushAllowed(configured: Boolean, everConfigured: Boolean): Boolean =
-    configured && everConfigured
+fun autoPushAllowed(configured: Boolean, firstPairDone: Boolean): Boolean =
+    configured && firstPairDone

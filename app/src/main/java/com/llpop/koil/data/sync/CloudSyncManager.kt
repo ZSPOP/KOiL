@@ -65,8 +65,12 @@ class CloudSyncManager(
         private const val RECORD_DEBOUNCE_MS = 5_000L
         /** 覆盖前副本的文件名前缀（`koil_backup.before-<UTC 毫秒>.json`） */
         internal const val LOCAL_BACKUP_PREFIX = "koil_backup.before-"
-        /** 进度推送失败后的进程内补推间隔（避免一次失败后只能等下次启动） */
-        private const val FAILURE_RETRY_DELAY_MS = 60_000L
+        /**
+         * 进程内补推间隔（避免一次失败后只能等下次启动）。
+         * 递增而不是固定：断网时每 60s 醒一次、试一次、失败，一小时就是 60 次无用请求；
+         * 连续失败到第三次后降到 5 分钟一次，恢复联网后仍在 30s 节流内正常推。
+         */
+        private val FAILURE_RETRY_DELAYS_MS = longArrayOf(60_000L, 120_000L, 300_000L)
         private val DEFAULT_RETRY_DELAYS_MS = longArrayOf(15_000L, 60_000L)
 
         /**
@@ -86,6 +90,9 @@ class CloudSyncManager(
 
     private val initialized = AtomicBoolean(false)
     private val pushMutex = Mutex()
+
+    /** 连续失败次数：只用于选补推间隔，成功一次归零 */
+    private var failureStreak = 0
 
     /** 变更触发推送请求：CONFLATED 只保留最新一次，消费者串行处理，避免事件堆积 */
     private val pushRequests = Channel<Unit>(Channel.CONFLATED)
@@ -197,7 +204,7 @@ class CloudSyncManager(
             // 首次配对还没对账完：自动推送会让对账面板形同虚设——
             // 用户还在「合并 / 以本机为准 / 以云端为准」之间犹豫，云端已被合并写回。
             // 显式入口（面板确认、立即备份、云端无快照时的首次上传）不走队列，各自直接 pushNow。
-            if (!autoPushAllowed(isConfigured(), settings.syncEverConfigured.first())) continue
+            if (!autoPushAllowed(isConfigured(), settings.syncFirstPairDone.first())) continue
             val last = settings.syncLastPushAt.first()
             val wait = pushWaitMs(last, AppClock.millis())
             if (wait > 0) kotlinx.coroutines.delay(wait)
@@ -211,9 +218,14 @@ class CloudSyncManager(
             if (!ok) {
                 // 云端读不懂：重推不会让它变得可读，用户还没在对账面板上决定之前不要空转
                 if (settings.syncLastStatus.first() != STATUS_FAIL_CORRUPT) {
-                    kotlinx.coroutines.delay(FAILURE_RETRY_DELAY_MS)
+                    val idx = failureStreak.coerceAtMost(FAILURE_RETRY_DELAYS_MS.lastIndex)
+                    failureStreak++
+                    kotlinx.coroutines.delay(FAILURE_RETRY_DELAYS_MS[idx])
                     pushRequests.trySend(Unit)
                 }
+            } else {
+                // 成功一次就回到第一档，别让历史失败把后续间隔一直顶在最长
+                failureStreak = 0
             }
         }
     }
@@ -282,10 +294,16 @@ class CloudSyncManager(
             history = cacheAtStart,
         )
 
-        client.upload(
-            url, BackupCodec.CLOUD_FILE_NAME, plan.json, username, password,
-            expectedEtag = snapshot.etag, cloudExists = cloudExists,
-        )
+        // 云端已经是这份内容：不再 PUT 一遍。
+        // 最常见的来源是上一轮推送把云端独有记录合进了本地，表失效流 5s 后又会来一次请求——
+        // 那次算出来的 JSON 与云端完全一致，传上去是把同一份字节原样覆盖，纯流量。
+        // 这不算"没同步"：内容相同即云端已镜像，收尾照常执行（清墓碑、写状态）。
+        if (cloudBody != plan.json) {
+            client.upload(
+                url, BackupCodec.CLOUD_FILE_NAME, plan.json, username, password,
+                expectedEtag = snapshot.etag, cloudExists = cloudExists,
+            )
+        }
 
         // 只清“推送开始前已存在”的墓碑；推送期间新增的删除必须保留到下一轮，
         // 否则本轮快照仍含被删记录，云端会把刚删掉的记录重新拉回来。
@@ -630,6 +648,8 @@ class CloudSyncManager(
                         applyCloudAsTruth(preview.cloudJson)
                     }
                 }
+                // 用户在面板上定过了：此后自动推送才允许跑
+                settings.setSyncFirstPairDone()
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -848,7 +868,7 @@ class CloudSyncManager(
                 // 本地有数据：上次推送失败则补推一次（失败重试，不进恢复路径）。
                 // 与变更订阅同一道闸：首次配对未对账时不得自动推。
                 val lastStatus = settings.syncLastStatus.first()
-                val paired = settings.syncEverConfigured.first()
+                val paired = settings.syncFirstPairDone.first()
                 if (lastStatus.startsWith("fail:") && autoPushAllowed(configured, paired)) {
                     pushWithRetry()
                 }

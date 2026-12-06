@@ -23,7 +23,7 @@ KOiL 是一个本地优先的 Android 记账应用：记录每次加油的金额
 - **GitHub**：到 [Releases](https://github.com/ZSPOP/KOiL/releases) 选最新一条，下载 `KOiL-Vx.y.z-vcN-release.apk`
 - **Gitee 镜像**（国内访问更快）：[gitee.com/ZSPOP/KOiL/releases](https://gitee.com/ZSPOP/KOiL/releases)
 
-系统要求 Android 13（API 33）及以上，安装包约 6 MB。同签名版本可直接覆盖升级，系统不允许降级安装。
+系统要求 Android 13（API 33）及以上，安装包约 8 MB。同签名版本可直接覆盖升级，系统不允许降级安装。
 
 应用内「设置 → 关于 → 检查更新」会自动比对最新版本，也可以手动下载新版覆盖安装。
 
