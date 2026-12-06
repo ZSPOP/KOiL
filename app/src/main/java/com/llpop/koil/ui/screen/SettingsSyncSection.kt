@@ -183,143 +183,143 @@ internal fun WebDavConfigDialog(
             val urlBringIntoView = rememberImeFieldScrollRequester(urlFocused)
             val usernameBringIntoView = rememberImeFieldScrollRequester(usernameFocused)
             val pwdBringIntoView = rememberImeFieldScrollRequester(pwdFocused)
-                KOiLGlassDialog(
-                    show = true,
-                    onDismissRequest = onDismiss,
-                    title = stringResource(R.string.koil_sync_webdav_title),
-                ) {
+            KOiLGlassDialog(
+                show = true,
+                onDismissRequest = onDismiss,
+                title = stringResource(R.string.koil_sync_webdav_title),
+            ) {
                 // 包住三框的容器只负责间距；滚动请求由各框自己承担（见上方 requester）
                 Column {
-                Spacer(Modifier.height(14.dp))
-                GlassTextField(
-                    state = urlState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(urlFocus)
-                        .bringIntoViewRequester(urlBringIntoView)
-                        // IME 只给「字符」不给 action 时（部分中文输入法把回车当上屏/换行提交），
-                        // onKeyboardAction 收不到，所以就地在键事件层面拦 Enter。
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                (event.key == Key.Enter || event.key == Key.NumPadEnter)
-                            ) {
-                                navToNextField()
-                                true
-                            } else {
-                                false
+                    Spacer(Modifier.height(14.dp))
+                    GlassTextField(
+                        state = urlState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(urlFocus)
+                            .bringIntoViewRequester(urlBringIntoView)
+                            // IME 只给「字符」不给 action 时（部分中文输入法把回车当上屏/换行提交），
+                            // onKeyboardAction 收不到，所以就地在键事件层面拦 Enter。
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                                ) {
+                                    navToNextField()
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                        }
-                        .onFocusChanged { focusState ->
-                            tappedOnField.value = focusState.isFocused
-                            urlFocused = focusState.isFocused
-                            val v = urlState.text.toString()
-                            if (!focusState.isFocused && v != syncUi.url) syncVm.setUrl(v)
-                        },
-                    label = stringResource(R.string.koil_sync_url),
-                    useLabelAsPlaceholder = true,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    inputTransformation = KOiLNoWhitespaceInput { urlSubmitTick.intValue++ },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                    ),
-                    // 回车显式跳下一个框；不调 performDefaultAction，避免与手动移焦冲突
-                    onKeyboardAction = { navToNextField() },
-                )
-                Spacer(Modifier.height(10.dp))
-                GlassTextField(
-                    state = usernameState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(usernameFocus)
-                        .bringIntoViewRequester(usernameBringIntoView)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                (event.key == Key.Enter || event.key == Key.NumPadEnter)
-                            ) {
-                                navToNextField()
-                                true
-                            } else {
-                                false
+                            .onFocusChanged { focusState ->
+                                tappedOnField.value = focusState.isFocused
+                                urlFocused = focusState.isFocused
+                                val v = urlState.text.toString()
+                                if (!focusState.isFocused && v != syncUi.url) syncVm.setUrl(v)
+                            },
+                        label = stringResource(R.string.koil_sync_url),
+                        useLabelAsPlaceholder = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        inputTransformation = KOiLNoWhitespaceInput { urlSubmitTick.intValue++ },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                        ),
+                        // 回车显式跳下一个框；不调 performDefaultAction，避免与手动移焦冲突
+                        onKeyboardAction = { navToNextField() },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    GlassTextField(
+                        state = usernameState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(usernameFocus)
+                            .bringIntoViewRequester(usernameBringIntoView)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                                ) {
+                                    navToNextField()
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                        }
-                        .onFocusChanged { focusState ->
-                            tappedOnField.value = focusState.isFocused
-                            usernameFocused = focusState.isFocused
-                            val v = usernameState.text.toString()
-                            if (!focusState.isFocused && v != syncUi.username) syncVm.setUsername(v)
-                        },
-                    label = stringResource(R.string.koil_sync_username),
-                    useLabelAsPlaceholder = true,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    inputTransformation = KOiLNoWhitespaceInput { usernameSubmitTick.intValue++ },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Next,
-                    ),
-                    onKeyboardAction = { navToNextField() },
-                )
-                Spacer(Modifier.height(10.dp))
-                var showPwd by remember { mutableStateOf(false) }
-                GlassTextField(
-                    state = pwdState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(pwdFocus)
-                        .bringIntoViewRequester(pwdBringIntoView)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                (event.key == Key.Enter || event.key == Key.NumPadEnter)
-                            ) {
-                                submitWebDavPassword()
-                                true
-                            } else {
-                                false
+                            .onFocusChanged { focusState ->
+                                tappedOnField.value = focusState.isFocused
+                                usernameFocused = focusState.isFocused
+                                val v = usernameState.text.toString()
+                                if (!focusState.isFocused && v != syncUi.username) syncVm.setUsername(v)
+                            },
+                        label = stringResource(R.string.koil_sync_username),
+                        useLabelAsPlaceholder = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        inputTransformation = KOiLNoWhitespaceInput { usernameSubmitTick.intValue++ },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                        ),
+                        onKeyboardAction = { navToNextField() },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    var showPwd by remember { mutableStateOf(false) }
+                    GlassTextField(
+                        state = pwdState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(pwdFocus)
+                            .bringIntoViewRequester(pwdBringIntoView)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.Enter || event.key == Key.NumPadEnter)
+                                ) {
+                                    submitWebDavPassword()
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                        }
-                        .onFocusChanged { focusState ->
-                            tappedOnField.value = focusState.isFocused
-                            pwdFocused = focusState.isFocused
-                            val v = pwdState.text.toString()
-                            if (!focusState.isFocused && v.isNotBlank() && v != syncUi.password) {
-                                syncVm.setPassword(v)
+                            .onFocusChanged { focusState ->
+                                tappedOnField.value = focusState.isFocused
+                                pwdFocused = focusState.isFocused
+                                val v = pwdState.text.toString()
+                                if (!focusState.isFocused && v.isNotBlank() && v != syncUi.password) {
+                                    syncVm.setPassword(v)
+                                }
+                            },
+                        label = stringResource(
+                            when {
+                                syncUi.passwordSet -> R.string.koil_sync_app_password_set
+                                // 设置过又被清空 = 用户主动停用，有效密码为空，不会再回落内置默认。
+                                // 这里若还说「将使用内置预设密码」，就是在骗他：填不填都能连的错觉。
+                                syncUi.passwordEverSet -> R.string.koil_sync_app_password_unset
+                                else -> R.string.koil_sync_app_password_unset_builtin
+                            },
+                        ),
+                        useLabelAsPlaceholder = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                        ),
+                        // Done：落盘后收起键盘（不调 performDefaultAction，避免与 clearFocus 重复动作）
+                        onKeyboardAction = { submitWebDavPassword() },
+                        // 掩码由 OutputTransformation 承担（state 版没有 visualTransformation 参数）
+                        outputTransformation = if (showPwd) null else KOiLPasswordMask,
+                        // 同前两框：紧跟在 inputTransformation 之后补上回车识别
+                        inputTransformation = KOiLNoWhitespaceInput { pwdSubmitTick.intValue++ },
+                        trailingIcon = {
+                            IconButton(onClick = { showPwd = !showPwd }) {
+                                Icon(
+                                    imageVector = if (showPwd) KOiLIcons.Hide else KOiLIcons.Show,
+                                    // 读屏标签随当前状态切换：明文态读出「隐藏密码」，密文态读出「显示密码」
+                                    contentDescription = stringResource(
+                                        if (showPwd) R.string.koil_a11y_hide_secret else R.string.koil_a11y_show_secret,
+                                    ),
+                                    tint = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         },
-                    label = stringResource(
-                        when {
-                            syncUi.passwordSet -> R.string.koil_sync_app_password_set
-                            // 设置过又被清空 = 用户主动停用，有效密码为空，不会再回落内置默认。
-                            // 这里若还说「将使用内置预设密码」，就是在骗他：填不填都能连的错觉。
-                            syncUi.passwordEverSet -> R.string.koil_sync_app_password_unset
-                            else -> R.string.koil_sync_app_password_unset_builtin
-                        },
-                    ),
-                    useLabelAsPlaceholder = true,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-                    ),
-                    // Done：落盘后收起键盘（不调 performDefaultAction，避免与 clearFocus 重复动作）
-                    onKeyboardAction = { submitWebDavPassword() },
-                    // 掩码由 OutputTransformation 承担（state 版没有 visualTransformation 参数）
-                    outputTransformation = if (showPwd) null else KOiLPasswordMask,
-                    // 同前两框：紧跟在 inputTransformation 之后补上回车识别
-                    inputTransformation = KOiLNoWhitespaceInput { pwdSubmitTick.intValue++ },
-                    trailingIcon = {
-                        IconButton(onClick = { showPwd = !showPwd }) {
-                            Icon(
-                                imageVector = if (showPwd) KOiLIcons.Hide else KOiLIcons.Show,
-                                // 读屏标签随当前状态切换：明文态读出「隐藏密码」，密文态读出「显示密码」
-                                contentDescription = stringResource(
-                                    if (showPwd) R.string.koil_a11y_hide_secret else R.string.koil_a11y_show_secret,
-                                ),
-                                tint = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                )
+                    )
                 }
                 // 密码状态行 + 明文存储/失效警示
                 Row(verticalAlignment = Alignment.CenterVertically) {
