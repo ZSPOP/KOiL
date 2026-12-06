@@ -144,6 +144,8 @@ fun SettingsScreen(
     val tappedOnField = remember { mutableStateOf(false) }
     // 数据导入/导出弹窗开关：云同步卡与主函数尾部弹窗共享，声明在页面级（M-07 拆分时上提）
     val showDataIoDialog = remember { mutableStateOf(false) }
+    // WebDAV 配置弹窗：入口是「匯出與備份」下方那一行，不再塞进同步面板里
+    val showWebDavDialog = remember { mutableStateOf(false) }
 
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
@@ -225,8 +227,6 @@ fun SettingsScreen(
         )
         val syncVm: SyncViewModel = koinViewModel()
         val syncUi by syncVm.uiState.collectAsStateWithLifecycle()
-        // 健康判定与「已設定完整」同一口径：只用数据层算好的 configured，界面不再自己拼
-        val syncHealthy = syncUi.configured
 
         LazyColumn(
             state = listState,
@@ -494,6 +494,20 @@ fun SettingsScreen(
                             holdDownState = showDataIoDialog.value,
                         )
                     })
+                    add(CardItem("webDav") {
+                        SettingRow(
+                            title = stringResource(R.string.koil_sync_cloud_config_title),
+                            subtitle = stringResource(R.string.koil_sync_cloud_config_sub),
+                            value = "",
+                            onClick = { showWebDavDialog.value = true },
+                            holdDownState = showWebDavDialog.value,
+                            // 状态徽章常显在这一行：未配置灰、可用蓝。
+                            // 配置尚未从存储读回前不渲染，否则首帧会闪一下「未配置」
+                            endContent = if (syncUi.loaded) ({
+                                SyncStatusBadge(healthy = syncUi.verified, configured = syncUi.configured)
+                            }) else null,
+                        )
+                    })
                     if (syncUi.loaded) {
                         add(CardItem("syncSwitch") {
                             SettingSwitchRow(
@@ -509,20 +523,24 @@ fun SettingsScreen(
                                     // 关闭方向永远放行——包括「开了但密码解不开」时让用户能关掉。
                                     when {
                                         !on -> syncVm.setEnabled(false)      // 关闭方向永远放行
-                                        syncUi.configured -> syncVm.setEnabled(true)
-                                        else -> syncVm.notifyNotConfigured()  // 回弹 + 说明缺什么
+                                        // 没配过：把这次点击当成「去配置」
+                                        !syncUi.configured -> showWebDavDialog.value = true
+                                        // 配过但没验证过（没测过 / 改过配置 / 上次失败）：先测再开
+                                        !syncUi.verified -> syncVm.testAndEnable()
+                                        // 状态已知可用：直接开
+                                        else -> syncVm.setEnabled(true)
                                     }
                                 },
                                 trailingContent = null,
-                                titleTrailing = if (syncUi.enabled) ({ SyncStatusBadge(syncHealthy) }) else null,
+                                titleTrailing = null,
                             )
                         })
                     }
-                    // 未配置时也要露出面板：否则清空密码 → 开关被关 → 面板随之消失，
-                    // 用户既开不了开关也找不到填密码的地方（整块功能死锁）
-                    if (syncUi.enabled || !syncUi.configured) {
+                    // 只在开关打开时露出：配置入口已经是独立的一行「雲端配置」，
+                    // 未配置时再摆两个必然失败的按钮 + 一行红字只会吓人，不再需要它兜底
+                    if (syncUi.enabled) {
                         add(CardItem("syncPanel") {
-                            SyncPanelBody(tappedOnField = tappedOnField, focusManager = focusManager)
+                            SyncPanelBody()
                         })
                     }
                 },
@@ -535,6 +553,15 @@ fun SettingsScreen(
                 onOpenCrashLog = { showCrashDialog = true },
                 onOpenAbout = onOpenAbout,
                 crashDialogOpen = showCrashDialog,
+            )
+        }
+
+        // WebDAV 配置弹窗挂在页面级：同步面板可能因为开关关闭而整块不渲染，
+        // 弹窗若跟着面板走，开关一关「WebDAV」行就点不出任何东西。
+        if (showWebDavDialog.value) {
+            WebDavConfigDialog(
+                tappedOnField = tappedOnField,
+                onDismiss = { showWebDavDialog.value = false },
             )
         }
 

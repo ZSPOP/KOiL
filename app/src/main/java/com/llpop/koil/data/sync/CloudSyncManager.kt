@@ -124,6 +124,19 @@ class CloudSyncManager(
     // ===== 配置状态 =====
 
     /** 是否已配置（URL/账号/密码齐备；密码按密文或明文回退取值） */
+    /**
+     * 记下「这套配置已验证」：真正连通过一次（推送 / 还原 / 对账覆盖）就算数，
+     * 不再要求用户额外点「測試連線」。地址、账号、密码任一变化后指纹对不上，
+     * 徽章自动退回未验证。
+     */
+    private suspend fun markVerifiedAgainstConfig() {
+        val url = SyncConfig.effectiveUrl(settings.syncUrl.first())
+        val username = SyncConfig.effectiveUsername(settings.syncUsername.first())
+        val pwd = getAppPassword()
+        if (!SyncConfig.isComplete(url, username, pwd)) return
+        settings.setSyncVerifiedFingerprint(SyncConfig.fingerprint(url, username, pwd))
+    }
+
     suspend fun isConfigured(): Boolean {
         if (!settings.syncEnabled.first()) return false
         val url = SyncConfig.effectiveUrl(settings.syncUrl.first())
@@ -186,6 +199,19 @@ class CloudSyncManager(
      *        这条防线会被定时器绕过去。
      * @return 是否推送成功；force=false 被节流跳过时返回 false
      */
+    /**
+     * 真实连通的成功路径都记一次「这套配置已验证」：推送成功、从云端恢复成功。
+     * 设置页「已連接」按这条判定——只要真的连通过一次，就不该继续显示未验证。
+     */
+    private suspend fun markVerifiedAgainstCurrentConfig() {
+        val url = SyncConfig.effectiveUrl(settings.syncUrl.first())
+        val username = SyncConfig.effectiveUsername(settings.syncUsername.first())
+        val password = getAppPassword()
+        if (SyncConfig.isComplete(url, username, password)) {
+            settings.setSyncVerifiedFingerprint(SyncConfig.fingerprint(url, username, password))
+        }
+    }
+
     suspend fun pushNow(force: Boolean = true, allowOverwriteCorrupt: Boolean = false): Boolean {
         if (!isConfigured()) return false
         if (!force) {
@@ -318,6 +344,8 @@ class CloudSyncManager(
         settings.setSyncLastPushAt(AppClock.millis())
         // 首次真正推送成功 = "配置过同步"：墓碑判定据此生效
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
+        markVerifiedAgainstConfig()
         settings.setSyncLastStatus(
             "ok@${TimeFormats.minute()}"
         )
@@ -508,6 +536,8 @@ class CloudSyncManager(
         // inserted=0（云端与本机一致 / 全被墓碑覆盖）不再写 restore@——否则看起来像"刚恢复过
         // 一批数据"，用户会以为丢了又找回来了；改写 restore-none@ 明确"无需恢复"，
         // 设置页按前缀区分显示。两者都以 restore 开头：曾执行过恢复 = 曾配置过同步。
+        markVerifiedAgainstCurrentConfig()
+        markVerifiedAgainstConfig()
         settings.setSyncLastStatus(
             (if (inserted > 0) "restore@" else "restore-none@") +
                 TimeFormats.minute()
@@ -693,6 +723,8 @@ class CloudSyncManager(
         settings.setSyncRevivedKeys(settings.syncRevivedKeys.first() - plan.clearedRevived)
         settings.setSyncLastPushAt(AppClock.millis())
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
+        markVerifiedAgainstConfig()
         settings.setSyncLastStatus(
             "ok@" + TimeFormats.minute()
         )
@@ -749,6 +781,8 @@ class CloudSyncManager(
         // 显式声明「配置过」：不能靠 lastStatus 的 "restore@" 前缀间接让墓碑判定生效——
         // 将来改状态文案，墓碑会静默失效，已删记录下次推送就会被拉回来
         settings.setSyncEverConfigured()
+        markVerifiedAgainstCurrentConfig()
+        markVerifiedAgainstConfig()
         settings.setSyncLastStatus(
             "restore@" + TimeFormats.minute()
         )

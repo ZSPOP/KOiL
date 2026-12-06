@@ -121,6 +121,7 @@ class AppSettings(private val context: Context) {
         private val KEY_SYNC_REVIVED_KEYS = stringSetPreferencesKey("KOiL-sync-revived-keys")
         /** 是否成功推送过云端快照（墓碑判定用；键缺失按 false 处理，下一次成功推送自动补上） */
         private val KEY_SYNC_EVER_CONFIGURED = booleanPreferencesKey("KOiL-sync-ever-configured")
+        private val KEY_SYNC_VERIFIED_FP = stringPreferencesKey("KOiL-sync-verified-fp")
         private val KEY_SYNC_FIRST_PAIR_DONE = booleanPreferencesKey("KOiL-sync-first-pair-done")
         /**
          * 删除历史缓存（key → at，序列化成 JSON 数组）。
@@ -653,6 +654,13 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_LAST_STATUS] ?: "" }
     suspend fun setSyncLastStatus(status: String) {
         context.KOiLDataStore.edit { it[KEY_SYNC_LAST_STATUS] = status }
+    }
+
+    /** 「測試連線」通过时那套配置的指纹；与当前配置不一致即视为未验证 */
+    val syncVerifiedFingerprint: Flow<String> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_VERIFIED_FP] ?: "" }
+    suspend fun setSyncVerifiedFingerprint(fingerprint: String) {
+        context.KOiLDataStore.edit { it[KEY_SYNC_VERIFIED_FP] = fingerprint }
     }
 
     /**

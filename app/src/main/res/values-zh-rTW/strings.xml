@@ -435,7 +435,7 @@
     <string name="koil_sync_app_password_set">已設定，輸入新值以修改</string>
     <string name="koil_sync_password_plain_warn">應用程式密碼未加密儲存（裝置不支援 Keystore）</string>
     <string name="koil_sync_password_clear">清除</string>
-    <string name="koil_sync_backup_now">立即備份</string>
+    <string name="koil_sync_backup_now">備份至雲端</string>
     <string name="koil_sync_restore">從雲端復原</string>
     <string name="koil_sync_status_not_configured">未設定完整：填齊位址、帳號與應用程式密碼後生效</string>
     <string name="koil_sync_status_busy">同步中…</string>
@@ -578,4 +578,10 @@
     <string name="koil_ptr_release">放開重新整理</string>
     <string name="koil_ptr_refreshing">正在重新整理…</string>
     <string name="koil_ptr_done">重新整理完成</string>
+    <string name="koil_sync_webdav_title">WebDAV</string>
+    <string name="koil_sync_webdav_sub">備份至 WebDAV 伺服器或從中還原</string>
+    <string name="koil_sync_webdav_test">測試連線</string>
+    <string name="koil_sync_cloud_config_title">雲端配置</string>
+    <string name="koil_sync_cloud_config_sub">配置雲端位址、帳號及同步密碼</string>
+    <string name="koil_sync_badge_unverified">未驗證</string>
 </resources>

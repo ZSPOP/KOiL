@@ -44,6 +44,7 @@ import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.KOiLCheckMark
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.screen.settings.SettingsUiState
@@ -213,64 +214,32 @@ internal fun PriceDbSection(
             }
 
             Column(modifier = Modifier.padding(16.dp)) {
-                // —— 标题行：数据库 + 版本徽章 + 明细入口 ——
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.koil_pdb_db_title_short),
-                        fontSize = KOiLType.TitleLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onBackground,
-                    )
-                    if (priceDbStatus.versionLabel != "V——") {
-                        Spacer(Modifier.width(8.dp))
-                        // 与数据页「補錄」同一枚玻璃胶囊，叠 12% 主色把胶囊从玻璃卡上拉出来；
-                        // 版本正常时恒为蓝，兜底同色 —— 关模糊时退回原来的实底徽章。压感无：
-                        // onClick 传 null，胶囊不带按下反馈。
-                        KOiLGlassCapsule(
-                            tint = KOiLColors.Primary.copy(alpha = 0.12f),
-                            fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = priceDbStatus.versionLabel,
-                                fontSize = KOiLType.CaptionLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = KOiLColors.Primary,
-                            )
+                // —— 标题行：直接复用设置行的行体（ArrowPreference）——
+                // 箭头、整行按压反馈都与下面「匯出與備份」同源，不再自绘图标 + 自写 clickable。
+                // insideMargin 归零：外层 Column 已有 16dp，避免双层缩进把四宫格错位。
+                ArrowPreference(
+                    title = stringResource(R.string.koil_pdb_db_title_short),
+                    onClick = onOpenPriceDetail,
+                    insideMargin = PaddingValues(0.dp),
+                    endActions = {
+                        if (priceDbStatus.versionLabel != "V——") {
+                            // 与数据页「補錄」同一枚玻璃胶囊，叠 12% 主色把胶囊从玻璃卡上拉出来
+                            KOiLGlassCapsule(
+                                tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = priceDbStatus.versionLabel,
+                                    fontSize = KOiLType.CaptionLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = KOiLColors.Primary,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
                         }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    // 与调价记录页「广东 ⌄ / 2026 年 ⌄」同一枚中性玻璃胶囊：不叠语义色，
-                    // 靠玻璃面 + 描边立起来；不再用品牌蓝（同屏已有蓝色的版本徽章与开关）。
-                    KOiLGlassCapsule(
-                        // 与「管理」同一枚中性胶囊，但内距按各自图标的网格留白微调：
-                        // 这枚箭头是 24 网格里居中的小图形，上下用 5dp、右侧 7dp 才不会显松
-                        contentPadding = PaddingValues(start = 12.dp, top = 5.dp, end = 7.dp, bottom = 5.dp),
-                        onClick = onOpenPriceDetail,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.koil_pdb_view_detail),
-                            fontSize = KOiLType.BodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onBackground,
-                        )
-                        // 官方 NextSetCircleBottom：24 网格里箭头只占中间一小块，四周留白很大，
-                        // 所以「调 size」既撑高了胶囊、也没把箭头放大多少。这里布局仍给 16dp 的框，
-                        // 只把绘制放大 1.6 倍：箭头本身变大，向左的溢出又把与文字的视觉距离压近。
-                        // 右侧 8dp 内距足够容纳放大后的溢出（16 × 0.6 / 2 = 4.8dp），不会被胶囊裁到。
-                        Icon(
-                            imageVector = KOiLIcons.NextSetCircleBottom,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onBackground,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer {
-                                    scaleX = 1.6f
-                                    scaleY = 1.6f
-                                },
-                        )
-                    }
-                }
+                    },
+                )
                 Spacer(Modifier.height(10.dp))
                 // —— 完整性缺口提示（补灌未覆盖完的省，红色警示）——
                 // 需要 total > 0 —— 库完全为空时四宫格已是 0、"数据库(待检测)"，
