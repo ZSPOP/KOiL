@@ -381,6 +381,28 @@ class SyncViewModel(
         _localBackups.value = emptyList()
     }
 
+    /** 删单份：删完立刻重算列表与入口计数，不留「删了但数字还在」的中间态 */
+    fun deleteLocalBackup(backup: CloudSyncManager.LocalBackup) {
+        viewModelScope.launch {
+            manager.deleteLocalBackup(backup)
+            refreshLocalBackupList()
+        }
+    }
+
+    fun clearLocalBackups() {
+        viewModelScope.launch {
+            manager.clearLocalBackups()
+            _localBackups.value = emptyList()
+            _backupCount.value = 0
+        }
+    }
+
+    private suspend fun refreshLocalBackupList() {
+        val list = manager.listLocalBackups()
+        _localBackups.value = list
+        _backupCount.value = list.size
+    }
+
     /** 从某份副本恢复（只插入、不删本地） */
     fun restoreLocalBackup(backup: CloudSyncManager.LocalBackup) {
         if (!_busy.compareAndSet(false, true)) return

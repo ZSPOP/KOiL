@@ -761,6 +761,14 @@ class CloudSyncManager(
         /** 展示用：本地时区的 MM-dd HH:mm（UTC 串直接给用户看，早晚差 8 小时对不上自己刚操作的时间） */
         val displayTime: String,
         val recordCount: Int,
+        /**
+         * 这份副本现在还能往本地补进几条。
+         *
+         * 只报总条数会误导：副本存的是「覆盖前的云端全量」，其中绝大部分往往已经在本地了，
+         * 点恢复得到 0 条新增、只弹一句「无需恢复」——用户看到的就是「点了没用」。
+         * -1 = 文件读不懂；0 = 已全部合并，只剩删除价值。
+         */
+        val mergeable: Int,
     )
 
     /** 把文件名里的 UTC 时间戳转成本地可读时间；解析失败就原样返回（不吞掉信息） */
@@ -769,6 +777,12 @@ class CloudSyncManager(
 
     /** 列出本地副本，最新的在前。recordCount = -1 表示这份副本本身读不懂 */
     suspend fun listLocalBackups(): List<LocalBackup> = withContext(Dispatchers.IO) {
+        // 本地全量与墓碑各取一次，别在每份副本的循环里反复查
+        val local = recordDao.getRange("1970-01-01", "2999-12-31")
+        val tombstones = RecordMerger.effectiveTombstones(
+            settings.syncDeletedKeys.first().associateWith { 0L },
+            settings.syncRevivedKeys.first(),
+        )
         val dir = File(context.filesDir, "sync-backups")
         dir.listFiles { f: File -> f.name.startsWith(LOCAL_BACKUP_PREFIX) }
             ?.sortedByDescending { it.name }
@@ -780,20 +794,31 @@ class CloudSyncManager(
                 } catch (_: Exception) {
                     ""
                 }
-                val count = if (BackupCodec.looksLikeBackup(text)) {
-                    BackupCodec.parse(text).records.size
-                } else {
-                    -1
-                }
+                val parsed = if (BackupCodec.looksLikeBackup(text)) BackupCodec.parse(text) else null
                 val stamp = f.name.removePrefix(LOCAL_BACKUP_PREFIX).removeSuffix(".json")
                 LocalBackup(
                     file = f,
                     stamp = stamp,
                     displayTime = formatBackupStamp(stamp),
-                    recordCount = count,
+                    recordCount = parsed?.records?.size ?: -1,
+                    // 与「从云端恢复」同一把闸：墓碑挡住的键不算可补入
+                    mergeable = parsed?.let { RecordMerger.missing(it.records, local, tombstones).size } ?: -1,
                 )
             }
             .orEmpty()
+    }
+
+    /** 删除单份副本；文件不在也算成功（幂等） */
+    suspend fun deleteLocalBackup(backup: LocalBackup): Boolean = withContext(Dispatchers.IO) {
+        runCatching { !backup.file.exists() || backup.file.delete() }.getOrDefault(false)
+    }
+
+    /** 清空所有覆盖前副本，返回真正删掉的份数 */
+    suspend fun clearLocalBackups(): Int = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "sync-backups")
+        dir.listFiles { f: File -> f.name.startsWith(LOCAL_BACKUP_PREFIX) }
+            ?.count { runCatching { it.delete() }.getOrDefault(false) }
+            ?: 0
     }
 
     /**

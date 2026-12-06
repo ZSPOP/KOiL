@@ -897,24 +897,51 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
             )
             Spacer(Modifier.height(10.dp))
             backups.forEach { b ->
-                val label = if (b.recordCount < 0) {
-                    stringResource(R.string.koil_sync_backup_restore_broken)
-                } else {
-                    pluralStringResource(R.plurals.koil_sync_backup_restore_item, b.recordCount, b.displayTime, b.recordCount)
+                // 报「可补入几条」而不是总条数：副本存的是覆盖前的云端全量，
+                // 其中大部分往往已经在本地，点恢复只会得到 0 条新增
+                val canRestore = b.mergeable > 0
+                val label = when {
+                    b.recordCount < 0 -> stringResource(R.string.koil_sync_backup_restore_broken)
+                    b.mergeable <= 0 -> stringResource(R.string.koil_sync_backup_merged, b.displayTime)
+                    else -> pluralStringResource(
+                        R.plurals.koil_sync_backup_mergeable_item, b.mergeable, b.displayTime, b.mergeable,
+                    )
                 }
-                Text(
-                    text = label,
-                    fontSize = KOiLType.Body,
-                    color = if (b.recordCount < 0) MiuixTheme.colorScheme.onBackgroundVariant
-                    else MiuixTheme.colorScheme.onBackground,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = b.recordCount >= 0) { viewModel.restoreLocalBackup(b) }
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label,
+                        fontSize = KOiLType.Body,
+                        color = if (canRestore) MiuixTheme.colorScheme.onBackground
+                        else MiuixTheme.colorScheme.onBackgroundVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = canRestore) { viewModel.restoreLocalBackup(b) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.koil_sync_backup_delete),
+                        fontSize = KOiLType.BodySmall,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { viewModel.deleteLocalBackup(b) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.koil_sync_backup_clear),
+                fontSize = KOiLType.BodySmall,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { viewModel.clearLocalBackups() }
+                    .padding(vertical = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
             Text(
                 text = stringResource(R.string.koil_common_cancel),
                 fontSize = KOiLType.Body,
