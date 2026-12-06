@@ -123,15 +123,10 @@ internal fun MonthIndexRow(
 
 
 
-/** 构建正序前一条记录映射（用于环比与区间） */
-internal fun buildPrevMap(records: List<RecordWithDerived>): Map<Long, RecordWithDerived> {
-    val map = mutableMapOf<Long, RecordWithDerived>()
-    val asc = records.asReversed()
-    for (i in 1 until asc.size) {
-        map[asc[i].record.id] = asc[i - 1]
-    }
-    return map
-}
+
+/** 构建正序前一条记录映射（口径见 [com.llpop.koil.domain.logic.buildPrevRecordMap]） */
+internal fun buildPrevMap(records: List<RecordWithDerived>): Map<Long, RecordWithDerived> =
+    com.llpop.koil.domain.logic.buildPrevRecordMap(records)
 
 /** 加油历史空态：无记录时的引导提示 */
 @Composable

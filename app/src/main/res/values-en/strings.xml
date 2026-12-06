@@ -547,7 +547,7 @@
 
     <!-- Reconcile: three radios inside the bottom sheet (title + one-line consequence) -->
         <string name="koil_sync_reconcile_apply">Apply</string>
-<string name="koil_sync_reconcile_opt_merge_title">Merge (recommended)</string>
+    <string name="koil_sync_reconcile_opt_merge_title">Merge (recommended)</string>
     <plurals name="koil_sync_reconcile_opt_merge_summary">
         <item quantity="one">Bring in the %1$d cloud record, delete nothing</item>
         <item quantity="other">Bring in the %1$d cloud records, delete nothing</item>

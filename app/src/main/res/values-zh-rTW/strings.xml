@@ -526,7 +526,7 @@
 
     <!-- 對帳：底部彈層裡的三個單選（標題 + 一行後果說明） -->
         <string name="koil_sync_reconcile_apply">執行</string>
-<string name="koil_sync_reconcile_opt_merge_title">合併（建議）</string>
+    <string name="koil_sync_reconcile_opt_merge_title">合併（建議）</string>
     <plurals name="koil_sync_reconcile_opt_merge_summary">
         <item quantity="other">把雲端 %1$d 筆補進來，兩邊都不刪</item>
     </plurals>

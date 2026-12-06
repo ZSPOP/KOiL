@@ -7,6 +7,7 @@ import com.llpop.koil.data.local.entity.KOiLRecordEntity
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.domain.logic.DerivedCalculator
 import com.llpop.koil.domain.logic.RecordWithDerived
+import com.llpop.koil.domain.logic.buildPrevRecordMap
 import com.llpop.koil.domain.logic.inChronologicalOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,11 +83,12 @@ class MonthDetailViewModel(
                 return@withContext MonthDetailUiState(monthKey = monthKey, loading = false)
             }
             val slice = derived.subList(from, to + 1)
-            val prevMap = HashMap<Long, RecordWithDerived>(slice.size)
-            if (from > 0) prevMap[slice.first().record.id] = derived[from - 1]
-            for (i in 1 until slice.size) {
-                prevMap[slice[i].record.id] = slice[i - 1]
-            }
+            // 本月第一条的「上一条」要落到上月最后一条，其余与数据页同一份口径
+            val recordsDesc = slice.reversed()
+            val prevMap = buildPrevRecordMap(
+                recordsDesc = recordsDesc,
+                previousBeforeFirst = if (from > 0) derived[from - 1] else null,
+            )
             // 每条「含自身、往旧最多 5 条」的有效油耗均值；不足 2 条不展示（与数据页同口径）
             val recentAvgMap = HashMap<Long, Pair<Double, Int>>()
             for (i in from..to) {
@@ -102,7 +104,7 @@ class MonthDetailViewModel(
             }
             MonthDetailUiState(
                 monthKey = monthKey,
-                records = slice.reversed(),
+                records = recordsDesc,
                 prevMap = prevMap,
                 recentAvgMap = recentAvgMap,
                 totalAmount = slice.sumOf { it.record.actualAmount },
