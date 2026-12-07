@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -30,7 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableLongStateOf
@@ -81,7 +79,6 @@ import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.util.AppClock
 import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
-import top.yukonga.miuix.kmp.basic.Icon
 import com.llpop.koil.ui.component.rememberSnackbar
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.basic.Text
@@ -99,7 +96,6 @@ import com.llpop.koil.ui.component.KOiLPillChevron
 import com.llpop.koil.ui.component.KOiLSpace
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.llpop.koil.ui.component.icons.KOiLIcons
 
 /** 油价上调色（涨红） / 下调色（跌绿） */
 private val UpColor = KOiLColors.PriceUp

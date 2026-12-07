@@ -21,7 +21,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import com.llpop.koil.ui.navigation.Route
@@ -59,7 +58,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import kotlinx.coroutines.flow.drop
 import com.llpop.koil.R
 import com.llpop.koil.data.settings.AppSettings
-import com.llpop.koil.ui.component.BlurredBar
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.rememberAppPageInsets
 import com.llpop.koil.ui.component.LocalAppLocale
@@ -117,7 +115,6 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.llpop.koil.ui.component.effect.rememberKOiLGlassEdgeStrokeStatic
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import com.llpop.koil.ui.component.KOiLGlassShadow
 import com.llpop.koil.ui.component.KOiLIndicatorAlpha
 import com.llpop.koil.ui.component.rememberKOiLGlassMaterial

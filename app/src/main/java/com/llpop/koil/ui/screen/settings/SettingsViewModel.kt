@@ -711,7 +711,8 @@ class SettingsViewModel(
         return GradeQuote(kept?.let { NumberFormat.measure(it.price) }, null)
     }
 
-    /** 立即更新：真联网检查（force=true，绕过开关与 8h 节流） */    fun checkPriceDbNow() {
+    /** 立即更新：真联网检查（force=true，绕过开关与 8h 节流） */
+    fun checkPriceDbNow() {
         if (_priceDbUpdating.value) return
         _priceDbUpdating.value = true
         viewModelScope.launch {
