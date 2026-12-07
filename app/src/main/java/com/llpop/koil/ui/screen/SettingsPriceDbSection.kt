@@ -3,6 +3,7 @@ package com.llpop.koil.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,8 @@ import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLGlassDialog
+import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.screen.settings.SettingsUiState
@@ -58,6 +63,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 import java.util.Locale
 import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.theme.KOiLType
@@ -77,6 +84,8 @@ internal fun PriceDbSection(
         // ===== 历史油价数据库（Web 版大卡片排版） =====
             val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
             val priceDbUpdating by viewModel.priceDbUpdating.collectAsStateWithLifecycle()
+            // 点宫格主块弹出的「今年淨漲跌」居中弹窗
+            var showYearAdjustDialog by remember { mutableStateOf(false) }
             // 补灌进行中每 3 秒刷一次进度（原为 1 秒）。ViewModel 只在库行数变化时重算，
             // 而"已覆盖直接跳过"的省份不写库 → 进度会停在某个数字不动，看起来像卡死。
             // 3 秒足够看出推进；ViewModel 侧另有防重入，单次查询超时也不会堆叠并发。
@@ -340,6 +349,10 @@ internal fun PriceDbSection(
                     // 因此「2026 調價」↔「省份」、「23 期」↔「油號」、「已收…」↔「記錄」
                     // 三对文字行在各档字号下都严格居中于同一槽，块高变化也不跑偏。
                     // 圆角：主块、胶囊、下方按钮三处取同一个值，按钮不再比格子"圆一点"。
+                    // 宫格主块的按压：SinkFeedback 与 clickable 必须共用同一个 interactionSource，
+                    // 否则 pressable 收不到 click 派发的 press，点下去毫无反馈。
+                    val gridInteraction = remember { MutableInteractionSource() }
+                    val gridPressFeedback = remember { SinkFeedback() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -351,7 +364,22 @@ internal fun PriceDbSection(
                                 .weight(1.18f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(14.dp))
+                                // 按压反馈：官方 SinkFeedback（整块轻微下沉），不是自绘缩放。
+                                // 与全站 CardSegment / 玻璃胶囊同一套 pressable 原语；
+                                // clickable 的 indication 必须给 null，否则会再叠一层系统涟漪，
+                                // 圆角内出现一块矩形水波纹。热区只限这块宫格 —— 整卡可点会把
+                                // 下面的「立即更新」按钮一起吞掉。
+                                .pressable(
+                                    interactionSource = gridInteraction,
+                                    indication = gridPressFeedback,
+                                    delay = null,
+                                )
                                 .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f))
+                                .clickable(
+                                    interactionSource = gridInteraction,
+                                    indication = null,
+                                    onClickLabel = stringResource(R.string.koil_pdb_year_dialog_open),
+                                ) { showYearAdjustDialog = true }
                                 .padding(horizontal = 14.dp),
                             // 槽高必须由内容决定，不能三等分：46sp 字形的行高约 60dp，
                             // 三等分只给 45dp，Text 会被父约束压到 45dp 并把字形底裁掉，
@@ -558,6 +586,17 @@ internal fun PriceDbSection(
 
                 }
             }
+            // 点宫格弹出的年度涨跌：官方居中形态（largeScreen = true → 缩放淡入、屏幕居中）。
+            // 内容只有两段，不需要标题，也不需要按钮 —— 点遮罩或返回手势收掉。
+            if (showYearAdjustDialog) {
+                KOiLGlassDialog(
+                    show = true,
+                    onDismissRequest = { showYearAdjustDialog = false },
+                    largeScreen = true,
+                ) {
+                    MainYearAdjustContent(priceDbStatus)
+                }
+            }
 }
 
 /**
@@ -737,6 +776,95 @@ private fun ColumnScope.StatPillItem(
             fontSize = KOiLType.Title,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onBackground,
+        )
+    }
+}
+
+/**
+ * 「今年淨漲跌」弹窗内容（点宫格主块弹出）：上半一段居中结论，中间一条内缩分割线，
+ * 下半三格均分上调 / 下调 / 搁浅次数。
+ *
+ * 数字全部取 [PriceDbStatus] 里的 mainYear* 字段，与「調價詳情」页同一口径（默认省 92#、
+ * 同一个纯函数算出来），所以两边逐位一致，不在这里二次统计。
+ */
+@Composable
+private fun MainYearAdjustContent(status: PriceDbStatus) {
+    // 净涨跌 = 累计上调 − 累计下调。0 也按「上漲 ¥0.00」呈现，与详情页汇总卡保持同一套文案。
+    val net = status.mainYearRise - status.mainYearFall
+    val valueColor = if (net >= 0) KOiLColors.PriceUp else KOiLColors.PriceDown
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.koil_pdb_net_change),
+                fontSize = KOiLType.CaptionLarge,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = if (net >= 0) {
+                    stringResource(R.string.koil_pdb_net_up, net)
+                } else {
+                    stringResource(R.string.koil_pdb_net_down, -net)
+                },
+                // 结论比下面三格的 16sp 大一档（KOiLType.Display = 20sp）：
+                // 上下同字号会把这四块读成等权数据表，丢掉「一句结论 + 三项明细」的层级
+                fontSize = KOiLType.Display,
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(15.dp))
+        // 分割线用全站那一条（采样玻璃上自动换低 alpha 的白），水平内缩由弹窗内距给
+        KOiLHorizontalDivider()
+        Spacer(Modifier.height(15.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            YearAdjustCell(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.koil_pdb_up_count),
+                value = stringResource(R.string.koil_pdb_count_times, status.mainYearUpCount),
+                valueColor = KOiLColors.PriceUp,
+            )
+            YearAdjustCell(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.koil_pdb_down_count),
+                value = stringResource(R.string.koil_pdb_count_times, status.mainYearDownCount),
+                valueColor = KOiLColors.PriceDown,
+            )
+            YearAdjustCell(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.koil_pdb_stranded_count),
+                value = stringResource(R.string.koil_pdb_count_times, status.mainYearStrandedCount),
+                valueColor = MiuixTheme.colorScheme.onBackgroundVariant,
+            )
+        }
+    }
+}
+
+/** 弹窗下半的一格：标签 11sp 在上、数值 16sp Bold 在下，三格等权居中。 */
+@Composable
+private fun YearAdjustCell(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            fontSize = KOiLType.CaptionLarge,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value,
+            fontSize = KOiLType.Title,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
         )
     }
 }

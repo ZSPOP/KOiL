@@ -47,6 +47,15 @@ fun KOiLGlassDialog(
     scrollable: Boolean = false,
     maxHeight: Dp? = null,
     widthFraction: Float? = null,
+    /**
+     * 官方居中形态开关（对应 `GlassDialog.largeScreen`）：
+     * - `null`（默认）= 按窗口宽高自动判，手机上永远从底部滑出；
+     * - `true` = 强制居中的缩放 + 淡入形态（只在需要"居中卡片"语义时传，不要全站打开）。
+     *
+     * 注意居中形态的三条官方约束会一起生效：高度上限窗口高 2/3、圆角固定 32dp、
+     * 只支持点外部与返回手势关闭（没有下拉关闭）。
+     */
+    largeScreen: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     // 用当前容器宽判宽，而不是 Configuration.screenWidthDp：后者在分屏/折叠屏/宽屏右栏里
@@ -77,6 +86,7 @@ fun KOiLGlassDialog(
             isDark = LocalKOiLDarkTheme.current,
             spec = rememberEffectiveGlassSpec(),
         ),
+        largeScreen = largeScreen,
         insideMargin = insideMargin ?: DpSize(contentPadding, contentPadding),
     ) {
         // 弹窗自身就是玻璃面：四个 local 与「点内容空白收键盘」由 [OverlayHostSurface] 统一下发，

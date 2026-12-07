@@ -185,6 +185,16 @@ class SettingsViewModel(
         /** [mainYear] 年内已收录期数覆盖的首 / 末月份（yyyy-MM），空串 = 该年无数据 */
         val mainFirstMonth: String = "",
         val mainLastMonth: String = "",
+        /**
+         * 宫格主块（[mainYear] 那一年）的年度涨跌汇总，点宫格弹出的居中弹窗用。
+         * 口径严格照「調價詳情」页：默认省 + 92#，同一个纯函数 [computePriceAdjustItems]，
+         * 因此弹窗里的净涨跌 / 上调 / 下调 / 搁浅次数与详情页逐位相同，不另立一套统计。
+         */
+        val mainYearRise: Double = 0.0,
+        val mainYearFall: Double = 0.0,
+        val mainYearUpCount: Int = 0,
+        val mainYearDownCount: Int = 0,
+        val mainYearStrandedCount: Int = 0,
         /** 卡面 92 / 95 当前生效价（已格式化为「8.04」）与相对上一期涨跌额（元/升，null = 不显示） */
         val quote92Price: String? = null,
         val quote92Delta: Double? = null,
@@ -629,6 +639,29 @@ class SettingsViewModel(
         val quote92 = resolveGradeQuote(home, "92号汽油", quoteEff)
         val quote95 = resolveGradeQuote(home, "95号汽油", quoteEff)
 
+        // —— 宫格主块的年度涨跌（点宫格弹窗用）——
+        // 直接复用「調價詳情」页那条纯函数路径，而不是另写一遍 sum：
+        // 详情页是「默认省 + 单个油号 + 年份」筛选后统计，弹窗是同一个口径（默认省 92#，
+        // 年份取主块的 mainYear）。两处共用 computePriceAdjustItems，数字不会各算各的。
+        // 取库失败（冷启动表未就绪）时退化成 0，弹窗仍能开，只是显示全零。
+        var mainYearRise = 0.0
+        var mainYearFall = 0.0
+        var mainYearUpCount = 0
+        var mainYearDownCount = 0
+        var mainYearStrandedCount = 0
+        runCatching {
+            val rows = priceDao.getByProvinceGrade(home, "92号汽油")
+            val yearRows = rows.filter { it.effectiveDate.startsWith(mainYear) }
+            val agg = computePriceAdjustItems(rows, yearRows)
+            mainYearRise = agg.rise
+            mainYearFall = agg.fall
+            mainYearUpCount = agg.upCount
+            mainYearDownCount = agg.downCount
+            mainYearStrandedCount = yearRows.count { it.isStranded }
+        }.onFailure {
+            Log.w("KOiL", "main year adjust aggregate failed: ${it.javaClass.simpleName} ${it.message}")
+        }
+
         _priceDbStatus.value = PriceDbStatus(
             latestDate = light.latest,
             total = light.total,
@@ -642,6 +675,11 @@ class SettingsViewModel(
             mainWindowTotal = mainWindowTotal,
             mainFirstMonth = mainFirstMonth,
             mainLastMonth = mainLastMonth,
+            mainYearRise = mainYearRise,
+            mainYearFall = mainYearFall,
+            mainYearUpCount = mainYearUpCount,
+            mainYearDownCount = mainYearDownCount,
+            mainYearStrandedCount = mainYearStrandedCount,
             quote92Price = quote92.price,
             quote92Delta = quote92.delta,
             quote95Price = quote95.price,
