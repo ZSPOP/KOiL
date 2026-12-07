@@ -153,40 +153,6 @@ internal val PriceUpColor = KOiLColors.PriceUp
 
 internal val PriceDownColor = KOiLColors.PriceDown
 
-/** 四宫格统计项（蓝色图标 + 数值 + 标签，对齐截图样式） */
-@Composable
-internal fun StatQuadItem(
-    modifier: Modifier = Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    value: String,
-    label: String,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = KOiLColors.Primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = value,
-            fontSize = KOiLType.Display,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            fontSize = KOiLType.CaptionLarge,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-        )
-    }
-}
-
 /**
  * 步进输入行：标题 + 副标题 + 右侧 [− 数字 单位 +]。
  * 交互：点击数字弹出官方 NumberPicker 滚轮（按 step 分档，选中即回写），± 按钮仍逐档步进并即时提交；

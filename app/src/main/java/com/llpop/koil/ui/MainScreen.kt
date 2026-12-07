@@ -718,7 +718,7 @@ fun MainScreen(
                                                     SettingsScreen(
                                                         modifier = Modifier.fillMaxSize(),
                                                         bottomPadding = bottomPad,
-                                                        onOpenPriceDetail = { navigateSettings(Route.OilPriceDetail) },
+                                                        onOpenDiagnostics = { navigateSettings(Route.PriceDbDiagnostics) },
                                                         onOpenAbout = { navigateSettings(Route.About) },
                                                         onOpenMore = { navigateSettings(Route.More) },
                                                     )
@@ -751,7 +751,8 @@ fun MainScreen(
                                                                 onBack = { settingsDetailStack.clear() },
                                                                 embedded = true,
                                                             )
-                                                            Route.OilPriceDetail -> OilPriceDetailScreen(
+                                                            // 明细与诊断已并成一页，右栏只剩这一个二级页
+                                                            Route.PriceDbDiagnostics -> OilPriceDetailScreen(
                                                                 onBack = { settingsDetailStack.clear() },
                                                                 embedded = true,
                                                             )
@@ -779,7 +780,7 @@ fun MainScreen(
                                             SettingsScreen(
                                                 modifier = contentModifier,
                                                 bottomPadding = bottomPad,
-                                                onOpenPriceDetail = { nav.push(Route.OilPriceDetail) },
+                                                onOpenDiagnostics = { nav.push(Route.PriceDbDiagnostics) },
                                                 onOpenAbout = { nav.push(Route.About) },
                                                 onOpenMore = { nav.push(Route.More) },
                                             )
@@ -797,7 +798,8 @@ fun MainScreen(
                 entry<Route.MonthDetail>(swipeDismiss = swipeDismiss) { detail ->
                     MonthDetailScreen(monthKey = detail.monthKey, onBack = { nav.pop() })
                 }
-                entry<Route.OilPriceDetail>(swipeDismiss = swipeDismiss) {
+                // 明细与诊断同一个页面（原 Route.OilPriceDetail 已并入这里）
+                entry<Route.PriceDbDiagnostics>(swipeDismiss = swipeDismiss) {
                     OilPriceDetailScreen(onBack = { nav.pop() })
                 }
                 entry<Route.More>(swipeDismiss = swipeDismiss) {

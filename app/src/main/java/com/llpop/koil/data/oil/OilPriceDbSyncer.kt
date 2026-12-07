@@ -183,6 +183,15 @@ class OilPriceDbSyncer(
                 settings.setPriceDbLastCheckAt(now)
             }
             settings.setPriceDbCache(result.outcome.encode())
+            // 诊断页流水：与 cache 同源，额外保留几条做上下文（失败路径在下面的 catch 里另记）
+            runCatching {
+                settings.appendPriceDbHistory(
+                    org.json.JSONObject()
+                        .put("ts", now)
+                        .put("o", result.outcome.encode())
+                        .toString(),
+                )
+            }.onFailure { Log.w("KOiL", "append price db history failed: $it") }
             // 多源一致性快照已由 performPriceCheck 在选定核验源时写入（带真实源标签）
             // 有实际写入（新增调价 或 跨天纠错）就推进"最近更新"，否则仅纠正了数据也显示旧日期
             if ((result.newAdjustments > 0 || result.newRecords > 0) && result.latestDate != null) {
@@ -213,6 +222,14 @@ class OilPriceDbSyncer(
             // 失败后保持旧时间戳，下次启动/周期 Worker 可立即重试，直到成功才写节流
             val detail = e.message ?: e.javaClass.simpleName
             settings.setPriceDbCache(PriceDbOutcome.Failed(detail).encode())
+            runCatching {
+                settings.appendPriceDbHistory(
+                    org.json.JSONObject()
+                        .put("ts", System.currentTimeMillis())
+                        .put("o", PriceDbOutcome.Failed(detail).encode())
+                        .toString(),
+                )
+            }.onFailure { Log.w("KOiL", "append price db history failed: $it") }
             OilPriceSyncResult(
                 success = false,
                 outcome = PriceDbOutcome.Failed(detail),

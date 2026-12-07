@@ -69,6 +69,8 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import com.llpop.koil.ui.component.swipeToSwitchTab
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.BackNavigationIcon
+import com.llpop.koil.ui.component.CardItem
+import com.llpop.koil.ui.component.groupedCardItems
 import com.llpop.koil.ui.component.pageScrollModifiers
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.pageContentPadding
@@ -121,8 +123,14 @@ fun OilPriceDetailScreen(
     /** 宽屏设置双栏的右栏用法：只影响横向 insets，不影响底材 —— 本页任何场景都是纯 surface */
     embedded: Boolean = false,
     viewModel: OilPriceDetailViewModel = koinViewModel(),
+    /** 同一页顶部承载「診斷與同步」那几块，数据来自设置页的库状态（与卡面同一份） */
+    settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pdbStatus by settingsViewModel.priceDbStatus.collectAsStateWithLifecycle()
+    // 流水单独订阅：写完立刻上屏，不等重字段快照重读
+    val pdbHistory by settingsViewModel.syncHistory.collectAsStateWithLifecycle()
+    val pdbUpdating by settingsViewModel.priceDbUpdating.collectAsStateWithLifecycle()
     val surfaceColor = MiuixTheme.colorScheme.surface
     val backdrop = rememberBlurBackdrop()
 
@@ -132,7 +140,8 @@ fun OilPriceDetailScreen(
     // 本页不画壁纸、也没有任何壁纸开关：恒定关闭壁纸绘制并铺 surface 底。
     // 顶栏与卡片的玻璃只采本页这层纯 surface，页面上不存在动态成分。
 KOiLScreenScaffold(
-    title = stringResource(R.string.koil_pdb_detail_title),
+    // 合并页：库状态 / 来源 / 同步流水与调价明细在同一个页面，标题取整块数据的位置名
+    title = stringResource(R.string.koil_set_section_price_db),
     ownWallpaper = true,
     // 双栏从栏：横向只吃 End 侧安全区（与关于页 embedded 同口径）
     startAlreadyReserved = embedded,
@@ -174,6 +183,16 @@ KOiLScreenScaffold(
             viewModel.consumeRefreshNotice()
         }
     }
+    // 「重新校驗」用设置页那份 ExportNotice，此前只由设置页的宿主消费，
+    // 在本页点按钮等于没有任何反馈（用户以为按钮没生效）。这里也接一份，点完就有提示。
+    val exportNotice by settingsViewModel.exportMessage.collectAsStateWithLifecycle()
+    val exportText = exportNotice.key?.let { formatNotice(it, exportNotice.args) }
+    LaunchedEffect(exportNotice) {
+        if (exportText != null) {
+            detailSnackbar(exportText)
+            settingsViewModel.clearExportMessage()
+        }
+    }
     // 刷新提示的四段文案跟随应用语言：库默认是硬编码英文
     val refreshTexts = listOf(
         stringResource(R.string.koil_ptr_pull),
@@ -195,7 +214,7 @@ KOiLScreenScaffold(
     )
     PullToRefresh(
         isRefreshing = detailRefreshing,
-        onRefresh = { viewModel.refresh() },
+        onRefresh = { viewModel.refresh { settingsViewModel.loadPriceDbStatus() } },
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontalPadding),
@@ -219,6 +238,26 @@ KOiLScreenScaffold(
         // 顶部在顶栏下方再让 12dp 呼吸（extraTop），随顶栏折叠联动
         contentPadding = verticalPadding,
     ) {
+        // —— 诊断与同步（原「診斷與同步詳情」二级页整段搬进来）——
+        // 与调价明细同页：状态、来源、同步流水本身就是这一库的"体检报告"，
+        // 拆两页会让同一批库状态在两处各看一遍。
+        // 三块并成一张卡：结论 → 最近同步 → 两个通道通不通，动作收进卡头右上角。
+        // 之前是「状态+流水」一张、「來源」一张、卡外再一块全宽蓝按钮，页面上三个自带边框的
+        // 物件并排，怎么排都像硬拼；现在整页只有一个物件，信息从上往下一条因果链读下来。
+        groupedCardItems(
+            keyPrefix = "pdb_diag",
+            items = listOf(
+                CardItem("status") {
+                    DiagnosticsStatusHeader(
+                        status = pdbStatus,
+                        updating = pdbUpdating,
+                        onRecheck = { settingsViewModel.checkPriceDbNow() },
+                    )
+                },
+                CardItem("history") { DiagnosticsHistory(pdbHistory) },
+                CardItem("channels") { DiagnosticsChannels(pdbStatus) },
+            ),
+        )
         item(key = FILTER_KEY) {
         Column(modifier = Modifier.fillMaxWidth()) {
 
@@ -227,14 +266,26 @@ KOiLScreenScaffold(
         //       + 左右箭头，筛选区顶会占大半屏且 31 省里定位难）；下拉用官方玻璃 GlassPopupOverlay，
         //       视觉/动效与设置页省份选择一致。
         // 行 2：油号分段控件——固定 4 项（92/95/98/0）整行等宽分段，不横滑。
-        // 横向 12dp 与卡片外边距同值
-        // （contentPadding 已不含横向，非卡内容自己补）
-        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+        // 标题和两个下拉是同一件事的主语与参数，挤成一行：原来是标题一行、下拉一行，
+        // 这一段头部要吃掉近 90dp，还看不出谁在管谁。标题 16dp 与卡片正文对齐，
+        // 两个 pill 也贴 16dp 右边界。
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            // 标题原来用 14sp Medium：同一行右侧是两颗 44dp 高的玻璃胶囊，
+            // 标题比胶囊里的字还轻，一行里像"小标题被两个按钮夹着"。
+            // 抬到 16sp SemiBold，与胶囊内的 11sp 拉开一个层级，两者才是「主语 + 参数」。
+            Text(
+                text = stringResource(R.string.koil_pdb_detail_title),
+                fontSize = KOiLType.Title,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
             // 省份下拉 pill（含展开浮层，Popup 锚定在 pill 所在 Box）
             // map 是 inline lambda，保留组合上下文，provinceLabel（@Composable）可直接调用
             val provinceItems = state.provinces.map { provinceLabel(it) }
@@ -276,6 +327,7 @@ KOiLScreenScaffold(
             
                 }
             }
+            Spacer(Modifier.width(10.dp))
             // 年份下拉 pill（无年份数据时占位，保持省份 pill 左对齐语义）
             if (state.years.isNotEmpty()) {
                 Box(modifier = Modifier.onGloballyPositioned { coordinates ->
@@ -335,12 +387,14 @@ KOiLScreenScaffold(
             tabs = state.grades.map { gradeLabel(it) },
             selectedIndex = gradeIndex,
             onSelect = onGradeSelect,
-            modifier = Modifier.swipeToSwitchTab(
-                tabCount = state.grades.size,
-                selectedIndex = gradeIndex,
-                onSelect = onGradeSelect,
-                itemSpacing = 5.dp,
-            ),
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .swipeToSwitchTab(
+                    tabCount = state.grades.size,
+                    selectedIndex = gradeIndex,
+                    onSelect = onGradeSelect,
+                    itemSpacing = 5.dp,
+                ),
         )
         }
         // 轨道与下方卡片之间留白：玻璃轨道贴边会显得和卡片粘在一起

@@ -1,15 +1,17 @@
 package com.llpop.koil.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +35,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -43,11 +46,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
-import com.llpop.koil.ui.component.KOiLCheckMark
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.screen.settings.SettingsUiState
+import com.llpop.koil.ui.screen.settings.SettingsViewModel.PriceDbStatus
+import com.llpop.koil.ui.screen.settings.formatCheckedText
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 import com.llpop.koil.ui.theme.KOiLColors
 import kotlinx.coroutines.delay
@@ -55,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 import com.llpop.koil.util.AppClock
@@ -71,7 +76,6 @@ import com.llpop.koil.ui.component.icons.KOiLIcons
 internal fun PriceDbSection(
     viewModel: SettingsViewModel,
     uiState: SettingsUiState,
-    onOpenPriceDetail: () -> Unit,
 ) {
         // ===== 历史油价数据库（Web 版大卡片排版） =====
             val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
@@ -113,27 +117,7 @@ internal fun PriceDbSection(
                     }.value
                 } else null
             val nowLocal = tickNow ?: AppClock.nowLocal()
-            val todayLocal = nowLocal.toLocalDate()
-
-            // 上次检查时间：今天只给时刻、昨天加前缀、更早带日期
-            // （恒定 MM-dd HH:mm 会让"今天刚查过"和"三天前查的"看起来一样）
-            // 与倒计时同源取 nowLocal，避免同一行里两个时钟在零点附近各说各话
-            val uiLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-            val lastCheckedText: String? = if (priceDbStatus.lastCheckedAt > 0) {
-                val zone = java.time.ZoneId.systemDefault()
-                val at = java.time.LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(priceDbStatus.lastCheckedAt),
-                    zone,
-                )
-                val dayDiff = java.time.temporal.ChronoUnit.DAYS.between(at.toLocalDate(), todayLocal)
-                val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm", uiLocale).format(at)
-                when (dayDiff) {
-                    0L -> hm
-                    1L -> stringResource(R.string.koil_pdb_yesterday, hm)
-                    else -> java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm", uiLocale)
-                        .format(at)
-                }
-            } else null
+            // todayLocal 供进度条算「已经走了多少」
 
             // 距下次窗口：窗口日 24:00 生效 → 目标时刻取「窗口日次日 00:00」
             // 这里直接产出整句（而不是只给时长再套模板）：窗口已经过去时那句话不能带
@@ -148,7 +132,7 @@ internal fun PriceDbSection(
                     !now.isBefore(deadline) -> stringResource(R.string.koil_pdb_countdown_passed)
                     // 三语的「今晚 24:00 …」本身都是完整句，直接出；
                     // 套 countdown 模板会念成「Next price change in Price change tonight at 24:00」
-                    target == todayLocal -> stringResource(R.string.koil_pdb_countdown_today)
+                    target == now.toLocalDate() -> stringResource(R.string.koil_pdb_countdown_today)
                     else -> {
                         val totalMin = java.time.Duration.between(now, deadline)
                             .toMinutes().coerceAtLeast(0)
@@ -168,81 +152,64 @@ internal fun PriceDbSection(
                 }
             }
 
-            // 行 1 = 结论（最近一次窗口发生了什么）；涨跌额紧随价格，涨红跌绿
-            val w1Short = priceDbStatus.adjustWindowDate?.takeLast(5)
-            // 生效日由 ViewModel 算好（窗口日 + 1，与查库同口径），这里只取 MM-dd 展示。
-            // 直接用窗口日会被读成"当天就调了"：11-12 的窗口实际 11-13 生效（真机验收 A3 的不符点）。
-            val w1EffectiveShort: String = priceDbStatus.adjustWindowEffectiveDate?.takeLast(5) ?: w1Short ?: ""
+            // —— 状态线（三态）+ 进度 ——
+            // 绿 = 数据已是最新；黄 = 本窗口有新调价但库里还没有（待同步/待补灌）；红 = 库未初始化。
+            // 搁浅单独走绿色文案：搁浅不是"新调价"，也不能被"已是最新"吃掉结论。
+            val w1EffectiveShort: String = priceDbStatus.adjustWindowEffectiveDate?.takeLast(5)
+                ?: priceDbStatus.adjustWindowDate?.takeLast(5) ?: ""
             val strandedKeptDate = priceDbStatus.strandedKeptDate
-            val strandedKeptPrice = priceDbStatus.strandedKeptPrice
-            val delta = priceDbStatus.adjustWindowDelta?.takeIf { kotlin.math.abs(it) >= 0.005 }
-            // 先取局部快照：可空属性在 when 分支里无法智能转换，原先只能再断言一次
-            val adjustPrice = priceDbStatus.adjustWindowPrice
-            val line1Base = when {
-                // 缺数据必须排在搁浅前面：库内没有该窗口记录 ≠ 发改委确认维持，
-                // 两者共用搁浅文案会把"还没补灌"说成"官方搁浅"。
-                w1Short != null && priceDbStatus.windowRecordMissing ->
-                    stringResource(R.string.koil_pdb_line_missing, w1Short)
-                w1Short != null && priceDbStatus.windowStranded && strandedKeptDate != null && strandedKeptPrice != null ->
-                    stringResource(R.string.koil_pdb_line_stranded, w1Short, strandedKeptDate, strandedKeptPrice)
-                w1Short != null && priceDbStatus.windowStranded ->
-                    stringResource(R.string.koil_pdb_line_stranded_short, w1Short)
-                w1Short != null && adjustPrice != null ->
-                    stringResource(R.string.koil_pdb_line_adjusted, w1EffectiveShort, adjustPrice)
-                w1Short != null -> stringResource(R.string.koil_pdb_line_missing, w1Short)
+            val stateRed = priceDbStatus.total == 0
+            val stateAmber = !stateRed && priceDbStatus.windowRecordMissing
+            val stateColor = when {
+                stateRed -> KOiLColors.Alert
+                stateAmber -> KOiLColors.OutcomeWarning
+                else -> PriceDownColor
+            }
+            val stateText: String = when {
+                stateRed -> stringResource(R.string.koil_pdb_state_empty)
+                stateAmber -> stringResource(R.string.koil_pdb_state_pending, w1EffectiveShort.ifBlank { "—" })
+                priceDbStatus.windowStranded ->
+                    stringResource(R.string.koil_pdb_state_stranded, strandedKeptDate ?: w1EffectiveShort)
+                w1EffectiveShort.isNotBlank() ->
+                    stringResource(R.string.koil_pdb_state_fresh, w1EffectiveShort)
                 else -> stringResource(R.string.koil_pdb_not_checked)
             }
-            val line1 = buildAnnotatedString {
-                append(line1Base)
-                if (delta != null) {
-                    append("  ")
-                    withStyle(
-                        SpanStyle(
-                            color = if (delta > 0) PriceUpColor else PriceDownColor,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    ) {
-                        append(
-                            String.format(
-                                java.util.Locale.US,
-                                if (delta > 0) "↑%.2f" else "↓%.2f",
-                                kotlin.math.abs(delta),
-                            )
-                        )
-                    }
-                }
+            // 进度 = 上一窗口生效 → 下一窗口生效。任一端缺日期就不画条（只留文字），
+            // 拿猜的日期画一根满条比不画更像在骗人。
+            val progressFraction: Float? = run {
+                val start = priceDbStatus.adjustWindowEffectiveDate
+                    ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    ?: return@run null
+                val next = priceDbStatus.nextAdjustWindowDate
+                    ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    ?: return@run null
+                val end = next.plusDays(1)
+                val totalMs = java.time.temporal.ChronoUnit.MILLIS
+                    .between(start.atStartOfDay(), end.atStartOfDay())
+                if (totalMs <= 0) return@run null
+                val doneMs = java.time.temporal.ChronoUnit.MILLIS
+                    .between(start.atStartOfDay(), nowLocal)
+                (doneMs.toDouble() / totalMs).coerceIn(0.0, 1.0).toFloat()
             }
 
+            // 卡内各块之间的纵向间距：直接取官方行体 insideMargin 的纵向值（12dp），
+            // 不另写一个数字。这样分块间距与「自動更新」「API」这些官方行之间的间距同源，
+            // 整卡只有一种行距，不会出现某一段松、某一段紧。
+            val rowGap = with(androidx.compose.ui.platform.LocalDensity.current) {
+                BasicComponentDefaults.InsideMargin.calculateTopPadding()
+            }
+            // 主从宫格的高度：这张卡定稿时的既定值（旧版写死 150dp，用户按真机验收过）。
+            // 不为它改名/改值 —— 之前改成内容自适应后整块矮了十几 dp、三行文字被摊开，
+            // 观感反而比定稿松，属于把验收过的尺寸改坏。这里只是原值复用。
+            val CardGridHeight = 150.dp
+            // 宫格内部行距：定稿 mock 就是 7dp。它比卡内块间距（12dp）紧一档，
+            // 三枚胶囊之间的缝才不会被拉开 —— 收缝后胶囊自身变高，是"缝窄了"不是"块高了"。
+            // 左主块三行用同一个值，两侧槽高仍然相等，行不会错位。
+            val gridGap = 7.dp
             Column {
-                // —— 标题行：直接复用设置行的行体（ArrowPreference）——
-                // 箭头、整行按压反馈都与下面「匯出與備份」同源，不再自绘图标 + 自写 clickable。
-                // 行体保持官方默认 insideMargin（与「雲端配置」「匯出與備份」同一套参数）：
-                // 行高、箭头位置、按下高亮都由官方行体决定，不再为了对齐四宫格把它归零——
-                // 归零等于把这行踢出设置行的统一口径，按压块会变成一块内缩的方角块。
-                ArrowPreference(
-                    title = stringResource(R.string.koil_pdb_db_title_short),
-                    onClick = onOpenPriceDetail,
-                    endActions = {
-                        if (priceDbStatus.versionLabel != "V——") {
-                            // 与数据页「補錄」同一枚玻璃胶囊，叠 12% 主色把胶囊从玻璃卡上拉出来
-                            KOiLGlassCapsule(
-                                tint = KOiLColors.Primary.copy(alpha = 0.12f),
-                                fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = priceDbStatus.versionLabel,
-                                    fontSize = KOiLType.CaptionLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = KOiLColors.Primary,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        }
-                    },
-                )
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Spacer(Modifier.height(10.dp))
+                // 底部内距与卡内块间距同值：按钮到最后一行之间的距离 = 按钮到上一块的距离，
+                // 卡底不会出现"按钮贴在圆角上"的那种贴边感。
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = rowGap)) {
                     // —— 完整性缺口提示（补灌未覆盖完的省，红色警示）——
                     // 需要 total > 0 —— 库完全为空时四宫格已是 0、"数据库(待检测)"，
                     // 再叠一句"31 省未拉取完整"会在首装头几秒闪屏，且此时信息量重复。
@@ -276,107 +243,253 @@ internal fun PriceDbSection(
                             color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(rowGap))
 
-                    // —— 统计四宫格：每格独立灰底圆角块，格间 8dp ——
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
-                    ) {
-                        val statBox = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.05f))
-                            .padding(vertical = 12.dp)
-                        StatQuadItem(
-                            modifier = statBox,
-                            icon = KOiLIcons.Location,
-                            value = priceDbStatus.provinceCount.toString(),
-                            label = stringResource(R.string.koil_pdb_provinces),
+                    // —— 价格：92 / 95 双档并排 ——
+                    // 严格等分（weight 1f）；右列给 14dp 左内缩，避免两组数字在中间粘在一起。
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        FuelQuoteColumn(
+                            modifier = Modifier.weight(1f),
+                            tag = stringResource(R.string.koil_pdb_fuel_tag, "92#"),
+                            price = priceDbStatus.quote92Price,
+                            delta = priceDbStatus.quote92Delta,
                         )
-                        StatQuadItem(
-                            modifier = statBox,
-                            icon = KOiLIcons.FuelPump,
-                            value = priceDbStatus.gradeCount.toString(),
-                            label = stringResource(R.string.koil_pdb_grades),
-                        )
-                        StatQuadItem(
-                            modifier = statBox,
-                            icon = KOiLIcons.Schedule,
-                            value = priceDbStatus.adjustmentCount.toString(),
-                            label = stringResource(R.string.koil_pdb_adjustments),
-                        )
-                        StatQuadItem(
-                            modifier = statBox,
-                            icon = KOiLIcons.Data,
-                            value = priceDbStatus.total.toString(),
-                            label = stringResource(R.string.koil_pdb_records),
+                        FuelQuoteColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 14.dp),
+                            tag = stringResource(R.string.koil_pdb_fuel_tag, "95#"),
+                            price = priceDbStatus.quote95Price,
+                            delta = priceDbStatus.quote95Delta,
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
 
-                    // —— 行 1：结论（最近一次窗口调价 / 搁浅 / 尚未检测）——
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (priceDbStatus.windowStranded && w1Short != null) {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(PriceUpColor)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        } else if (priceDbStatus.windowRecordMissing && w1Short != null) {
-                            // 缺数据用中性灰点：不是异常，也不能用搁浅的红点暗示"官方维持"
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.45f))
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            text = line1,
-                            fontSize = KOiLType.Body,
-                            lineHeight = 17.sp,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    }
-                    // —— 行 2：接下来（倒计时） + 数据新鲜度（上次检查）——
-                    if (countdownText != null || lastCheckedText != null) {
-                        Spacer(Modifier.height(4.dp))
-                        // FlowRow：空间不足时整段换行，文案不会被从中间折断
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // —— 进度条 + 状态线（点色即状态色）——
+                    Spacer(Modifier.height(16.dp))
+                    if (progressFraction != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.13f)),
                         ) {
-                            if (countdownText != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(KOiLColors.Primary),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(stateColor),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = stateText,
+                            fontSize = KOiLType.BodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = stateColor,
+                            maxLines = 1,
+                            // 撑满剩余宽度：右段才能一路顶到卡的内容右内距，
+                            // 与右侧胶囊的 31/4/2852 右端对齐。之前 fill=false 让左文只占自身宽度，
+                            // 剩下那截留白被算在右段"分栏"里，右段就永远差一截。
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 窄屏（360dp）下这两段会挤：左侧已优先保留状态结论，
+                        // 倒计时整句可换行前先让位给状态文案（weight fill=false 就是这么用的）。
+                        // 右侧与左侧对称：同样一颗圆点，但用主色——左点讲"数据健康度"（绿/黄/红），
+                        // 右点只是"下一轮调价是个日程"，两套语义不混用同一种颜色。
+                        if (countdownText != null) {
+                            Spacer(Modifier.width(8.dp))
+                            // 不再给右段分栏权重：它按内容宽度收边，右边缘就是 Row 的右边缘。
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(KOiLColors.Primary),
+                                )
+                                Spacer(Modifier.width(7.dp))
                                 Text(
                                     text = countdownText,
-                                    fontSize = KOiLType.BodySmall,
-                                    lineHeight = 15.sp,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                                )
-                            }
-                            if (countdownText != null && lastCheckedText != null) {
-                                Text(
-                                    text = "·",
-                                    fontSize = KOiLType.BodySmall,
-                                    lineHeight = 15.sp,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
-                                )
-                            }
-                            if (lastCheckedText != null) {
-                                Text(
-                                    text = stringResource(R.string.koil_pdb_checked, lastCheckedText),
-                                    fontSize = KOiLType.BodySmall,
-                                    lineHeight = 15.sp,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                                    fontSize = KOiLType.CaptionLarge,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.End,
                                 )
                             }
                         }
                     }
+
+                    // 状态线（一行字，行框本身没有下留白）→ 宫格：与全卡同一个块间距
+                    Spacer(Modifier.height(rowGap))
+
+                    // —— 统计：主从宫格 ——
+                    // 主块讲「这一年的收成」（年度期数），右列三枚胶囊讲「覆盖面」。
+                    // 年度口径见 PriceDbStatus.mainYear：年份跟着数据走，不跟日历走。
+                    //
+                    // 高度：沿用这张卡已经定稿的宫格高度（CardGridHeight），不再由内距/内容反推 ——
+                    // 上一轮改成内容自适应后整块矮了十来个 dp，三行文字被摊开、与右侧胶囊错位，
+                    // 观感比定稿松。这里回到定值，本轮对宫格只改圆角。
+                    // 对齐：左右都用「三等分槽 + 同一 gap」，槽高与 gap 完全一致，
+                    // 因此「2026 調價」↔「省份」、「23 期」↔「油號」、「已收…」↔「記錄」
+                    // 三对文字行在各档字号下都严格居中于同一槽，块高变化也不跑偏。
+                    // 圆角：主块、胶囊、下方按钮三处取同一个值，按钮不再比格子"圆一点"。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CardGridHeight),
+                        horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1.18f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f))
+                                .padding(horizontal = 14.dp),
+                            // 槽高必须由内容决定，不能三等分：46sp 字形的行高约 60dp，
+                            // 三等分只给 45dp，Text 会被父约束压到 45dp 并把字形底裁掉，
+                            // 真机上「23 期」像被横切一刀。改成 SpaceEvenly：三行各取自身高度，
+                            // 剩余空白均分到四处（上、行间两处、下）。
+                            // 算术上刚好保住了定稿的对齐：总高 150dp、内容约 96dp、余 54dp 分四段 13.5dp，
+                            // 「2026 調價」「23 期」「已收…」的中心落在 22 / 74 / 128，
+                            // 右侧三枚槽中心是 22.6 / 75 / 127.3 —— 逐行仍然对齐，宫格高度不变。
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            // 行 1：年份 + 調價（年份由数据驱动，跨年无新数据时停在上一年）
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = KOiLIcons.Schedule,
+                                        contentDescription = null,
+                                        tint = KOiLColors.Primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (priceDbStatus.mainPeriods > 0) {
+                                            stringResource(R.string.koil_pdb_main_label_year, priceDbStatus.mainYear)
+                                        } else {
+                                            stringResource(R.string.koil_pdb_main_label_plain)
+                                        },
+                                        fontSize = KOiLType.BodySmall,
+                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                    )
+                                }
+                            }
+                            // 行 2：期数（块内水平居中，单位跟着数字走）
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                // 数字与「期」共用同一条基线，办法是不让它们做两个 Text：
+                                // 两个 Text 各带不同字号、各带 lineHeight 时，alignByBaseline 落定后
+                                // 字面底仍差几 dp（真机上看就是「期」往下掉、整块像被切了一刀）。
+                                // 放进同一个 Text 的两个 SpanStyle：同一行内不同字号天然同基线。
+                                val numberColor = MiuixTheme.colorScheme.onBackground
+                                val unitColor = MiuixTheme.colorScheme.onBackgroundVariant
+                                val unit = stringResource(R.string.koil_pdb_period_unit)
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                fontSize = 46.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                // 46sp 数字的自然行高约 53.5sp，行高取 54sp 才不裁字形底
+                                                letterSpacing = (-0.8).sp,
+                                                color = numberColor,
+                                            ),
+                                        ) { append(priceDbStatus.mainPeriods.toString()) }
+                                        // 与数字之间留一个单位字号的空格（约 4dp），
+                                        // 不给数字补空格——数字的字距会影响空格宽度
+                                        withStyle(SpanStyle(fontSize = KOiLType.Subtitle)) { append(" ") }
+                                        withStyle(SpanStyle(fontSize = KOiLType.Subtitle, color = unitColor)) {
+                                            append(unit)
+                                        }
+                                    },
+                                    // 行高按字形实际高度给（46sp 的系统字体行高约 60sp）：
+                                    // 小于它时 Text 仍会按行高取高、把字形底裁掉。
+                                    lineHeight = 60.sp,
+                                )
+                            }
+                            // 行 3：起止月份贴左、「已收 N/M」贴右 —— 两段分列两端，
+                            // 不再拼成一句长文案（拼成一句会在窄屏被裁掉尾部，且无法折行）。
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (priceDbStatus.mainPeriods <= 0) {
+                                    Text(
+                                        text = stringResource(R.string.koil_pdb_main_empty),
+                                        fontSize = KOiLType.CaptionLarge,
+                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                        maxLines = 1,
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.koil_pdb_main_range,
+                                                priceDbStatus.mainFirstMonth,
+                                                priceDbStatus.mainLastMonth,
+                                            ),
+                                            fontSize = KOiLType.CaptionLarge,
+                                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                            maxLines = 1,
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (priceDbStatus.mainWindowTotal > 0) {
+                                                stringResource(
+                                                    R.string.koil_pdb_main_count,
+                                                    priceDbStatus.mainPeriods,
+                                                    priceDbStatus.mainWindowTotal,
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.koil_pdb_main_count_plain,
+                                                    priceDbStatus.mainPeriods,
+                                                )
+                                            },
+                                            fontSize = KOiLType.CaptionLarge,
+                                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(gridGap),
+                        ) {
+                            StatPillItem(KOiLIcons.Location, stringResource(R.string.koil_pdb_provinces), priceDbStatus.provinceCount)
+                            StatPillItem(KOiLIcons.FuelPump, stringResource(R.string.koil_pdb_grades), priceDbStatus.gradeCount)
+                            StatPillItem(KOiLIcons.Data, stringResource(R.string.koil_pdb_records), priceDbStatus.total)
+                        }
+                    }
+
+                    // 行 1（窗口结论）与行 2（倒计时 + 上次检查）已并入状态线与「诊断与同步」页：
+                    // 卡面只留一句结论 + 一个倒计时，避免同一屏三处都在说"数据新不新"。
+
                     // —— 行 3：上次核对结论（仅异常/跳过/存疑类显示）——
                     // 光有「最近检查 21:44」看不出那次到底怎么了：是入库了、搁浅了、源滞后跳过，
                     // 还是直接失败。但正常的「已入库/无变化/搁浅」由行 1 + 行 2 已表达，再念一遍
@@ -404,87 +517,231 @@ internal fun PriceDbSection(
                             )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-
-                    // —— 底部双按钮：左「自动更新」（状态色，非实心）/ 右「立即更新」（卡内唯一实心主色）——
+                    // 宫格 → 按钮：同全卡块间距；按钮本身没有行体内距，下面的 12dp 由它自己给
+                    Spacer(Modifier.height(rowGap))
+                    // —— 立即更新：整宽主按钮（卡内唯一实心主色）——
+                    // 与「雲端配置」卡的「立即備份」同一套：不写死高度，用 12dp 纵向内距撑出
+                    // 与其它卡按钮一致的高度；字 Body、图标 14dp，卡片之间按钮不会一大一小。
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KOiLColors.Primary)
+                            .clickable(enabled = !priceDbUpdating) { viewModel.checkPriceDbNow() }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val autoOn = uiState.priceDbAutoUpdate
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (autoOn) KOiLColors.Primary.copy(alpha = 0.14f)
-                                    else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f)
-                                )
-                                .clickable(enabled = uiState.loaded) {
-                                    viewModel.setPriceDbAutoUpdate(!autoOn)
-                                }
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.koil_pdb_auto_short),
-                                fontSize = KOiLType.Body,
-                                fontWeight = FontWeight.Medium,
-                                color = if (autoOn) KOiLColors.Primary else MiuixTheme.colorScheme.onBackgroundVariant,
-                                maxLines = 1,
+                        if (priceDbUpdating) {
+                            CircularProgressIndicator(
+                                size = 14.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                    foregroundColor = Color.White,
+                                    backgroundColor = Color.Transparent,
+                                ),
                             )
-                            Spacer(Modifier.width(6.dp))
-                            // 纯状态标记：点击由整个按钮驱动，这里只表达「开 / 关」
-                            KOiLCheckMark(
-                                checked = autoOn,
-                                activeColor = KOiLColors.Primary,
-                                inactiveColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
-                                // 13sp 按钮文字旁边取 16dp：视觉高度与文字齐平；20dp 会顶满 pill 高度、
-                                // 显得比文字重一级
-                                iconSize = 16.dp,
+                        } else {
+                            Icon(
+                                imageVector = KOiLIcons.Refresh,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(KOiLColors.Primary)
-                                .clickable(enabled = !priceDbUpdating) { viewModel.checkPriceDbNow() }
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (priceDbUpdating) {
-                                CircularProgressIndicator(
-                                    size = 14.dp,
-                                    strokeWidth = 2.dp,
-                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                        foregroundColor = Color.White,
-                                        backgroundColor = Color.Transparent,
-                                    ),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = KOiLIcons.Refresh,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(if (priceDbUpdating) R.string.koil_pdb_updating else R.string.koil_pdb_update_now),
-                                fontSize = KOiLType.Body,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                maxLines = 1,
-                            )
-                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(if (priceDbUpdating) R.string.koil_pdb_updating else R.string.koil_pdb_update_now),
+                            fontSize = KOiLType.Body,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
                     }
 
                 }
             }
+}
+
+/**
+ * 「油價資料庫」行的下半段，单独一张卡：诊断入口 + 自动更新。
+ *
+ * 与数据卡分开是因为这两件事的性质不同：上面是"库里的数据"，这里是"怎么维护它"；
+ * 挤在一张卡里，一路滚到底会以为宫格、按钮、开关是同一层信息。
+ */
+@Composable
+internal fun PriceDbRowsSection(
+    viewModel: SettingsViewModel,
+    uiState: SettingsUiState,
+    onOpenDiagnostics: () -> Unit,
+) {
+    val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
+    // 诊断入口的副标题：有检查时刻就摆在明面上（这一页就是同步体检报告），
+    // 从没查过（0）才退回"里面有什么"的说明句，不显示 1970 那种假时间。
+    val diagCheckedAt = formatCheckedText(priceDbStatus.lastCheckedAt)
+    val diagSummary = if (diagCheckedAt != null) {
+        stringResource(R.string.koil_pdb_diag_entry_checked, diagCheckedAt)
+    } else {
+        stringResource(R.string.koil_pdb_diag_entry_sub)
+    }
+    Column {
+        ArrowPreference(
+            title = stringResource(R.string.koil_pdb_diag_entry),
+            summary = diagSummary,
+            onClick = onOpenDiagnostics,
+            endActions = {
+                // 库版本从原来的标题行挪到这一行右侧：标题行整行已删，
+                // 版本是"这一库有多新"的一句话，跟着诊断入口走比单独占一行合适。
+                if (priceDbStatus.versionLabel != "V——") {
+                    KOiLGlassCapsule(
+                        tint = KOiLColors.Primary.copy(alpha = 0.12f),
+                        fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = priceDbStatus.versionLabel,
+                            fontSize = KOiLType.CaptionLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = KOiLColors.Primary,
+                        )
+                    }
+                }
+            },
+        )
+        // —— 自动更新：紧跟诊断入口、摞在 API（EIA）上方 ——
+        // 与「調價提醒」「首頁本月油費」同一枚 SettingSwitchRow：行高、标题字号、
+        // 副标题色、按下高亮全部由官方行体决定，本卡不再自绘这一行。
+        // 副标题只说机制（每 8 小时一轮，与同步器的周期任务同值）；
+        // 「上一次几点查过」已经由上一行的诊断入口承担，不在这里重复一遍。
+        val autoOn = uiState.priceDbAutoUpdate
+        SettingSwitchRow(
+            title = stringResource(R.string.koil_pdb_auto_short),
+            subtitle = stringResource(
+                if (autoOn) R.string.koil_pdb_auto_sub_on else R.string.koil_pdb_auto_sub_off,
+            ),
+            checked = autoOn,
+            onCheckedChange = viewModel::setPriceDbAutoUpdate,
+        )
+    }
+}
+
+/**
+ * 卡面单档油价：描边标签 + ¥价格 + 涨跌胶囊。
+ * 涨跌只在「本窗口确实调价」时才有值（搁浅/兜底由 ViewModel 给 null），
+ * 所以这里除了正负号不再做任何方向判断。
+ */
+@Composable
+private fun FuelQuoteColumn(
+    modifier: Modifier = Modifier,
+    tag: String,
+    price: String?,
+    delta: Double?,
+) {
+    val deltaValue = delta?.takeIf { kotlin.math.abs(it) >= 0.005 }
+    Column(modifier = modifier) {
+        Text(
+            text = tag,
+            fontSize = KOiLType.CaptionXLarge,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .border(
+                    width = 1.dp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.13f),
+                    shape = RoundedCornerShape(8.dp),
+                )
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Spacer(Modifier.height(7.dp))
+        // ¥ 与数字同色 + 同基线：两者都用 alignByBaseline，字号差多少底边都对齐；
+        // ¥ 比数字小一档（18sp / 30sp），但字重保持与数字一致，不然会显成两种墨色。
+        // 涨跌胶囊用 CenterVertically 跟数字（而不是跟 ¥）居中，所以它不参与基线对齐。
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "¥",
+                fontSize = KOiLType.Headline,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .padding(end = 5.dp),
+            )
+            Text(
+                text = price ?: "--",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 32.sp,
+                letterSpacing = (-0.5).sp,
+                color = MiuixTheme.colorScheme.onBackground,
+                maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
+            )
+            if (deltaValue != null) {
+                // 胶囊与价格之间留 10dp：6dp 时胶囊像粘在小数点后面，涨跌数读起来是价格的尾巴。
+                Spacer(Modifier.width(10.dp))
+                val tone = if (deltaValue > 0) KOiLColors.PriceUp else KOiLColors.PriceDown
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        if (deltaValue > 0) "↑%.2f" else "↓%.2f",
+                        kotlin.math.abs(deltaValue),
+                    ),
+                    fontSize = KOiLType.CaptionLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = tone,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tone.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 主从宫格右列的胶囊：一枚指标一行（图标 + 名称 + 右侧数值）。
+ * 高度不吃固定值，由外层 Column 的 weight 均分，三枚永远等高 —— 宫格总高仍由主块三行决定，
+ * 本轮只统一圆角，不给宫格增加高度。
+ */
+@Composable
+private fun ColumnScope.StatPillItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: Int,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = KOiLColors.Primary,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = label,
+            fontSize = KOiLType.BodySmall,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value.toString(),
+            fontSize = KOiLType.Title,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onBackground,
+        )
+    }
 }
 
 /** 通知参数里的第 n 个整数（plurals 的 count 必须是 Int，而 args 是 List<Any>） */

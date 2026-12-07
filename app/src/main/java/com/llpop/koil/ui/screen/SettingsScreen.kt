@@ -132,7 +132,7 @@ import com.llpop.koil.ui.component.icons.KOiLIcons
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
-    onOpenPriceDetail: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenMore: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
@@ -358,11 +358,18 @@ fun SettingsScreen(
             if (priceDbStatus.statsLoaded) {
                 item { SmallTitle(text = stringResource(R.string.koil_set_section_price_db)) }
 
+                // 数据卡：油价 / 进度 / 宫格 / 立即更新 —— 讲"库里有什么"
                 groupedCardItems(
                     keyPrefix = "settings_source",
                     outerBottomPadding = 12.dp,
+                    items = listOf(CardItem("pricedb") { PriceDbSection(viewModel, uiState) }),
+                )
+                // 维护卡：诊断入口 / 自动更新 / API 密钥 —— 讲"怎么维护这一库"
+                groupedCardItems(
+                    keyPrefix = "settings_source_rows",
+                    outerBottomPadding = 12.dp,
                     items = buildList {
-                        add(CardItem("pricedb") { PriceDbSection(viewModel, uiState, onOpenPriceDetail) })
+                        add(CardItem("rows") { PriceDbRowsSection(viewModel, uiState, onOpenDiagnostics) })
                         if (eiaLoaded) {
                             add(CardItem("eia") {
                                 SwitchPreference(
@@ -448,18 +455,9 @@ fun SettingsScreen(
                                 )
                             })
                         }
-                        if (priceDbStatus.lastSyncSources.isNotBlank()) {
-                            add(CardItem("syncSources") {
-
-                                Text(
-                                    text = stringResource(R.string.koil_pdb_sync_sources, priceDbStatus.lastSyncSources),
-                                    fontSize = KOiLType.BodySmall,
-                                    lineHeight = 15.sp,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                    modifier = Modifier.padding(horizontal = KOiLSpace.CardInset, vertical = 10.dp),
-                                )
-                            })
-                        }
+                        // 卡面不再贴「同步來源：…」原始快照串：
+                        // 那串是代码里硬拼的中文键（锚点:/今日价:，还带「（date 滞后）」这类内部标记），
+                        // 繁中/英文界面上既不可读也无法本地化；同一信息在「診斷與同步」页已按源拆行并带徽章。
                     },
                 )
             }

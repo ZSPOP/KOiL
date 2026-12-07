@@ -98,7 +98,12 @@ class OilPriceDetailViewModel(
     private val _refreshNotice = MutableStateFlow<ExportNotice?>(null)
     val refreshNotice = _refreshNotice.asStateFlow()
 
-    fun refresh() {
+    /**
+     * 下拉刷新＝真联网检测（force，绕开开关与 8h 节流）。
+     * @param onDone 检测结束（成功/失败/取消）后的回调：本页要顺手把设置页那份库状态
+     *   （上次检查时间、来源、流水）重读一遍，否则刷完了页头仍停在旧时间。
+     */
+    fun refresh(onDone: () -> Unit = {}) {
         if (_refreshing.value) return
         _refreshing.value = true
         viewModelScope.launch {
@@ -117,6 +122,7 @@ class OilPriceDetailViewModel(
                 _refreshNotice.value = ExportNotice("pdb_update_failed", listOf(e.message ?: ""))
             } finally {
                 _refreshing.value = false
+                onDone()
             }
         }
     }

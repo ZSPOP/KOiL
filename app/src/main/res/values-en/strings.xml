@@ -70,7 +70,7 @@
     <string name="koil_add_loc_cancel">Cancel</string>
 
     <!-- ===== Overview screen ===== -->
-    <string name="koil_ov_title">Data Overview</string>
+    <string name="koil_ov_title">Fuel Data</string>
     <string name="koil_range_all">All</string>
     <string name="koil_range_year">This year</string>
     <string name="koil_range_6m">6 months</string>
@@ -239,8 +239,16 @@
     <string name="koil_set_section_price_db">Price database</string>
     <string name="koil_pdb_provinces">Provinces</string>
     <string name="koil_pdb_grades">Grades</string>
-    <string name="koil_pdb_adjustments">Adjustments</string>
     <string name="koil_pdb_records">Records</string>
+    <string name="koil_pdb_collected_adjustments">Collected changes</string>
+    <string name="koil_pdb_main_label_year">%1$s adjustments</string>
+    <string name="koil_pdb_main_label_plain">Collected changes</string>
+    <string name="koil_pdb_main_empty">No adjustments captured yet</string>
+    <string name="koil_pdb_main_range">%1$s → %2$s</string>
+    <string name="koil_pdb_main_count">%1$d/%2$d periods</string>
+    <string name="koil_pdb_main_count_plain">%1$d periods</string>
+    <string name="koil_pdb_period_unit">periods</string>
+    <string name="koil_pdb_since">since %1$s</string>
     <string name="koil_pdb_update_now">Update now</string>
     <string name="koil_set_data_io_title">Export &amp; backup</string>
     <string name="koil_set_data_io_sub">Fuel records, price history &amp; full backup</string>
@@ -294,21 +302,103 @@
     </plurals>
     <string name="koil_msg_pdb_update_none">Verified — no new records</string>
     <!-- 多源一致性（锚点/今日价来源快照） -->
-    <string name="koil_pdb_sync_sources">Sync sources: %1$s</string>
     <string name="koil_pdb_not_checked">Not checked yet</string>
     <string name="koil_pdb_db_title_short">Database</string>
-    <string name="koil_pdb_line_adjusted">effective %1$s · 92# ¥%2$s</string>
-    <string name="koil_pdb_line_stranded">%1$s unchanged · ¥%3$s since %2$s</string>
-    <string name="koil_pdb_line_stranded_short">%1$s unchanged</string>
-    <string name="koil_pdb_line_missing">No data for the %1$s window — pending backfill</string>
-    <string name="koil_pdb_countdown">Price change on %1$s · %2$s to go</string>
+    <string name="koil_pdb_countdown">Next change %1$s in %2$s</string>
     <string name="koil_pdb_countdown_today">Price change tonight at 24:00</string>
     <string name="koil_pdb_countdown_passed">This window is open · waiting for the next release</string>
+    <!-- Card status line (3 states) + price tags -->
+    <string name="koil_pdb_state_fresh">Database up to date · %1$s</string>
+    <string name="koil_pdb_state_pending">New change on %1$s · not synced</string>
+    <string name="koil_pdb_state_stranded">Unchanged this round · kept %1$s price</string>
+    <string name="koil_pdb_state_empty">Database not initialised · first seed needed</string>
+    <string name="koil_pdb_fuel_tag">%1$s petrol</string>
+    <string name="koil_pdb_diag_entry">Fuel database</string>
+    <string name="koil_pdb_diag_entry_sub">Sources · history · recheck</string>
+    <string name="koil_pdb_diag_entry_checked">Last check %1$s</string>
+    <!-- Diagnostics & sync page -->
+    <string name="koil_pdb_diag_title">Diagnostics &amp; sync</string>
+    <string name="koil_pdb_diag_meta">Checked %1$s · version %2$s</string>
+    <string name="koil_pdb_diag_sources">Sources</string>
+    <string name="koil_pdb_diag_recent">Recent syncs</string>
+    <string name="koil_pdb_diag_anchor">Anchor price source</string>
+    <string name="koil_pdb_diag_anchor_sub">Provincial adjustment anchor</string>
+    <string name="koil_pdb_diag_today">Today price source</string>
+    <string name="koil_pdb_diag_today_sub">Same-day listed price</string>
+    <string name="koil_pdb_diag_crude">Crude source (EIA)</string>
+    <string name="koil_pdb_diag_crude_on">Configured · reference only</string>
+    <string name="koil_pdb_diag_crude_off">Not configured · fallback to Tencent</string>
+        <!-- Card footer channel row: whether each source is reachable, kept short so it never wraps -->
+    <string name="koil_pdb_ch_anchor">Anchor</string>
+    <string name="koil_pdb_ch_today">List price</string>
+    <string name="koil_pdb_ch_ok">OK</string>
+    <string name="koil_pdb_ch_lag">Lagging</string>
+    <string name="koil_pdb_ch_off">Unavailable</string>
+<string name="koil_pdb_diag_recheck">Re-verify</string>
+    <string name="koil_pdb_diag_record_done">Checked · no change</string>
+    <string name="koil_pdb_diag_empty">No sync history yet</string>
+    <!-- Recent sync history: one line per record, time on the left -->
+            <!-- Sources card: overall health on the header, plain-language subtitles (no domains) -->
+    <string name="koil_pdb_src_sum">%1$d/%2$d healthy</string>
+    <string name="koil_pdb_src_anchor_eff">Provincial anchor · effective %1$s</string>
+    <string name="koil_pdb_src_anchor_plain">Provincial anchor</string>
+    <string name="koil_pdb_src_today">List price · updated today</string>
+    <string name="koil_pdb_src_today_lag">List price · lagging, retrying</string>
+    <string name="koil_pdb_diag_next">Next adjustment %1$s</string>
+<string name="koil_pdb_diag_ver">Version %1$s</string>
+<string name="koil_pdb_hist_unchanged">Checked to %1$s · unchanged</string>
+    <string name="koil_pdb_hist_none">Verified · no new data</string>
+    <string name="koil_pdb_hist_updated">Updated %1$d records</string>
+    <string name="koil_pdb_hist_updated_partial">Updated %1$d · %2$d provinces failed</string>
+    <string name="koil_pdb_hist_stranded">%1$s stranded · kept</string>
+    <string name="koil_pdb_hist_window_day">Window day %1$s · pending</string>
+    <string name="koil_pdb_hist_lagging">Source lagging · retrying</string>
+    <string name="koil_pdb_hist_repaired">Repaired %1$d</string>
+    <string name="koil_pdb_hist_unconfirmed">Unconfirmed · kept</string>
+    <string name="koil_pdb_hist_already">Adjusted this window</string>
+        <!-- Sync log as two columns: what ran on the left, the verdict on the right -->
+    <string name="koil_pdb_hs_l_ok">Checked</string>
+    <string name="koil_pdb_hs_r_new">No new rows</string>
+    <string name="koil_pdb_hs_l_busy">Sync</string>
+    <string name="koil_pdb_hs_r_busy">Running</string>
+    <string name="koil_pdb_hs_l_auto_off">Auto update</string>
+    <string name="koil_pdb_hs_r_auto_off">Off</string>
+    <string name="koil_pdb_hs_l_throttle">Throttled</string>
+    <string name="koil_pdb_hs_r_throttle">%1$d h</string>
+    <string name="koil_pdb_hs_l_locate">Locate</string>
+    <string name="koil_pdb_hs_r_no_province">No province</string>
+    <string name="koil_pdb_hs_l_fetch">Fetch</string>
+    <string name="koil_pdb_hs_r_failed">Failed</string>
+    <string name="koil_pdb_hs_l_source">Source</string>
+    <string name="koil_pdb_hs_r_lag">Lagging</string>
+    <string name="koil_pdb_hs_r_repaired_n">Fixed %1$d</string>
+    <string name="koil_pdb_hs_l_confirm">Verify</string>
+    <string name="koil_pdb_hs_r_unconfirmed">Unconfirmed</string>
+    <string name="koil_pdb_hs_l_window">Window %1$s</string>
+    <string name="koil_pdb_hs_r_window">Pending</string>
+    <string name="koil_pdb_hs_l_stranded">%1$s stranded</string>
+    <string name="koil_pdb_hs_r_stranded">Kept</string>
+    <string name="koil_pdb_hs_l_checked">Checked to %1$s</string>
+    <string name="koil_pdb_hs_r_unchanged">Unchanged</string>
+    <string name="koil_pdb_hs_l_repaired">Fixed</string>
+    <string name="koil_pdb_hs_r_repaired">%1$d</string>
+    <string name="koil_pdb_hs_l_already">This window</string>
+    <string name="koil_pdb_hs_r_already">Adjusted</string>
+    <string name="koil_pdb_hs_l_updated">Updated</string>
+    <string name="koil_pdb_hs_r_updated">%1$d</string>
+    <string name="koil_pdb_hs_r_updated_partial">%1$d · %2$d failed</string>
+<string name="koil_pdb_hist_busy">Sync in progress</string>
+    <string name="koil_pdb_hist_throttled">Throttled %1$d h</string>
+    <string name="koil_pdb_hist_auto_off">Auto-update off</string>
+    <string name="koil_pdb_hist_no_province">Province not set</string>
+    <string name="koil_pdb_hist_fetch_failed">Fetch failed</string>
+    <string name="koil_pdb_hist_failed">Failed: %1$s</string>
+    <string name="koil_pdb_badge_ok">OK</string>
+    <string name="koil_pdb_badge_lag">1 day behind</string>
+    <string name="koil_pdb_badge_off">Not set</string>
     <string name="koil_pdb_dur_dh">%1$d d %2$d h</string>
     <string name="koil_pdb_dur_hm">%1$d h %2$d m</string>
     <string name="koil_pdb_dur_m">%1$d min</string>
-    <string name="koil_pdb_checked">last checked %1$s</string>
-    <string name="koil_pdb_yesterday">Yesterday %1$s</string>
 
     <!-- 上次核对结论（结构化 PriceDbOutcome 的展示文案） -->
     <string name="koil_pdb_outcome_no_province">Check failed: the province list is empty</string>
@@ -329,6 +419,8 @@
     <string name="koil_pdb_outcome_no_new_records">No new records to add</string>
     <string name="koil_pdb_outcome_failed">Check failed: %1$s</string>
     <string name="koil_pdb_auto_short">Auto</string>
+    <string name="koil_pdb_auto_sub_on">Updates every 8 hours</string>
+    <string name="koil_pdb_auto_sub_off">Auto-update is off</string>
     <string name="koil_pdb_detail_title">Price Adjustments</string>
     <string name="koil_pdb_detail_empty">No adjustment records yet</string>
     <string name="koil_pdb_latest_price">Latest price</string>
@@ -610,3 +702,4 @@
     <string name="koil_sync_cloud_config_sub">Configure cloud address, account and sync password</string>
     <string name="koil_sync_badge_unverified">Unverified</string>
 </resources>
+

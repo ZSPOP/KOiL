@@ -123,6 +123,19 @@ class SettingsViewModel(
     private val context: Application,
 ) : ViewModel() {
 
+    /**
+     * 同步流水（二级页「最近同步」）直接盯 DataStore，不再只当 [PriceDbStatus] 的一个字段。
+     *
+     * 之前它只在 [loadPriceDbHeavy] 里随快照读一次：检测跑完、流水也写进去了，但那次重读
+     * 常被正在跑的一轮挡住，或本次没有新增行、行数 flow 不发射 —— 界面就永远停在
+     * 「暫無同步記錄」。independent 订阅后，DataStore 写一次就上屏一次。
+     *
+     * 字段必须声明在 init 之前：DataStore 的 data 流首次收集可能同步吐值，
+     * 声明晚于 init 会读到未初始化字段直接闪退（上一版正是这么崩的）。
+     */
+    private val _syncHistory = MutableStateFlow<List<SyncLogEntry>>(emptyList())
+    val syncHistory: StateFlow<List<SyncLogEntry>> = _syncHistory.asStateFlow()
+
     init {
         // 库行数变化（后台补全国/立即更新写库）时自动刷新缺口统计，
         // 解决"重装后自动补灌完成但设置页缺口停留旧快照"的问题；
@@ -131,6 +144,11 @@ class SettingsViewModel(
             priceDao.observeCount()
                 .distinctUntilChanged()
                 .collect { loadPriceDbStatus() }
+        }
+        // 流水独立订阅：只写 _syncHistory（已在 init 之前初始化），不碰 _priceDbStatus，
+        // 也就不会再出现上面那个初始化顺序问题
+        viewModelScope.launch {
+            settings.priceDbHistory.collect { raw -> _syncHistory.value = parseSyncHistory(raw) }
         }
     }
 
@@ -146,6 +164,36 @@ class SettingsViewModel(
         val provinceCount: Int = 0,
         val gradeCount: Int = 0,
         val adjustmentCount: Int = 0,
+        /** 库内收录的调价期数（去重生效日数），与 [earliestDate] 同源 */
+        val collectedPeriods: Int = 0,
+        /** 库内最早生效日（yyyy-MM-dd）；空串 = 库为空。设置卡主块副标题「起始至今」用 */
+        val earliestDate: String = "",
+        /**
+         * 设置卡主块的「年度口径」全部围绕 [mainYear] 这一年算，而不是固定日历上的今年：
+         * 跨年后第一轮调价还没落库时，取数仍是上一年，避免主块显示成「0/0 期」像是数据坏了。
+         */
+        val mainYear: String = "",
+        /** [mainYear] 年内实际收到价格的期数（去重生效日数） */
+        val mainPeriods: Int = 0,
+        /**
+         * [mainYear] 年的**全年**窗口总数（含尚未到来的窗口），作为主块比例的**分母**。
+         * 用全年而不是「已发生」：分母一年内固定，比例随收录推进本身就是进度；
+         * 用「已发生」会让分母每天变长、比例长期卡在满格或差一两个，几乎不带信息。
+         * 0 = 窗口日历里没有该年数据（跨年后旧年日历已作废），此时主块只显示「已收 N 期」。
+         */
+        val mainWindowTotal: Int = 0,
+        /** [mainYear] 年内已收录期数覆盖的首 / 末月份（yyyy-MM），空串 = 该年无数据 */
+        val mainFirstMonth: String = "",
+        val mainLastMonth: String = "",
+        /** 卡面 92 / 95 当前生效价（已格式化为「8.04」）与相对上一期涨跌额（元/升，null = 不显示） */
+        val quote92Price: String? = null,
+        val quote92Delta: Double? = null,
+        val quote95Price: String? = null,
+        val quote95Delta: Double? = null,
+        /** 最近几条同步流水（最新在前），「诊断与同步」页用 */
+        val syncHistory: List<SyncLogEntry> = emptyList(),
+        /** 原油源（EIA）是否已配置且启用——诊断页「来源」第三行用 */
+        val eiaConfigured: Boolean = false,
         // 真实状态字段（对齐 Web OilPriceDbStatusResponse）
         val initialized: Boolean = false,
         val lastPriceChangeDate: String? = null,
@@ -190,6 +238,33 @@ class SettingsViewModel(
     )
     private val _priceDbStatus = MutableStateFlow(PriceDbStatus())
     val priceDbStatus: StateFlow<PriceDbStatus> = _priceDbStatus.asStateFlow()
+
+    /** 一条同步流水（诊断页「最近同步」）。outcome 为 null = 存量脏数据，按「无变化」兜底渲染 */
+    data class SyncLogEntry(val at: Long, val outcome: PriceDbOutcome?)
+
+    private fun parseSyncHistory(raw: String): List<SyncLogEntry> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    // 兼容旧版写坏的存量：那时 put(String) 把整条记录当字符串塞进数组，
+                    // optJSONObject 直接拿 null。字符串元素再试解析一次，让老记录也能显示出来。
+                    val obj = arr.optJSONObject(i)
+                        ?: arr.optString(i).takeIf { it.startsWith("{") }
+                            ?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                        ?: continue
+                    add(
+                        SyncLogEntry(
+                            at = obj.optLong("ts"),
+                            outcome = obj.optString("o").takeIf { it.isNotBlank() }
+                                ?.let { decodePriceDbOutcome(it) },
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 
     private val _priceDbUpdating = MutableStateFlow(false)
     val priceDbUpdating: StateFlow<Boolean> = _priceDbUpdating.asStateFlow()
@@ -236,6 +311,14 @@ class SettingsViewModel(
      */
     private val statusLoadInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /**
+     * 刷新被挡下时的"补跑"标记。
+     * 原来 [loadPriceDbStatus] 撞到 [statusLoadInFlight] 就直接 return，把这次刷新丢掉：
+     * 检测写库会先触发一次行数变化刷新（此时还在跑），检测结束后 finally 的那次刷新正好被这次
+     * 顶掉 → 界面停在检测前的快照（典型症状：点了立即更新/重新校驗，同步流水还是空的）。
+     */
+    private val statusReloadPending = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** 状态刷新的连续失败次数：用于区分"冷启动 DB 未就绪"这类瞬态失败和真失败（见 loadPriceDbStatus）。 */
     private var statusFailCount = 0
 
@@ -269,7 +352,11 @@ class SettingsViewModel(
      * 设置页只在 [PriceDbStatus.statsLoaded] 为真时才渲染这张卡，所以外面看不到"先画空壳再补数据"。
      */
     fun loadPriceDbStatus() {
-        if (!statusLoadInFlight.compareAndSet(false, true)) return
+        if (!statusLoadInFlight.compareAndSet(false, true)) {
+            // 已经有一次刷新在跑：记下来，等它收尾后立刻补跑一次，别吞掉这次请求
+            statusReloadPending.set(true)
+            return
+        }
         viewModelScope.launch {
             try {
                 loadPriceDbHeavy(loadPriceDbLight())
@@ -295,6 +382,8 @@ class SettingsViewModel(
             } finally {
                 // 无论成功/取消/异常都释放，否则一次异常会让状态永久不再刷新
                 statusLoadInFlight.set(false)
+                // 期间有被挡下的刷新请求 → 补跑一次（只补一次，不会自激）
+                if (statusReloadPending.compareAndSet(true, false)) loadPriceDbStatus()
             }
         }
     }
@@ -423,6 +512,23 @@ class SettingsViewModel(
         // 取代原先「每个窗口一次 getByDate」的 N 次查询
         val presentDates = priceDao.distinctEffectiveDates()
         val presentDateSet = presentDates.toHashSet()
+        // 收录期数 + 最早生效日：同源于库内去重生效日，供设置卡主块「收录调价 N 期 · 起始至今」用。
+        // 不复用 adjustmentCount——那是「今年已发生的权威窗口数」，与起始日期不同口径，
+        // 拿它配一个跨年起始日会自相矛盾（如「23 期 · 2024-03 至今」）。
+        val collectedPeriods = presentDates.size
+        val earliestDate = presentDates.minOrNull() ?: ""
+        // —— 设置卡主块的年度口径 ——
+        // 年份跟着数据走：取库内最新生效日所属的年份。跨年但新年还没有第一轮调价时，
+        // 这里仍然是上一年，主块继续显示上一年完整年度，而不是空成「0/0 期」。
+        // 库为空才回退到日历上的今天所属年份（此时主块本身就是空态）。
+        val mainYear = presentDates.maxOrNull()?.take(4) ?: light.todayStr.take(4)
+        val mainYearDates = presentDates.filter { it.startsWith(mainYear) }
+        val mainPeriods = mainYearDates.size
+        // 分母：该年**全年**窗口总数（含未来窗口），不是「已发生」——理由见 PriceDbStatus.mainWindowTotal。
+        // 跨年后旧年日历已作废，取不到就退化为 0，主块只报「已收 N 期」不硬凑比例。
+        val mainWindowTotal = light.windowDates.count { it.startsWith(mainYear) }
+        val mainFirstMonth = mainYearDates.minOrNull()?.take(7) ?: ""
+        val mainLastMonth = mainYearDates.maxOrNull()?.take(7) ?: ""
         // 调价次数：优先取"权威调价窗口日历"中今年已发生的窗口日数（含搁浅窗口），
         // 窗口日历为空时才回退库内去重生效日期数
         //（DISTINCT effectiveDate 会被降级假生效日污染，不可作为调价次数口径）
@@ -473,11 +579,12 @@ class SettingsViewModel(
         var strandedKeptPrice: String? = null
         // 生效日只算一次：UI 展示（「11-13 起生效」）与查库（w1Eff）共用同一口径
         val adjustWindowEffectiveDate: String? = light.adjustWindowEffectiveDate
+        // 默认省：窗口判定与卡面价格区共用（不同省份/油号价格各不相同，
+        // 不能用"任意省任一油号"的记录，否则会显示其他省的价格，如 8.57 vs 广东 8.63）。
+        val home = settings.defaultProvince.first().takeIf { it in OilPriceDbSyncer.PROVINCES } ?: "广东"
         if (adjustWindowDate != null) {
-            // W1 窗口调价判定（跟随 App 默认省 + 92号汽油——不同省份/油号价格
-            // 各不相同，不能用"任意省任一油号"的记录，否则会显示其他省的价格，如 8.57 vs 广东 8.63）。
+            // W1 窗口调价判定（跟随 App 默认省 + 92号汽油）。
             // 库内记录生效日 = 窗口日 + 1（窗口 24 时生效），故查「窗口日+1」。
-            val home = settings.defaultProvince.first().takeIf { it in OilPriceDbSyncer.PROVINCES } ?: "广东"
             val w1Eff = adjustWindowEffectiveDate ?: adjustWindowDate
             val w1Row = priceDao.getPrice(home, "92号汽油", w1Eff)
             when {
@@ -514,12 +621,33 @@ class SettingsViewModel(
 
         // 版本号已在轻阶段算好，这里不再重复推演
 
+        // —— 卡面价格区（92 / 95 双档）——
+        // 口径是「当前生效价」：本窗口确实调价 → 用该窗口价并给出涨跌；
+        // 本窗口搁浅 → 用维持的上一条价（不显示涨跌，搁浅没有"涨跌"可言）；
+        // 库里没有本窗口记录 → 退到最近一条价（缺数据由状态线单独提示）。
+        val quoteEff = adjustWindowEffectiveDate ?: adjustWindowDate
+        val quote92 = resolveGradeQuote(home, "92号汽油", quoteEff)
+        val quote95 = resolveGradeQuote(home, "95号汽油", quoteEff)
+
         _priceDbStatus.value = PriceDbStatus(
             latestDate = light.latest,
             total = light.total,
             provinceCount = provinceCount,
             gradeCount = gradeCount,
             adjustmentCount = adjustmentCount,
+            collectedPeriods = collectedPeriods,
+            earliestDate = earliestDate,
+            mainYear = mainYear,
+            mainPeriods = mainPeriods,
+            mainWindowTotal = mainWindowTotal,
+            mainFirstMonth = mainFirstMonth,
+            mainLastMonth = mainLastMonth,
+            quote92Price = quote92.price,
+            quote92Delta = quote92.delta,
+            quote95Price = quote95.price,
+            quote95Delta = quote95.delta,
+            syncHistory = parseSyncHistory(settings.priceDbHistory.first()),
+            eiaConfigured = settings.eiaApiKey.first().isNotBlank() && settings.eiaEnabled.first(),
             initialized = light.total > 0,
             lastPriceChangeDate = light.latest.ifBlank { null },
             lastWindowChecked = light.lastWindowChecked.ifBlank { null },
@@ -553,8 +681,37 @@ class SettingsViewModel(
         )
     }
 
-    /** 立即更新：真联网检查（force=true，绕过开关与 8h 节流） */
-    fun checkPriceDbNow() {
+    /** 卡面单价：当前生效价 + 相对上一条非搁浅记录的涨跌额（元/升） */
+    private data class GradeQuote(val price: String?, val delta: Double?)
+
+    /**
+     * 取某个油号的「当前生效价」：
+     * 1) 本窗口有调价记录（非搁浅）→ 该价，并与上一条非搁浅记录相减得出涨跌；
+     * 2) 本窗口是搁浅记录 → 取维持的上一条价（搁浅没有涨跌，delta 给 null，避免编一个数）；
+     * 3) 本窗口一条记录都没有 → 退到最近一条记录（缺数据由状态线单独提示，不在这里断言）。
+     */
+    private suspend fun resolveGradeQuote(
+        home: String,
+        grade: String,
+        windowEffectiveDate: String?,
+    ): GradeQuote {
+        val eff = windowEffectiveDate?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        } ?: return GradeQuote(null, null)
+        val row = runCatching { priceDao.getPrice(home, grade, eff.toString()) }.getOrNull()
+        if (row != null && !row.isStranded) {
+            val prev = runCatching {
+                priceDao.getLatestNonStranded(home, grade, eff.minusDays(1).toString())
+            }.getOrNull()
+            return GradeQuote(NumberFormat.measure(row.price), prev?.let { row.price - it.price })
+        }
+        val kept = runCatching {
+            priceDao.getLatestNonStranded(home, grade, eff.toString())
+        }.getOrNull()
+        return GradeQuote(kept?.let { NumberFormat.measure(it.price) }, null)
+    }
+
+    /** 立即更新：真联网检查（force=true，绕过开关与 8h 节流） */    fun checkPriceDbNow() {
         if (_priceDbUpdating.value) return
         _priceDbUpdating.value = true
         viewModelScope.launch {
