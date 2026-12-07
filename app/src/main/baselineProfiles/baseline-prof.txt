@@ -22150,7 +22150,7 @@ HSPLcom/llpop/koil/ui/navigation/Route$Main;->equals(Ljava/lang/Object;)Z
 HSPLcom/llpop/koil/ui/navigation/Route$Main;->hashCode()I
 HSPLcom/llpop/koil/ui/navigation/Route$Main;->toString()Ljava/lang/String;
 Lcom/llpop/koil/ui/navigation/Route$More;
-Lcom/llpop/koil/ui/navigation/Route$OilPriceDetail;
+Lcom/llpop/koil/ui/navigation/Route$PriceDbDiagnostics;
 Lcom/llpop/koil/ui/screen/ComposableSingletons$OverviewScreenKt;
 HSPLcom/llpop/koil/ui/screen/ComposableSingletons$OverviewScreenKt;-><clinit>()V
 HSPLcom/llpop/koil/ui/screen/ComposableSingletons$OverviewScreenKt;-><init>()V
@@ -22527,7 +22527,6 @@ PLcom/llpop/koil/ui/screen/SettingsRowsKt;->SettingRow$lambda$1(ZLjava/lang/Stri
 PLcom/llpop/koil/ui/screen/SettingsRowsKt;->SettingRow(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ZZLandroidx/compose/ui/graphics/vector/ImageVector;ZILandroidx/compose/runtime/Composer;II)V
 PLcom/llpop/koil/ui/screen/SettingsRowsKt;->SettingSwitchRow$lambda$0(Lkotlin/jvm/functions/Function2;Landroidx/compose/foundation/layout/RowScope;Landroidx/compose/runtime/Composer;I)Lkotlin/Unit;
 PLcom/llpop/koil/ui/screen/SettingsRowsKt;->SettingSwitchRow(Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
-PLcom/llpop/koil/ui/screen/SettingsRowsKt;->StatQuadItem(Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/vector/ImageVector;Ljava/lang/String;Ljava/lang/String;Landroidx/compose/runtime/Composer;II)V
 PLcom/llpop/koil/ui/screen/SettingsRowsKt;->getPriceDownColor()J
 PLcom/llpop/koil/ui/screen/SettingsRowsKt$$ExternalSyntheticLambda12;-><init>(ZLjava/lang/String;)V
 PLcom/llpop/koil/ui/screen/SettingsRowsKt$$ExternalSyntheticLambda12;->invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;

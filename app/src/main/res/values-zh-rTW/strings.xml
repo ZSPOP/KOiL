@@ -70,7 +70,7 @@
     <string name="koil_add_loc_cancel">取消</string>
 
     <!-- ===== 總覽頁 ===== -->
-    <string name="koil_ov_title">數據總覽</string>
+    <string name="koil_ov_title">加油數據</string>
     <string name="koil_range_all">全部</string>
     <string name="koil_range_year">今年</string>
     <string name="koil_range_6m">近6月</string>
@@ -236,8 +236,16 @@
     <string name="koil_set_section_price_db">油價資料庫</string>
     <string name="koil_pdb_provinces">省份</string>
     <string name="koil_pdb_grades">油號</string>
-    <string name="koil_pdb_adjustments">調價</string>
     <string name="koil_pdb_records">記錄</string>
+    <string name="koil_pdb_collected_adjustments">收錄調價</string>
+    <string name="koil_pdb_main_label_year">%1$s 調價</string>
+    <string name="koil_pdb_main_label_plain">收錄調價</string>
+    <string name="koil_pdb_main_empty">尚未收錄任何調價</string>
+    <string name="koil_pdb_main_range">%1$s → %2$s</string>
+    <string name="koil_pdb_main_count">已收 %1$d/%2$d 期</string>
+    <string name="koil_pdb_main_count_plain">已收 %1$d 期</string>
+    <string name="koil_pdb_period_unit">期</string>
+    <string name="koil_pdb_since">%1$s 至今</string>
     <string name="koil_pdb_update_now">立即更新</string>
     <string name="koil_set_data_io_title">匯出與備份</string>
     <string name="koil_set_data_io_sub">加油記錄、油價歷史與完整備份</string>
@@ -289,21 +297,103 @@
     </plurals>
     <string name="koil_msg_pdb_update_none">已核驗，無新增</string>
     <!-- 多源一致性（锚点/今日价来源快照） -->
-    <string name="koil_pdb_sync_sources">同步來源：%1$s</string>
     <string name="koil_pdb_not_checked">尚未檢測</string>
     <string name="koil_pdb_db_title_short">資料庫</string>
-    <string name="koil_pdb_line_adjusted">%1$s 起生效 · 92# ¥%2$s</string>
-    <string name="koil_pdb_line_stranded">%1$s 擱淺 · %2$s 起維持 ¥%3$s</string>
-    <string name="koil_pdb_line_stranded_short">%1$s 擱淺</string>
-    <string name="koil_pdb_line_missing">%1$s 視窗尚無紀錄 · 待補灌或核驗</string>
-    <string name="koil_pdb_countdown">%1$s 起調價 · 還有 %2$s</string>
+    <string name="koil_pdb_countdown">距 %1$s 調價 還有 %2$s</string>
     <string name="koil_pdb_countdown_today">今晚 24:00 調價視窗</string>
     <string name="koil_pdb_countdown_passed">本期視窗已開 · 等下一次發布</string>
+    <!-- 卡面狀態線三態 + 價格區標籤 -->
+    <string name="koil_pdb_state_fresh">資料庫已是最新 · %1$s</string>
+    <string name="koil_pdb_state_pending">%1$s 有新調價 · 尚未同步</string>
+    <string name="koil_pdb_state_stranded">本期擱淺 · 維持 %1$s 價</string>
+    <string name="koil_pdb_state_empty">資料庫未初始化 · 首次需灌庫</string>
+    <string name="koil_pdb_fuel_tag">%1$s 汽油</string>
+    <string name="koil_pdb_diag_entry">油庫詳情</string>
+    <string name="koil_pdb_diag_entry_sub">來源狀態·同步歷史·手動校驗</string>
+    <string name="koil_pdb_diag_entry_checked">最近檢查 %1$s</string>
+    <!-- 診斷與同步頁 -->
+    <string name="koil_pdb_diag_title">診斷與同步</string>
+    <string name="koil_pdb_diag_meta">上次檢查 %1$s · 版本 %2$s</string>
+    <string name="koil_pdb_diag_sources">來源</string>
+    <string name="koil_pdb_diag_recent">最近同步</string>
+    <string name="koil_pdb_diag_anchor">錨點價源</string>
+    <string name="koil_pdb_diag_anchor_sub">省份調價錨點</string>
+    <string name="koil_pdb_diag_today">今日價源</string>
+    <string name="koil_pdb_diag_today_sub">當日掛牌價</string>
+    <string name="koil_pdb_diag_crude">原油源（EIA）</string>
+    <string name="koil_pdb_diag_crude_on">已設定 · 僅作參考</string>
+    <string name="koil_pdb_diag_crude_off">未設定 · 已降級騰訊源</string>
+        <!-- 卡底通道行：兩個源各自通不通，短詞不斷行 -->
+    <string name="koil_pdb_ch_anchor">錨點源</string>
+    <string name="koil_pdb_ch_today">掛牌價源</string>
+    <string name="koil_pdb_ch_ok">正常</string>
+    <string name="koil_pdb_ch_lag">滯後</string>
+    <string name="koil_pdb_ch_off">不可用</string>
+<string name="koil_pdb_diag_recheck">重新校驗</string>
+    <string name="koil_pdb_diag_record_done">已檢查 · 無變化</string>
+    <string name="koil_pdb_diag_empty">暫無同步記錄</string>
+    <!-- 最近同步流水：每條壓成一行，時間在左列，結論不超過一屏寬 -->
+            <!-- 來源卡：右上角總健康度 + 人話副標題（不露介面網域） -->
+    <string name="koil_pdb_src_sum">%1$d/%2$d 正常</string>
+    <string name="koil_pdb_src_anchor_eff">全省調價錨點 · %1$s 生效</string>
+    <string name="koil_pdb_src_anchor_plain">全省調價錨點</string>
+    <string name="koil_pdb_src_today">掛牌價 · 今日已更新</string>
+    <string name="koil_pdb_src_today_lag">掛牌價 · 滯後待重試</string>
+    <string name="koil_pdb_diag_next">下次調價 %1$s</string>
+<string name="koil_pdb_diag_ver">版本 %1$s</string>
+<string name="koil_pdb_hist_unchanged">已核對至 %1$s · 無變化</string>
+    <string name="koil_pdb_hist_none">已核驗 · 無新增</string>
+    <string name="koil_pdb_hist_updated">已更新 %1$d 條</string>
+    <string name="koil_pdb_hist_updated_partial">已更新 %1$d 條 · %2$d 省失敗</string>
+    <string name="koil_pdb_hist_stranded">%1$s 擱淺 · 維持</string>
+    <string name="koil_pdb_hist_window_day">視窗日 %1$s · 待生效</string>
+    <string name="koil_pdb_hist_lagging">數據源滯後 · 待重試</string>
+    <string name="koil_pdb_hist_repaired">已修正 %1$d 條</string>
+    <string name="koil_pdb_hist_unconfirmed">暫無法確認 · 維持</string>
+    <string name="koil_pdb_hist_already">本視窗已調價</string>
+        <!-- 流水成兩列：左邊「做了什麼」、右邊「結論」，兩者頂到行兩端，橫向不再留一大片空 -->
+    <string name="koil_pdb_hs_l_ok">已核驗</string>
+    <string name="koil_pdb_hs_r_new">無新增</string>
+    <string name="koil_pdb_hs_l_busy">同步</string>
+    <string name="koil_pdb_hs_r_busy">進行中</string>
+    <string name="koil_pdb_hs_l_auto_off">自動更新</string>
+    <string name="koil_pdb_hs_r_auto_off">已關閉</string>
+    <string name="koil_pdb_hs_l_throttle">節流</string>
+    <string name="koil_pdb_hs_r_throttle">%1$d 小時</string>
+    <string name="koil_pdb_hs_l_locate">定位</string>
+    <string name="koil_pdb_hs_r_no_province">未設定省份</string>
+    <string name="koil_pdb_hs_l_fetch">抓取</string>
+    <string name="koil_pdb_hs_r_failed">失敗</string>
+    <string name="koil_pdb_hs_l_source">數據源</string>
+    <string name="koil_pdb_hs_r_lag">滯後</string>
+    <string name="koil_pdb_hs_r_repaired_n">修正 %1$d 條</string>
+    <string name="koil_pdb_hs_l_confirm">核驗</string>
+    <string name="koil_pdb_hs_r_unconfirmed">暫未能確認</string>
+    <string name="koil_pdb_hs_l_window">視窗 %1$s</string>
+    <string name="koil_pdb_hs_r_window">待生效</string>
+    <string name="koil_pdb_hs_l_stranded">%1$s 擱淺</string>
+    <string name="koil_pdb_hs_r_stranded">維持</string>
+    <string name="koil_pdb_hs_l_checked">已核對至 %1$s</string>
+    <string name="koil_pdb_hs_r_unchanged">無變化</string>
+    <string name="koil_pdb_hs_l_repaired">修正</string>
+    <string name="koil_pdb_hs_r_repaired">%1$d 條</string>
+    <string name="koil_pdb_hs_l_already">本視窗</string>
+    <string name="koil_pdb_hs_r_already">已調價</string>
+    <string name="koil_pdb_hs_l_updated">更新</string>
+    <string name="koil_pdb_hs_r_updated">%1$d 條</string>
+    <string name="koil_pdb_hs_r_updated_partial">%1$d 條 · %2$d 省失敗</string>
+<string name="koil_pdb_hist_busy">同步進行中</string>
+    <string name="koil_pdb_hist_throttled">節流 %1$d 小時</string>
+    <string name="koil_pdb_hist_auto_off">自動更新已關</string>
+    <string name="koil_pdb_hist_no_province">未定位省份</string>
+    <string name="koil_pdb_hist_fetch_failed">抓取失敗</string>
+    <string name="koil_pdb_hist_failed">失敗：%1$s</string>
+    <string name="koil_pdb_badge_ok">正常</string>
+    <string name="koil_pdb_badge_lag">滯後 1 天</string>
+    <string name="koil_pdb_badge_off">未設定</string>
     <string name="koil_pdb_dur_dh">%1$d 天 %2$d 時</string>
     <string name="koil_pdb_dur_hm">%1$d 時 %2$d 分</string>
     <string name="koil_pdb_dur_m">%1$d 分</string>
-    <string name="koil_pdb_checked">最近檢查 %1$s</string>
-    <string name="koil_pdb_yesterday">昨天 %1$s</string>
 
     <!-- 上次核对结论（结构化 PriceDbOutcome 的展示文案） -->
     <string name="koil_pdb_outcome_no_province">核對失敗：省份清單為空</string>
@@ -323,6 +413,8 @@
     <string name="koil_pdb_outcome_no_new_records">沒有新記錄需要入庫</string>
     <string name="koil_pdb_outcome_failed">核對失敗：%1$s</string>
     <string name="koil_pdb_auto_short">自動更新</string>
+    <string name="koil_pdb_auto_sub_on">每 8 小時自動更新一次</string>
+    <string name="koil_pdb_auto_sub_off">自動更新已關閉</string>
     <string name="koil_pdb_detail_title">調價記錄</string>
     <string name="koil_pdb_detail_empty">暫無調價記錄</string>
     <string name="koil_pdb_latest_price">最新價格</string>
@@ -585,3 +677,4 @@
     <string name="koil_sync_cloud_config_sub">配置雲端位址、帳號及同步密碼</string>
     <string name="koil_sync_badge_unverified">未驗證</string>
 </resources>
+

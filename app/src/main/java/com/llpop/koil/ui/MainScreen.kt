@@ -21,7 +21,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import com.llpop.koil.ui.navigation.Route
@@ -59,7 +58,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import kotlinx.coroutines.flow.drop
 import com.llpop.koil.R
 import com.llpop.koil.data.settings.AppSettings
-import com.llpop.koil.ui.component.BlurredBar
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.rememberAppPageInsets
 import com.llpop.koil.ui.component.LocalAppLocale
@@ -117,7 +115,6 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.llpop.koil.ui.component.effect.rememberKOiLGlassEdgeStrokeStatic
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import com.llpop.koil.ui.component.KOiLGlassShadow
 import com.llpop.koil.ui.component.KOiLIndicatorAlpha
 import com.llpop.koil.ui.component.rememberKOiLGlassMaterial
@@ -718,7 +715,7 @@ fun MainScreen(
                                                     SettingsScreen(
                                                         modifier = Modifier.fillMaxSize(),
                                                         bottomPadding = bottomPad,
-                                                        onOpenPriceDetail = { navigateSettings(Route.OilPriceDetail) },
+                                                        onOpenDiagnostics = { navigateSettings(Route.PriceDbDiagnostics) },
                                                         onOpenAbout = { navigateSettings(Route.About) },
                                                         onOpenMore = { navigateSettings(Route.More) },
                                                     )
@@ -751,7 +748,8 @@ fun MainScreen(
                                                                 onBack = { settingsDetailStack.clear() },
                                                                 embedded = true,
                                                             )
-                                                            Route.OilPriceDetail -> OilPriceDetailScreen(
+                                                            // 明细与诊断已并成一页，右栏只剩这一个二级页
+                                                            Route.PriceDbDiagnostics -> OilPriceDetailScreen(
                                                                 onBack = { settingsDetailStack.clear() },
                                                                 embedded = true,
                                                             )
@@ -779,7 +777,7 @@ fun MainScreen(
                                             SettingsScreen(
                                                 modifier = contentModifier,
                                                 bottomPadding = bottomPad,
-                                                onOpenPriceDetail = { nav.push(Route.OilPriceDetail) },
+                                                onOpenDiagnostics = { nav.push(Route.PriceDbDiagnostics) },
                                                 onOpenAbout = { nav.push(Route.About) },
                                                 onOpenMore = { nav.push(Route.More) },
                                             )
@@ -797,7 +795,8 @@ fun MainScreen(
                 entry<Route.MonthDetail>(swipeDismiss = swipeDismiss) { detail ->
                     MonthDetailScreen(monthKey = detail.monthKey, onBack = { nav.pop() })
                 }
-                entry<Route.OilPriceDetail>(swipeDismiss = swipeDismiss) {
+                // 明细与诊断同一个页面（原 Route.OilPriceDetail 已并入这里）
+                entry<Route.PriceDbDiagnostics>(swipeDismiss = swipeDismiss) {
                     OilPriceDetailScreen(onBack = { nav.pop() })
                 }
                 entry<Route.More>(swipeDismiss = swipeDismiss) {

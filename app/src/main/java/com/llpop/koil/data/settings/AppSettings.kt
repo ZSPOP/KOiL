@@ -82,6 +82,10 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_DB_AUTO_UPDATE = booleanPreferencesKey("KOiL-price-db-auto-update")
         private val KEY_DEVIATION_THRESHOLD = doublePreferencesKey("KOiL-deviation-threshold")
         private val KEY_PRICE_DB_CACHE = stringPreferencesKey("KOiL-price-db-cache")
+        /** 最近几条同步流水（JSON 数组，最新在前，最多 [PRICE_DB_HISTORY_MAX] 条），诊断页用 */
+        private val KEY_PRICE_DB_HISTORY = stringPreferencesKey("KOiL-price-db-history")
+        /** 诊断页保留的同步流水条数 */
+        const val PRICE_DB_HISTORY_MAX = 5
         // ---- 油价库同步状态（对齐 Web 端 appConfig 的 koil_price_* 键）----
         private val KEY_PRICE_DB_LAST_CHECK_AT = longPreferencesKey("KOiL-price-db-last-check-at")
 
@@ -411,6 +415,32 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_CACHE] ?: "" }
     suspend fun setPriceDbCache(message: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_CACHE] = message }
+    }
+
+    /**
+     * 最近同步流水（JSON 数组字符串，最新在前）。只在「诊断与同步」页展示，
+     * 与 [priceDbCache] 分开存：cache 是"上一次结论"的单值，流水要保留几条做上下文。
+     */
+    val priceDbHistory: Flow<String> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_HISTORY] ?: "" }
+
+    /** 追加一条同步流水：新条目插到最前，超出上限截断。record 由 Syncer 编码。 */
+    suspend fun appendPriceDbHistory(record: String, max: Int = PRICE_DB_HISTORY_MAX) {
+        context.KOiLDataStore.edit { prefs ->
+            val current = prefs[KEY_PRICE_DB_HISTORY]?.let { raw ->
+                runCatching {
+                    org.json.JSONArray(raw)
+                }.getOrNull()
+            } ?: org.json.JSONArray()
+            val next = org.json.JSONArray()
+            // 必须 put 成 JSON 对象：直接 put(String) 会把 record 原样当字符串塞进数组，
+            // 读的时候 optJSONObject 拿到 null，整条流水就被静默跳过了（历史上的"一直没记录"）
+            next.put(runCatching { org.json.JSONObject(record) }.getOrElse { record })
+            for (i in 0 until minOf(current.length(), max - 1)) {
+                next.put(current.optString(i))
+            }
+            prefs[KEY_PRICE_DB_HISTORY] = next.toString()
+        }
     }
 
     // ---- 油价库同步状态（对齐 Web appConfig：koil_price_last_check_at 等）----

@@ -15,11 +15,13 @@ sealed interface Route : NavKey {
      * 三个入口落到同一页：首页本月/上月油费栏、数据页月度索引行、每月 1 日的油费月报通知。
      */
     data class MonthDetail(val monthKey: String) : Route
-    data object OilPriceDetail : Route
+    /** 油价库「诊断与同步」：来源明细 + 最近同步流水 + 测试/校验动作 */
+    data object PriceDbDiagnostics : Route
     data object About : Route
     data object More : Route
 }
 
 /** 设置页右栏承载的二级页：宽屏双栏时压在右栏栈里，单栏时整页压栈。 */
 val Route.isSettingsPaneRoute: Boolean
-    get() = this is Route.OilPriceDetail || this is Route.About || this is Route.More
+    get() = this is Route.PriceDbDiagnostics ||
+        this is Route.About || this is Route.More
