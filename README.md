@@ -93,7 +93,7 @@ KOiL 是一个本地优先的 Android 记账应用：记录每次加油的金额
 | 层 | 选型 |
 |---|---|
 | 语言 | Kotlin 2.5.0 |
-| UI | Jetpack Compose 1.13.0 + Miuix 0.9.5-rc04 |
+| UI | Jetpack Compose 1.13.0 + Miuix 0.9.5-rc05 |
 | 架构 | 单模块 MVVM + Repository，Koin 4.2.2 |
 | 本地存储 | Room 2.8.5 + DataStore |
 | 网络 | Ktor 3.6.2 |
