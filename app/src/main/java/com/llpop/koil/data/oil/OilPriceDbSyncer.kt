@@ -184,11 +184,17 @@ class OilPriceDbSyncer(
             }
             settings.setPriceDbCache(result.outcome.encode())
             // 诊断页流水：与 cache 同源，额外保留几条做上下文（失败路径在下面的 catch 里另记）
+            // 流水带上本轮实际命中的「今日价」源：三行全写「數據源」的话，
+            // 用户只知道"有个源滞后"，永远不知道是哪个。快照在上面的分支里刚写过，读到的就是本轮。
+            val historySource = runCatching {
+                OilPriceSourceSnapshot.parse(settings.priceDbLastSources.first(), OilPriceSourceSnapshot.KEY_LIVE).name
+            }.getOrNull()
             runCatching {
                 settings.appendPriceDbHistory(
                     org.json.JSONObject()
                         .put("ts", now)
                         .put("o", result.outcome.encode())
+                        .put("src", historySource ?: "")
                         .toString(),
                 )
             }.onFailure { Log.w("KOiL", "append price db history failed: $it") }
@@ -292,7 +298,7 @@ class OilPriceDbSyncer(
 
         if (!samplePrimary.success && !sampleSecondary.success) {
             // 早退也要写快照，否则设置页"多源一致性"会一直停在上一轮的旧值
-            settings.setPriceDbLastSources("锚点:— · 今日价:不可用")
+            settings.setPriceDbLastSources(OilPriceSourceSnapshot.encode(null, null, null))
             return OilPriceSyncResult(
                 success = false,
                 outcome = PriceDbOutcome.FetchFailed(
@@ -327,7 +333,9 @@ class OilPriceDbSyncer(
             val lagAnchor = settings.priceDbLastAnchorSource.first().ifBlank { "—" }
             val lagLiveSrc = listOf(samplePrimary, sampleSecondary)
                 .firstOrNull { it.success }?.data?.firstOrNull()?.source ?: "—"
-            settings.setPriceDbLastSources("锚点:$lagAnchor · 今日价:$lagLiveSrc（date 滞后）")
+            // 快照带日期：设置页据此判「这个通道是不是今天的数据」，
+            // 不再靠"名字在不在"猜——名字在、日期旧，正该是黄灯
+            settings.setPriceDbLastSources(OilPriceSourceSnapshot.encode(lagAnchor, lagLiveSrc, lagDate))
             return OilPriceSyncResult(
                 success = true,
                 outcome = PriceDbOutcome.SourceLagging(lagDate, repaired),
@@ -347,7 +355,7 @@ class OilPriceDbSyncer(
         //（原实现写死 "今日价:abapi"，接实时源后会误导用户以为价还来自滞后源）
         val liveSourceLabel = sampleLive.data.firstOrNull()?.source?.takeIf { it.isNotBlank() } ?: "—"
         val anchorSrc = settings.priceDbLastAnchorSource.first().ifBlank { "—" }
-        settings.setPriceDbLastSources("锚点:$anchorSrc · 今日价:$liveSourceLabel")
+        settings.setPriceDbLastSources(OilPriceSourceSnapshot.encode(anchorSrc, liveSourceLabel, sampleLive.updateDate))
 
         val latestRow = priceDao.getNewest(sampleProvince, sampleItem.gradeLabel)
         val latestPrice = latestRow?.price

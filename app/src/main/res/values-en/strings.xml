@@ -316,6 +316,7 @@
     <string name="koil_pdb_diag_entry">Fuel database</string>
     <string name="koil_pdb_diag_entry_sub">Sources · history · recheck</string>
     <string name="koil_pdb_diag_entry_checked">Last check %1$s</string>
+    <string name="koil_pdb_diag_entry_checked_skipped">Check skipped · %1$s</string>
     <!-- Diagnostics & sync page -->
     <string name="koil_pdb_diag_title">Diagnostics &amp; sync</string>
     <string name="koil_pdb_diag_meta">Checked %1$s · version %2$s</string>
@@ -334,6 +335,8 @@
     <string name="koil_pdb_ch_ok">OK</string>
     <string name="koil_pdb_ch_lag">Lagging</string>
     <string name="koil_pdb_ch_off">Unavailable</string>
+    <string name="koil_pdb_ch_unknown">Unchecked</string>
+    <string name="koil_pdb_ch_src_fmt">(%1$s)</string>
 <string name="koil_pdb_diag_recheck">Re-verify</string>
     <string name="koil_pdb_diag_record_done">Checked · no change</string>
     <string name="koil_pdb_diag_empty">No sync history yet</string>
