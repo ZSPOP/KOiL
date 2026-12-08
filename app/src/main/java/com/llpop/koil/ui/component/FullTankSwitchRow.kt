@@ -23,7 +23,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -31,6 +30,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 
 /**
  * 「本次加满（跳枪）」开关行：录入页 / 编辑弹窗 / 补录弹窗三处共用。
@@ -102,7 +102,7 @@ fun FullTankSwitchRow(
                     Text(
                         text = stringResource(R.string.koil_add_full_tank_hint),
                         fontSize = KOiLType.CaptionLarge,
-                        lineHeight = 15.sp,
+                        lineHeight = KOiLLineHeight.Line15,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
                 }

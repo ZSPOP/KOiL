@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
@@ -119,6 +118,7 @@ import com.llpop.koil.ui.component.KOiLGlassShadow
 import com.llpop.koil.ui.component.KOiLIndicatorAlpha
 import com.llpop.koil.ui.component.rememberKOiLGlassMaterial
 import com.llpop.koil.ui.component.rememberGlassActive
+import com.llpop.koil.ui.theme.KOiLType
 
 /**
  * 主界面：三 Tab（录入 / 总览 / 设置）+ 底部导航 + 主题三档。
@@ -763,7 +763,7 @@ fun MainScreen(
                                                             ) {
                                                                 Text(
                                                                     text = stringResource(R.string.koil_settings_select_item),
-                                                                    fontSize = 15.sp,
+                                                                    fontSize = KOiLType.Subtitle,
                                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                                 )
                                                             }

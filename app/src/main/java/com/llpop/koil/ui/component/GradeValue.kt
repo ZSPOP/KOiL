@@ -41,7 +41,7 @@ internal fun gradeValueLabel(grade: String, price: Double?): AnnotatedString {
 
 /**
  * 输入框 / 选择框共用的表面底色，与 `GlassTextFieldDefaults` 的私有默认实现同公式：
- * 深色 `onBackground` 36/255 白、浅色 15/255 白。
+ * 深色 `onBackground` 26/255 白、浅色 24/255 白。
  *
  * 官方那个 `defaultBackgroundColor()` 是 private，项目里自己算一遍；
  * 否则选择框用 `secondaryContainer`、输入框用玻璃默认色，同屏并排时是两种灰。
@@ -51,5 +51,5 @@ internal fun gradeValueLabel(grade: String, price: Double?): AnnotatedString {
 internal fun fieldSurfaceColor(): Color {
     val scheme = MiuixTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
-    return scheme.onBackground.copy(alpha = if (isDark) 36f / 255f else 15f / 255f)
+    return scheme.onBackground.copy(alpha = if (isDark) 26f / 255f else 24f / 255f)
 }

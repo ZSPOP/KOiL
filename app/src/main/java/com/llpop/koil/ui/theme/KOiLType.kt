@@ -45,4 +45,42 @@ object KOiLType {
     val DisplayLarge = 21.sp
     /** 33sp：Hero 数字（首页油价主数字） */
     val Hero = 33.sp
+    /** 30sp：区块统计主读数（油价库年度较便宜月） */
+    val DisplayXLarge = 30.sp
+    /** 46sp：整页主读数（油价库「年内期数」） */
+    val DisplayXXLarge = 46.sp
+}
+
+/**
+ * 行高档位。
+ *
+ * 刻意与 [KOiLType] 分开，不按字号建映射：同一个字号在不同页面配过不同行高
+ * （`BodySmall` 有 15 与 16 两档、`CaptionLarge` 有 14 与 15 两档、`Body` 统一 18），
+ * 一旦按「字号 → 行高」推导就会悄悄改掉观感。这里按**值**收口，1:1 搬运，
+ * 只解决「同一个数字散在七八个文件里」这件事。
+ *
+ * 大数字那几档（31/32/60）是按字形实际高度给的，小于它 `Text` 会把字形底裁掉，
+ * 改之前先量字形。
+ */
+object KOiLLineHeight {
+    /** 13sp：10sp 角标的行高 */
+    val Line13 = 13.sp
+    /** 14sp：11sp 次要说明的紧凑行高 */
+    val Line14 = 14.sp
+    /** 15sp：11sp / 12sp 次要说明的行高 */
+    val Line15 = 15.sp
+    /** 16sp：12sp 辅助文案的行高 */
+    val Line16 = 16.sp
+    /** 17sp：12sp 长文案的行高 */
+    val Line17 = 17.sp
+    /** 18sp：13sp 正文的行高（多行说明、协议正文） */
+    val Line18 = 18.sp
+    /** 19sp：12sp 较宽行距的行高 */
+    val Line19 = 19.sp
+    /** 31sp：33sp Hero 数字的行高 */
+    val Line31 = 31.sp
+    /** 32sp：30sp 统计主读数的行高 */
+    val Line32 = 32.sp
+    /** 60sp：46sp 主读数的行高（按字形实际高度给，小一档会裁底） */
+    val Line60 = 60.sp
 }

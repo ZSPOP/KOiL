@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -94,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.data.update.UpdateChannelIssue
 import com.llpop.koil.data.update.updateChannelIssue
 import com.llpop.koil.data.update.UpdateChecker
@@ -298,7 +298,7 @@ fun SettingsScreen(
                                 Text(
                                     text = stringResource(R.string.koil_set_notify_denied),
                                     fontSize = KOiLType.CaptionLarge,
-                                    lineHeight = 14.sp,
+                                    lineHeight = KOiLLineHeight.Line14,
                                     color = KOiLColors.Warning,
                                     modifier = Modifier
                                         .padding(horizontal = KOiLSpace.CardInset)
@@ -643,7 +643,7 @@ fun SettingsScreen(
                         Text(
                             text = crashLogText,
                             fontSize = KOiLType.CaptionLarge,
-                            lineHeight = 14.sp,
+                            lineHeight = KOiLLineHeight.Line14,
                             color = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
                     }

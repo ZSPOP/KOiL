@@ -22,7 +22,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +53,7 @@ import com.llpop.koil.ui.screen.styleLabel
 import com.llpop.koil.ui.theme.FloatingBottomBarStyle
 import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import com.llpop.koil.ui.theme.PagerGestureMode
 import kotlin.math.roundToInt
@@ -242,7 +242,7 @@ fun SettingsMoreScreen(
                                 Text(
                                     text = stringResource(R.string.koil_set_location_denied),
                                     fontSize = KOiLType.CaptionLarge,
-                                    lineHeight = 14.sp,
+                                    lineHeight = KOiLLineHeight.Line14,
                                     color = KOiLColors.Warning,
                                     modifier = Modifier
                                         .padding(horizontal = KOiLSpace.CardInset)

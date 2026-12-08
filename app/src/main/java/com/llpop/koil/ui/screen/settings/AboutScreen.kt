@@ -53,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.BuildConfig
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.KOiLGlassDialog
@@ -117,6 +116,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.ui.text.style.TextOverflow
 import com.llpop.koil.ui.component.ACTION_WIDTH_FRACTION
@@ -708,7 +708,7 @@ private fun AboutContent(
                     Text(
                         text = stringResource(bodyRes),
                         fontSize = KOiLType.BodySmall,
-                        lineHeight = 19.sp,
+                        lineHeight = KOiLLineHeight.Line19,
                         color = colorScheme.onBackgroundVariant,
                     )
                     Spacer(Modifier.height(14.dp))

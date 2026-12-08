@@ -38,6 +38,7 @@ import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.flow.first
 import org.koin.core.context.GlobalContext
+import com.llpop.koil.ui.theme.KOiLType
 
 /**
  * 桌面小组件：本月油费 + 当前 92# 价格 + 「记一笔」。
@@ -120,12 +121,12 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = snapshot.monthLabel,
-                style = TextStyle(color = secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = secondary, fontSize = KOiLType.BodySmall, fontWeight = FontWeight.Medium),
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             Text(
                 text = snapshot.priceText ?: context.getString(R.string.koil_widget_price_none),
-                style = TextStyle(color = secondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = secondary, fontSize = KOiLType.BodySmall, fontWeight = FontWeight.Medium),
             )
         }
         Spacer(modifier = GlanceModifier.size(6.dp))
@@ -137,7 +138,7 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
                 text = snapshot.totalText ?: context.getString(R.string.koil_widget_total_none),
                 style = TextStyle(
                     color = if (snapshot.totalText != null) primary else secondary,
-                    fontSize = if (snapshot.totalText != null) 26.sp else 15.sp,
+                    fontSize = if (snapshot.totalText != null) WidgetTotalSize else KOiLType.Subtitle,
                     fontWeight = FontWeight.Bold,
                 ),
             )
@@ -152,7 +153,7 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
             ) {
                 Text(
                     text = context.getString(R.string.koil_widget_add),
-                    style = TextStyle(color = onAccent, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = onAccent, fontSize = KOiLType.BodySmall, fontWeight = FontWeight.Medium),
                 )
             }
         }
@@ -163,3 +164,11 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot) {
 class MonthSpendWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MonthSpendWidget()
 }
+
+/**
+ * 小组件主数字字号。
+ *
+ * 不进 [com.llpop.koil.ui.theme.KOiLType]：小组件是 RemoteViews 里的独立版面，
+ * 字号要按桌面格子的实际高度定，和 App 内字阶不是同一套约束。
+ */
+private val WidgetTotalSize = 26.sp

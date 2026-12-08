@@ -68,6 +68,7 @@ import top.yukonga.miuix.kmp.utils.pressable
 import java.util.Locale
 import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
 
 
@@ -430,7 +431,7 @@ internal fun PriceDbSection(
                                     text = buildAnnotatedString {
                                         withStyle(
                                             SpanStyle(
-                                                fontSize = 46.sp,
+                                                fontSize = KOiLType.DisplayXXLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                                 // 46sp 数字的自然行高约 53.5sp，行高取 54sp 才不裁字形底
                                                 letterSpacing = (-0.8).sp,
@@ -446,7 +447,7 @@ internal fun PriceDbSection(
                                     },
                                     // 行高按字形实际高度给（46sp 的系统字体行高约 60sp）：
                                     // 小于它时 Text 仍会按行高取高、把字形底裁掉。
-                                    lineHeight = 60.sp,
+                                    lineHeight = KOiLLineHeight.Line60,
                                 )
                             }
                             // 行 3：起止月份贴左、「已收 N/M」贴右 —— 两段分列两端，
@@ -537,7 +538,7 @@ internal fun PriceDbSection(
                             Text(
                                 text = presentation.text,
                                 fontSize = KOiLType.BodySmall,
-                                lineHeight = 15.sp,
+                                lineHeight = KOiLLineHeight.Line15,
                                 color = KOiLColors.OutcomeWarning,
                             )
                         }
@@ -717,9 +718,9 @@ private fun FuelQuoteColumn(
             )
             Text(
                 text = price ?: "--",
-                fontSize = 30.sp,
+                fontSize = KOiLType.DisplayXLarge,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 32.sp,
+                lineHeight = KOiLLineHeight.Line32,
                 letterSpacing = (-0.5).sp,
                 color = MiuixTheme.colorScheme.onBackground,
                 maxLines = 1,
