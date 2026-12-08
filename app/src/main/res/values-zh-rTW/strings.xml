@@ -83,6 +83,10 @@
     <plurals name="koil_ov_month_summary">
     <item quantity="other">%1$d筆 · 共 ¥%2$s · %3$sL</item>
     </plurals>
+    <string name="koil_ov_year_title">%1$d 年</string>
+    <plurals name="koil_ov_year_summary">
+    <item quantity="other">%1$d 個月 · ¥%2$s</item>
+    </plurals>
     <string name="koil_ov_first_tag">首次記錄</string>
     <string name="koil_ov_detail_this">本區間</string>
     <string name="koil_ov_detail_avg">近%1$d次均值</string>

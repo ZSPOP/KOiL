@@ -84,6 +84,11 @@
     <item quantity="one">%1$d record · ¥%2$s · %3$sL</item>
     <item quantity="other">%1$d records · ¥%2$s · %3$sL</item>
     </plurals>
+    <string name="koil_ov_year_title">%1$d</string>
+    <plurals name="koil_ov_year_summary">
+    <item quantity="one">%1$d month · ¥%2$s</item>
+    <item quantity="other">%1$d months · ¥%2$s</item>
+    </plurals>
     <string name="koil_ov_first_tag">First record</string>
     <string name="koil_ov_detail_this">Interval</string>
     <string name="koil_ov_detail_avg">Avg of last %1$d</string>

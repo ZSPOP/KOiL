@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.computedStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.llpop.koil.util.AppClock
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.CardItem
 import com.llpop.koil.ui.component.CardSegment
@@ -58,10 +60,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
-import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import com.llpop.koil.ui.component.FullTankSwitchRow
 import com.llpop.koil.ui.component.KOiLDateField
 import com.llpop.koil.ui.component.KOiLFormSheet
@@ -119,12 +119,23 @@ fun OverviewScreen(
             .collect { showBackToTop = it }
     }
 
-    // 月分组只在 records 变化时重算，不每次重组都 groupBy
-    val monthGroups = remember(uiState.records) {
-        // take(7) 而非 substring(0, 7)：CSV/备份/历史数据可能混入短日期或空串，
-        // substring 会在组合期抛异常，导致总览页稳定复现地崩溃且用户无法自行恢复。
-        uiState.records.groupBy { it.record.reoilDate.take(7) }.toList()
+    // 年份 → 月份两级分组，只在 records 变化时重算，不每次重组都 groupBy。
+    // take(4)/take(7) 而非 substring：CSV/备份/历史数据可能混入短日期或空串，
+    // substring 会在组合期抛异常，导致总览页稳定复现地崩溃且用户无法自行恢复。
+    // 年份按字符串倒序排（yyyy 字典序等同时间序），空串/短日期排到最后。
+    val yearGroups = remember(uiState.records) {
+        uiState.records
+            .groupBy { it.record.reoilDate.take(4) }
+            .map { (yearKey, yearRecords) ->
+                yearKey to yearRecords.groupBy { it.record.reoilDate.take(7) }.toList()
+            }
+            .sortedByDescending { it.first }
     }
+    // 默认只展开今年（月索引一屏铺不下两年），用户点过的年份显式记 override；
+    // 页面级状态，不跨会话持久化——每次进总览都回到「今年展开、往年收起」这个默认。
+    val currentYearKey = remember { AppClock.today().year.toString() }
+    val yearExpandOverride = remember { mutableStateMapOf<String, Boolean>() }
+    fun isYearExpanded(yearKey: String) = yearExpandOverride[yearKey] ?: (yearKey == currentYearKey)
     // 趋势图以摘要卡内 sparkline 呈现，不设油号筛选胶囊——进入页面统一回「全部」
     LaunchedEffect(Unit) {
         if (uiState.trendGrade != "all") viewModel.setTrendGrade("all")
@@ -331,13 +342,26 @@ fun OverviewScreen(
             if (uiState.records.isEmpty()) {
                 item { EmptyHistoryBox(onAddClick = onNavigateToAdd) }
             } else {
-                items(items = monthGroups, key = { "month-${it.first}" }) { (monthKey, monthRecords) ->
-                    MonthIndexRow(
-                        monthKey = monthKey,
-                        summary = monthSummaryText(monthRecords),
-                        modifier = Modifier.padding(bottom = 12.dp),
-                        onClick = { onOpenMonth(monthKey) },
-                    )
+                yearGroups.forEach { (yearKey, months) ->
+                    item(key = "year-$yearKey") {
+                        YearHeaderRow(
+                            yearKey = yearKey,
+                            summary = yearSummaryText(months.flatMap { it.second }),
+                            expanded = isYearExpanded(yearKey),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                            onToggle = { yearExpandOverride[yearKey] = !isYearExpanded(yearKey) },
+                        )
+                    }
+                    if (isYearExpanded(yearKey)) {
+                        items(items = months, key = { "month-${it.first}" }) { (monthKey, monthRecords) ->
+                            MonthIndexRow(
+                                monthKey = monthKey,
+                                summary = monthSummaryText(monthRecords),
+                                modifier = Modifier.padding(bottom = 12.dp),
+                                onClick = { onOpenMonth(monthKey) },
+                            )
+                        }
+                    }
                 }
             }
         }
