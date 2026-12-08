@@ -84,6 +84,11 @@
     <plurals name="koil_ov_month_summary">
     <item quantity="other">%1$d条 · 共 ¥%2$s · %3$sL</item>
     </plurals>
+    <string name="koil_ov_year_title">%1$d年</string>
+    <plurals name="koil_ov_year_months">
+    <item quantity="other">已记录 %1$d 个月</item>
+    </plurals>
+    <string name="koil_ov_month_label">%1$d月</string>
     <string name="koil_ov_first_tag">首次记录</string>
     <string name="koil_ov_detail_this">本区间</string>
     <string name="koil_ov_detail_avg">近%1$d次均值</string>
@@ -272,6 +277,9 @@
     <string name="koil_set_crash_export_fail">导出失败，请重试</string>
     <string name="koil_set_crash_clear">清空</string>
     <string name="koil_set_crash_cleared">已清空</string>
+    <string name="koil_set_crash_position">%1$d / %2$d</string>
+    <string name="koil_set_crash_older">较早一条</string>
+    <string name="koil_set_crash_newer">较新一条</string>
     <string name="koil_set_restore">恢复备份</string>
     <string name="koil_import_tab_short_valid">有效</string>
     <string name="koil_import_tab_short_dup">重复</string>

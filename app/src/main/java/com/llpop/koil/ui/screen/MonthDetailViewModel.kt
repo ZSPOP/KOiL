@@ -34,6 +34,8 @@ data class MonthDetailUiState(
     val recentAvgMap: Map<Long, Pair<Double, Int>> = emptyMap(),
     val totalAmount: Double = 0.0,
     val totalOil: Double = 0.0,
+    /** 本月里程合计：按每条记录的 [RecordWithDerived.distance] 累加（与数据页同一口径） */
+    val totalDistance: Double = 0.0,
     val totalPayable: Double = 0.0,
     /** 首帧还没算完：不画空态，避免「暂无记录」闪一下再出列表 */
     val loading: Boolean = true,
@@ -87,6 +89,7 @@ class MonthDetailViewModel(
                 recentAvgMap = recentAvgMap,
                 totalAmount = slice.sumOf { it.record.actualAmount },
                 totalOil = slice.sumOf { it.record.oilAmount },
+                totalDistance = slice.sumOf { it.distance ?: 0.0 },
                 totalPayable = slice.sumOf { it.record.payableAmount },
                 loading = false,
             )

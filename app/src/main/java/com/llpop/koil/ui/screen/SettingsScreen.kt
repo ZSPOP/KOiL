@@ -6,6 +6,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,7 +68,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import com.llpop.koil.R
 import com.llpop.koil.data.sync.SyncConfig
-import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.GlassDialogTextButton
 import com.llpop.koil.ui.component.pageScrollModifiers
@@ -195,6 +199,9 @@ fun SettingsScreen(
         var showCrashDialog by remember { mutableStateOf(false) }
         var crashLogText by remember { mutableStateOf("") }
         var crashCount by remember { mutableIntStateOf(0) }
+        // 弹窗一次只显示一条崩溃（新→旧），crashIndex 指向当前这条
+        var crashEntries by remember { mutableStateOf<List<String>>(emptyList()) }
+        var crashIndex by remember { mutableIntStateOf(0) }
         val crashClearedText = stringResource(R.string.koil_set_crash_cleared)
         val crashExportOkText = stringResource(R.string.koil_set_crash_export_ok)
         val crashExportFailText = stringResource(R.string.koil_set_crash_export_fail)
@@ -446,6 +453,8 @@ fun SettingsScreen(
                 LaunchedEffect(showCrashDialog) {
                     crashLogText = withContext(Dispatchers.IO) { CrashReporter.readLogs(crashContext) }
                     crashCount = CrashReporter.countEntries(crashLogText)
+                    crashEntries = withContext(Dispatchers.IO) { CrashReporter.readEntries(crashContext) }
+                    crashIndex = 0
                 }
 
                 // ===== 资料与同步 =====
@@ -620,35 +629,17 @@ fun SettingsScreen(
         }
 
         if (showCrashDialog) {
-            KOiLGlassDialog(
+            // 崩溃日志改用 GlassBottomSheet（与补录、同步冲突等其余弹层同一个壳）：
+            // 正文自己限高滚动，操作条常驻底部，不用滚过整段堆栈才够到「清空 / 匯出」。
+            KOiLFormSheet(
                 show = true,
                 onDismissRequest = { showCrashDialog = false },
-                scrollable = true,
                 title = stringResource(R.string.koil_set_crash_log),
-                summary = if (crashCount > 0) {
-                    pluralStringResource(R.plurals.koil_set_crash_count, crashCount, crashCount)
-                } else {
-                    null
-                },
-            ) {
-                Column {
-                    if (crashLogText.isBlank()) {
-                        Text(
-                            text = stringResource(R.string.koil_set_crash_none),
-                            fontSize = KOiLType.Body,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    } else {
-                        // 日志原文（等宽观感：小号字 + 按行呈现；GlassDialog 的 scrollable 负责滚动）
-                        Text(
-                            text = crashLogText,
-                            fontSize = KOiLType.CaptionLarge,
-                            lineHeight = KOiLLineHeight.Line14,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap), modifier = Modifier.fillMaxWidth()) {
+                bottomAction = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         if (crashLogText.isNotBlank()) {
                             GlassDialogButton(
                                 onClick = {
@@ -656,6 +647,8 @@ fun SettingsScreen(
                                         CrashReporter.clear(crashContext)
                                         crashLogText = ""
                                         crashCount = 0
+                                        crashEntries = emptyList()
+                                        crashIndex = 0
                                         crashSnackbar(crashClearedText)
                                     }
                                 },
@@ -685,6 +678,89 @@ fun SettingsScreen(
                             )
                         }
                     }
+                },
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    if (crashLogText.isBlank() || crashEntries.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.koil_set_crash_none),
+                            fontSize = KOiLType.Body,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                    } else {
+                        // 一次只显示一条崩溃（新→旧），页内翻页；正文自己限高滚动
+                        val current = crashEntries.getOrNull(crashIndex.coerceIn(0, crashEntries.lastIndex))
+                            ?: crashLogText
+                        val entryScroll = rememberScrollState()
+                        LaunchedEffect(crashIndex) { entryScroll.scrollTo(0) }
+                        Text(
+                            // plurals 只能用 pluralStringResource：stringResource 只认 R.string，
+                            // 传 R.plurals 会直接 lint Error（ResourceType）
+                            text = pluralStringResource(
+                                R.plurals.koil_set_crash_count,
+                                crashEntries.size,
+                                crashEntries.size,
+                            ),
+                            fontSize = KOiLType.BodySmall,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScroll(entryScroll),
+                        ) {
+                            Text(
+                                text = current,
+                                fontSize = KOiLType.CaptionLarge,
+                                lineHeight = KOiLLineHeight.Line14,
+                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            )
+                        }
+                        // 翻页行：‹ 较早 · x / y · 较新 ›（列表新→旧，左箭头指向更早）
+                        if (crashEntries.size > 1) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                IconButton(
+                                    onClick = { crashIndex = (crashIndex + 1).coerceAtMost(crashEntries.lastIndex) },
+                                    enabled = crashIndex < crashEntries.lastIndex,
+                                ) {
+                                    Icon(
+                                        imageVector = KOiLIcons.ChevronBack,
+                                        contentDescription = stringResource(R.string.koil_set_crash_older),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.koil_set_crash_position,
+                                        crashIndex + 1,
+                                        crashEntries.size,
+                                    ),
+                                    fontSize = KOiLType.BodySmall,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                                IconButton(
+                                    onClick = { crashIndex = (crashIndex - 1).coerceAtLeast(0) },
+                                    enabled = crashIndex > 0,
+                                ) {
+                                    Icon(
+                                        imageVector = KOiLIcons.ChevronForward,
+                                        contentDescription = stringResource(R.string.koil_set_crash_newer),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }

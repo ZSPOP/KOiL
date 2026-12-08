@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.R
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.component.CardSegment
@@ -65,7 +64,6 @@ import com.llpop.koil.ui.component.LocalOnGlassSurface
 import com.llpop.koil.ui.component.GlassPopupOverlay
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import com.llpop.koil.ui.component.swipeToSwitchTab
-import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.BackNavigationIcon
 import com.llpop.koil.ui.component.CardItem
 import com.llpop.koil.ui.component.groupedCardItems
@@ -93,7 +91,6 @@ import com.llpop.koil.ui.component.KOiLSegmentedTabRow
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.rememberCapsuleBackdrop
 import com.llpop.koil.ui.component.KOiLPillChevron
-import com.llpop.koil.ui.component.KOiLSpace
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -109,8 +106,6 @@ private val DownColor = KOiLColors.PriceDown
 // 滚出视口后不再组合与绘制（原先整页一个 item，Lazy 虚拟化完全失效）
 private const val FILTER_KEY = "oil-price-detail-filter"
 private const val EMPTY_KEY = "oil-price-detail-empty"
-private const val SUMMARY_KEY = "oil-price-detail-summary"
-private const val TREND_KEY = "oil-price-detail-trend"
 private const val TIMELINE_KEY = "oil-price-detail-timeline"
 
 @Composable
@@ -419,94 +414,6 @@ KOiLScreenScaffold(
             }
             }
         } else {
-            item(key = SUMMARY_KEY) {
-            // —— 涨跌汇总卡：两行（最新价与净涨跌 / 调价次数统计）合成一段卡片 ——
-            // 别再拆成上下两段：分段拼接会在接缝处漏出一条贯穿卡片全宽的浅线
-            // （两段各自 squircleSurface 抗锯齿的结果），它盖住真正的分割线，
-            // 看起来就像「分割线顶到了卡片两边」。合并成单段后接缝不存在，
-            // 分割线按行内边距内缩，与单元格文字左右对齐。
-            CardSegment(
-                isFirst = true,
-                isLast = true,
-                outerBottomPadding = 12.dp,
-                glass = true,
-            ) {
-                // 水平内距交给容器（与数据页一致）：线本身不写水平内距，跟着容器走
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = KOiLSpace.CardInset),
-                ) {
-                    // —— 第一行：最新价格（前，大号突出）+ 今年净涨跌（后）——
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                    ) {
-                        SummaryCell(
-                            modifier = Modifier.weight(1f),
-                            label = stringResource(R.string.koil_pdb_latest_price),
-                            value = state.latestPrice?.let { "¥${NumberFormat.measure(it)}" } ?: "--",
-                            valueColor = MiuixTheme.colorScheme.onBackground,
-                        )
-                        SummaryCell(
-                            modifier = Modifier.weight(1f),
-                            label = stringResource(R.string.koil_pdb_net_change),
-                            value = if (state.netChange >= 0) {
-                                stringResource(R.string.koil_pdb_net_up, state.netChange)
-                            } else {
-                                stringResource(R.string.koil_pdb_net_down, -state.netChange)
-                            },
-                            valueColor = if (state.netChange >= 0) UpColor else DownColor,
-                        )
-                    }
-                    // 两格（最新价 / 净涨跌）与三格（上调 / 下调 / 搁浅）之间的分割线：
-                    // 水平内缩由上面的 Column 给（与数据页的分割线同一套用法）。
-                    KOiLHorizontalDivider()
-                    // —— 第二行：上调次数 / 下调次数 / 搁浅次数 ——
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                    ) {
-                        SummaryCell(
-                            modifier = Modifier.weight(1f),
-                            label = stringResource(R.string.koil_pdb_up_count),
-                            value = stringResource(R.string.koil_pdb_count_times, state.upCount),
-                            valueColor = UpColor,
-                        )
-                        SummaryCell(
-                            modifier = Modifier.weight(1f),
-                            label = stringResource(R.string.koil_pdb_down_count),
-                            value = stringResource(R.string.koil_pdb_count_times, state.downCount),
-                            valueColor = DownColor,
-                        )
-                        SummaryCell(
-                            modifier = Modifier.weight(1f),
-                            label = stringResource(R.string.koil_pdb_stranded_count),
-                            value = stringResource(R.string.koil_pdb_count_times, state.strandedCount),
-                            valueColor = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    }
-                }
-            }
-            }
-
-            item(key = TREND_KEY) {
-            // —— 价格走势图（套圆角卡片，与汇总卡视觉统一）——
-            CardSegment(
-                isFirst = true,
-                isLast = true,
-                outerBottomPadding = 12.dp,
-                glass = true,
-            ) {
-                PriceTrendCanvas(
-                    items = state.items,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                )
-            }
-            }
-
             item(key = TIMELINE_KEY) {
             // —— 调价时间线（最新在上）——
             // 左轨道（涨红/跌绿/搁浅空心灰 + 淡色竖线串起节奏），
@@ -525,7 +432,10 @@ KOiLScreenScaffold(
                 isFirst = true,
                 isLast = true,
                 outerBottomPadding = 12.dp,
-                insidePadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                // 明细行本来就是「上下两行信息 + 一条导轨」的紧凑排布，容器内距太小的时候
+                // 首行几乎贴着卡顶、读起来像被裁掉一截。12 → 16 仍然偏近，这一档给到 20dp：
+                // 首行「¥8.04」上方留出与卡顶同口径的一档呼吸，和卡内行距同一节奏。
+                insidePadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
                 // 与上方两张卡统一走全站玻璃参数；模糊/壁纸关闭或不支持 RuntimeShader 时回落实色
                 glass = true,
             ) {
@@ -610,7 +520,7 @@ private fun SummaryCell(
     label: String,
     value: String,
     valueColor: Color,
-    valueFontSize: TextUnit = 16.sp,
+    valueFontSize: TextUnit = KOiLType.Title,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -962,7 +872,7 @@ private fun AdjustTimelineItem(
             // —— 行 1：价格（左）· 最新标签（价格右侧）· 涨跌额 ····· 百分比（顶最右）——
             // 字号规则：单条内 价格/涨跌额/百分比 统一 14sp，只有「最新」那条整体大一号
             // （价格 17sp、涨跌额与百分比 16sp），层次只留给当前价，其余记录一律平权，字号一致。
-            val numSize = if (isLatest) 16.sp else 14.sp
+            val numSize = if (isLatest) KOiLType.Title else KOiLType.BodyLarge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -975,7 +885,7 @@ private fun AdjustTimelineItem(
                     // 列后间距 4dp，普通行（15sp ¥7.89 ≈40dp）的空档约 15dp，列线保持。
                     // 用 widthIn 而非 width：真出现三位数价格时让它自然撑开，不裁切。
                     modifier = Modifier.widthIn(min = 56.dp),
-                    fontSize = if (isLatest) 17.sp else 15.sp,
+                    fontSize = if (isLatest) KOiLType.TitleLarge else KOiLType.Subtitle,
                     fontWeight = FontWeight.Bold,
                     color = if (stranded) {
                         MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.7f)

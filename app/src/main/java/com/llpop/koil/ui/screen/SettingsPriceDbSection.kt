@@ -433,7 +433,7 @@ internal fun PriceDbSection(
                                             SpanStyle(
                                                 fontSize = KOiLType.DisplayXXLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                // 46sp 数字的自然行高约 53.5sp，行高取 54sp 才不裁字形底
+                                                // 46sp 数字的字距收紧 0.8sp：定宽块内要装下三位数期数
                                                 letterSpacing = (-0.8).sp,
                                                 color = numberColor,
                                             ),
