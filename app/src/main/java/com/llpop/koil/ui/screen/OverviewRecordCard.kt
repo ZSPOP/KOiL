@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.CardSegment
@@ -60,6 +58,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 
 // ===== 三段式记录卡（对齐 Web） =====
 @Composable
@@ -273,7 +272,7 @@ internal fun RecordCard(
                             text = NumberFormat.fixed2(record.oilConsumption),
                             // 字号取 33sp——数字墨迹与右列两行的墨迹等高（行高仍锁 31sp，不撑高卡片）
                             fontSize = KOiLType.Hero,
-                            lineHeight = 31.sp,
+                            lineHeight = KOiLLineHeight.Line31,
                             fontWeight = FontWeight.ExtraBold,
                             // 异常时数字本身着色（偏高橙 / 偏低琥珀），正常用正文色
                             color = if (isAbnormal) accentColor else MiuixTheme.colorScheme.onBackground,
@@ -286,7 +285,7 @@ internal fun RecordCard(
                             Text(
                                 text = "L/100km",
                                 fontSize = KOiLType.Caption,
-                                lineHeight = 13.sp,
+                                lineHeight = KOiLLineHeight.Line13,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                             )
                             if (record.shortInterval) {
@@ -297,7 +296,7 @@ internal fun RecordCard(
                                 Text(
                                     text = delta.text,
                                     fontSize = KOiLType.BodySmall,
-                                    lineHeight = 16.sp,
+                                    lineHeight = KOiLLineHeight.Line16,
                                     fontWeight = FontWeight.Bold,
                                     color = delta.color,
                                     maxLines = 1,
@@ -309,7 +308,7 @@ internal fun RecordCard(
                                 Text(
                                     text = stringResource(R.string.koil_ov_first_tag),
                                     fontSize = KOiLType.BodySmall,
-                                    lineHeight = 16.sp,
+                                    lineHeight = KOiLLineHeight.Line16,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                                     maxLines = 1,
@@ -329,7 +328,7 @@ internal fun RecordCard(
                                     stationPrice?.let { NumberFormat.fixed2(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.Caption,
-                                lineHeight = 13.sp,
+                                lineHeight = KOiLLineHeight.Line13,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                                 maxLines = 1,
                                 softWrap = false,
@@ -340,7 +339,7 @@ internal fun RecordCard(
                                     actualPrice?.let { NumberFormat.fixed2(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.BodySmall,
-                                lineHeight = 16.sp,
+                                lineHeight = KOiLLineHeight.Line16,
                                 color = MiuixTheme.colorScheme.onBackground,
                                 maxLines = 1,
                                 softWrap = false,
@@ -627,7 +626,7 @@ internal fun deltaText(
 internal fun Pill(
     text: String,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 11.sp,
+    fontSize: TextUnit = KOiLType.CaptionLarge,
     // ② neutral = true：中性灰变体（正文色 8~10% 底 + 次要灰字），用于油号胶囊与蓝色里程胶囊区分
     neutral: Boolean = false,
 ) {

@@ -43,17 +43,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.BuildConfig
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.KOiLGlassDialog
@@ -64,7 +61,6 @@ import com.llpop.koil.ui.component.pageScrollModifiers
 import com.llpop.koil.ui.component.pageContentPadding
 import com.llpop.koil.ui.component.LocalPageBackdrop
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
-import com.llpop.koil.ui.component.blur.overScrollVertical
 import com.llpop.koil.ui.component.AdaptiveTopAppBar
 import com.llpop.koil.ui.component.BackNavigationIcon
 import com.llpop.koil.ui.component.BlurredBar
@@ -115,8 +111,8 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import androidx.compose.ui.text.style.TextOverflow
 import com.llpop.koil.ui.component.ACTION_WIDTH_FRACTION
@@ -708,7 +704,7 @@ private fun AboutContent(
                     Text(
                         text = stringResource(bodyRes),
                         fontSize = KOiLType.BodySmall,
-                        lineHeight = 19.sp,
+                        lineHeight = KOiLLineHeight.Line19,
                         color = colorScheme.onBackgroundVariant,
                     )
                     Spacer(Modifier.height(14.dp))

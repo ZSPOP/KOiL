@@ -1,7 +1,5 @@
 package com.llpop.koil.ui.screen
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import com.llpop.koil.ui.component.rememberImeFieldScrollRequester
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -58,15 +56,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.KOiLNoWhitespaceInput
 import com.llpop.koil.ui.component.KOiLPasswordMask
@@ -87,6 +81,7 @@ import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
 
 
@@ -332,7 +327,7 @@ internal fun WebDavConfigDialog(
                             else -> stringResource(R.string.koil_sync_app_password_set)
                         },
                         fontSize = KOiLType.CaptionLarge,
-                        lineHeight = 14.sp,
+                        lineHeight = KOiLLineHeight.Line14,
                         color = if (passwordWarn && syncUi.passwordSet) KOiLColors.Warning
                         else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
                         modifier = Modifier.weight(1f).padding(top = 4.dp),
@@ -581,7 +576,7 @@ internal fun SyncPanelBody() {
                             preview.total, preview.valid, preview.duplicates, preview.errors,
                         ),
                         fontSize = KOiLType.Body,
-                        lineHeight = 18.sp,
+                        lineHeight = KOiLLineHeight.Line18,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
                     if (preview.skippedByTombstone > 0) {
@@ -593,7 +588,7 @@ internal fun SyncPanelBody() {
                                 preview.skippedByTombstone,
                             ),
                             fontSize = KOiLType.Body,
-                            lineHeight = 18.sp,
+                            lineHeight = KOiLLineHeight.Line18,
                             color = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
                     }
@@ -655,7 +650,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                 Text(
                     stringResource(R.string.koil_sync_reconcile_corrupt_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = 18.sp,
+                    lineHeight = KOiLLineHeight.Line18,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -695,7 +690,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                 Text(
                     stringResource(R.string.koil_sync_reconcile_destructive_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = 18.sp,
+                    lineHeight = KOiLLineHeight.Line18,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -861,7 +856,7 @@ internal fun ReconcileLine(text: String) {
     Text(
         text = "· $text",
         fontSize = KOiLType.Body,
-        lineHeight = 18.sp,
+        lineHeight = KOiLLineHeight.Line18,
         color = MiuixTheme.colorScheme.onBackgroundVariant,
         modifier = Modifier.padding(bottom = 4.dp),
     )
@@ -897,7 +892,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                 Text(
                     text = stringResource(R.string.koil_sync_backup_clear_confirm_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = 18.sp,
+                    lineHeight = KOiLLineHeight.Line18,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -931,7 +926,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
             Text(
                 stringResource(R.string.koil_sync_backup_restore_hint),
                 fontSize = KOiLType.BodySmall,
-                lineHeight = 17.sp,
+                lineHeight = KOiLLineHeight.Line17,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
             Spacer(Modifier.height(4.dp))
