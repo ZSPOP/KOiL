@@ -53,6 +53,8 @@ fun KOiLScreenScaffold(
     title: String,
     modifier: Modifier = Modifier,
     navigationIcon: (@Composable () -> Unit)? = null,
+    /** 顶栏右侧操作位（照官方 TopAppBar actions 槽）：图标按钮依行排列，间距由各按钮自己带。 */
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     backdrop: LayerBackdrop? = null,
     listState: LazyListState? = null,
     // 二级页（关于 / 油价明细）脱离一级页 Pager：外层那份"钉在屏幕上的壁纸层"
@@ -170,6 +172,7 @@ fun KOiLScreenScaffold(
                         title = title,
                         scrollBehavior = scrollBehavior,
                         navigationIcon = navigationIcon ?: {},
+                        actions = actions,
                     )
                 }
             }

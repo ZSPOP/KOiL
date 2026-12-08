@@ -64,6 +64,13 @@ object CrashReporter {
     fun readLogs(context: Context): String =
         runCatching { logFile(context).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
 
+    /**
+     * 逐条读出崩溃记录（新→旧）。设置页弹窗一次只显示一条，靠它分条翻页。
+     * 文件本身是按时间追加的，这里倒序，打开弹窗默认落在最新那次崩溃上。
+     */
+    fun readEntries(context: Context): List<String> =
+        splitEntries(readLogs(context)).reversed()
+
     /** 清空日志。设置页「清空」用 */
     fun clear(context: Context) {
         runCatching { logFile(context).delete() }

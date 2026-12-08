@@ -85,10 +85,11 @@
     <item quantity="other">%1$d records · ¥%2$s · %3$sL</item>
     </plurals>
     <string name="koil_ov_year_title">%1$d</string>
-    <plurals name="koil_ov_year_summary">
-    <item quantity="one">%1$d month · ¥%2$s</item>
-    <item quantity="other">%1$d months · ¥%2$s</item>
+    <plurals name="koil_ov_year_months">
+    <item quantity="one">%1$d month logged</item>
+    <item quantity="other">%1$d months logged</item>
     </plurals>
+    <string name="koil_ov_month_label">%1$d</string>
     <string name="koil_ov_first_tag">First record</string>
     <string name="koil_ov_detail_this">Interval</string>
     <string name="koil_ov_detail_avg">Avg of last %1$d</string>
@@ -278,6 +279,9 @@
     <string name="koil_set_crash_export_fail">Export failed, please retry</string>
     <string name="koil_set_crash_clear">Clear</string>
     <string name="koil_set_crash_cleared">Cleared</string>
+    <string name="koil_set_crash_position">%1$d / %2$d</string>
+    <string name="koil_set_crash_older">Older</string>
+    <string name="koil_set_crash_newer">Newer</string>
     <string name="koil_set_restore">Restore backup</string>
     <string name="koil_import_tab_short_valid">Valid</string>
     <string name="koil_import_tab_short_dup">Dup</string>

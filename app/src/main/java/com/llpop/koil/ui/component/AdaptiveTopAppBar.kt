@@ -3,6 +3,7 @@ package com.llpop.koil.ui.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
@@ -135,6 +136,31 @@ fun AdaptiveTopAppBar(
     )
 }
 
+/**
+ * 顶栏右侧的图标操作钮：与 [BackNavigationIcon] **同一个规格**——同一个 [GlassIconButton]
+ * （顶栏语境里自动继承顶栏材质/尺寸/形状/描边/阴影，按压时整块玻璃做同一条按压动画）、
+ * 同一个 28dp 线条图标、同一个 onSurface 着色。两边的区别只有图标本身。
+ */
+@Composable
+fun TopBarIconAction(
+    onClick: () -> Unit,
+    imageVector: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    GlassIconButton(
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
 @Composable
 fun BackNavigationIcon(
     onClick: () -> Unit,
@@ -156,3 +182,5 @@ fun BackNavigationIcon(
         )
     }
 }
+
+

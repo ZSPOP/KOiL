@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,6 +47,7 @@ import com.llpop.koil.ui.component.BackNavigationIcon
 import com.llpop.koil.ui.component.CardItem
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.KOiLSpace
+import com.llpop.koil.ui.component.TopBarIconAction
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.groupedCardItems
@@ -58,6 +60,7 @@ import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -120,6 +123,17 @@ fun MonthDetailScreen(
         backdrop = backdrop,
         listState = listState,
         navigationIcon = { BackNavigationIcon(onClick = onBack) },
+        // 补录入口从数据页「加油记录」那一行整体搬到本页顶栏：图标按钮照官方 TopAppBar
+        // 的 actions 槽与 Miuix IconButton（透明底 + 24dp 线条图标），与设置页顶栏同一形态。
+        // 与左侧返回按钮同一个组件规格（TopBarIconAction == BackNavigationIcon 同一套参数），
+        // 左右只有图标不同：触摸区、顶栏材质、按压动画都由 GlassIconButton 统一给出。
+        actions = {
+            TopBarIconAction(
+                onClick = { editViewModel.openBackfill() },
+                imageVector = KOiLIcons.Add,
+                contentDescription = stringResource(R.string.koil_ov_backfill),
+            )
+        },
         // 长按菜单的遮罩要压暗整屏（含顶栏），只能挂在这里
         aboveTopBarOverlay = {
             CapturedAnimatedVisibility(
@@ -208,6 +222,7 @@ fun MonthDetailScreen(
                             totalAmount = uiState.totalAmount,
                             count = uiState.records.size,
                             totalOil = uiState.totalOil,
+                            totalDistance = uiState.totalDistance,
                         )
                     },
                 ),
@@ -312,48 +327,74 @@ fun MonthDetailScreen(
             onDismiss = editViewModel::cancelEdit,
         )
     }
+
+    // 补录弹窗：与数据页同一个组件，状态/校验/保存口径完全一致
+    OverviewBackfillSheet(dlg = dlg, viewModel = editViewModel)
+
 }
 
-/** 月度合计：左「合计 + 大字金额」，右「N 笔 / 共 X L」。 */
+/**
+ * 月度合计：左右两列、上下两行，对应位置的字号完全一致。
+ *
+ *  - 左上「合计 N 笔」 / 右上「共 X L」   —— 同一档小字（16sp SemiBold + onSurface）
+ *  - 左下 金额大字        / 右下 X km     —— 同一档大字（21sp Bold）
+ *
+ * 原先左列是「灰标 + 21sp 蓝字」、右列是「15sp 笔数 + 11sp 灰油量」，
+ * 左右上下四块各自一套字级与颜色，读起来是四段互不相干的字。
+ */
 @Composable
 private fun MonthSummaryBar(
     totalAmount: Double,
     count: Int,
     totalOil: Double,
+    totalDistance: Double,
 ) {
+    val scheme = MiuixTheme.colorScheme
+    val countText = stringResource(R.string.koil_md_count, count)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = KOiLSpace.CardInset, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 左列：合计 N 笔 / 金额
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.koil_md_total),
-                fontSize = KOiLType.CaptionLarge,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                text = stringResource(R.string.koil_md_total) + " " + countText,
+                fontSize = KOiLType.Title,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "¥${NumberFormat.moneyGrouped(totalAmount)}",
                 fontSize = KOiLType.DisplayLarge,
                 fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.primary,
+                color = scheme.primary,
                 maxLines = 1,
+                softWrap = false,
             )
         }
+        // 右列：共 X L / X km
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = stringResource(R.string.koil_md_count, count),
-                fontSize = KOiLType.Subtitle,
+                text = stringResource(R.string.koil_md_oil_total, NumberFormat.fixed2(totalOil)),
+                fontSize = KOiLType.Title,
                 fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onBackground,
+                color = scheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.koil_md_oil_total, NumberFormat.fixed2(totalOil)),
-                fontSize = KOiLType.CaptionLarge,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                text = "${NumberFormat.grouped(totalDistance)} km",
+                fontSize = KOiLType.DisplayLarge,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
