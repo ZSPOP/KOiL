@@ -68,7 +68,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import com.llpop.koil.R
 import com.llpop.koil.data.sync.SyncConfig
-import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.GlassDialogTextButton
 import com.llpop.koil.ui.component.pageScrollModifiers
@@ -695,7 +694,9 @@ fun SettingsScreen(
                         val entryScroll = rememberScrollState()
                         LaunchedEffect(crashIndex) { entryScroll.scrollTo(0) }
                         Text(
-                            text = stringResource(
+                            // plurals 只能用 pluralStringResource：stringResource 只认 R.string，
+                            // 传 R.plurals 会直接 lint Error（ResourceType）
+                            text = pluralStringResource(
                                 R.plurals.koil_set_crash_count,
                                 crashEntries.size,
                                 crashEntries.size,
