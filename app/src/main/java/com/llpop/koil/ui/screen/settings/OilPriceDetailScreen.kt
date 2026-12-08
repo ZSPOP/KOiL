@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.sp
 import com.llpop.koil.R
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.component.CardSegment
@@ -610,7 +609,7 @@ private fun SummaryCell(
     label: String,
     value: String,
     valueColor: Color,
-    valueFontSize: TextUnit = 16.sp,
+    valueFontSize: TextUnit = KOiLType.Title,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -962,7 +961,7 @@ private fun AdjustTimelineItem(
             // —— 行 1：价格（左）· 最新标签（价格右侧）· 涨跌额 ····· 百分比（顶最右）——
             // 字号规则：单条内 价格/涨跌额/百分比 统一 14sp，只有「最新」那条整体大一号
             // （价格 17sp、涨跌额与百分比 16sp），层次只留给当前价，其余记录一律平权，字号一致。
-            val numSize = if (isLatest) 16.sp else 14.sp
+            val numSize = if (isLatest) KOiLType.Title else KOiLType.BodyLarge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -975,7 +974,7 @@ private fun AdjustTimelineItem(
                     // 列后间距 4dp，普通行（15sp ¥7.89 ≈40dp）的空档约 15dp，列线保持。
                     // 用 widthIn 而非 width：真出现三位数价格时让它自然撑开，不裁切。
                     modifier = Modifier.widthIn(min = 56.dp),
-                    fontSize = if (isLatest) 17.sp else 15.sp,
+                    fontSize = if (isLatest) KOiLType.TitleLarge else KOiLType.Subtitle,
                     fontWeight = FontWeight.Bold,
                     color = if (stranded) {
                         MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.7f)
