@@ -311,6 +311,7 @@
     <string name="koil_pdb_diag_entry">油庫詳情</string>
     <string name="koil_pdb_diag_entry_sub">來源狀態·同步歷史·手動校驗</string>
     <string name="koil_pdb_diag_entry_checked">最近檢查 %1$s</string>
+    <string name="koil_pdb_diag_entry_checked_skipped">核驗略過 · %1$s</string>
     <!-- 診斷與同步頁 -->
     <string name="koil_pdb_diag_title">診斷與同步</string>
     <string name="koil_pdb_diag_meta">上次檢查 %1$s · 版本 %2$s</string>
@@ -329,6 +330,8 @@
     <string name="koil_pdb_ch_ok">正常</string>
     <string name="koil_pdb_ch_lag">滯後</string>
     <string name="koil_pdb_ch_off">不可用</string>
+    <string name="koil_pdb_ch_unknown">未校驗</string>
+    <string name="koil_pdb_ch_src_fmt">（%1$s）</string>
 <string name="koil_pdb_diag_recheck">重新校驗</string>
     <string name="koil_pdb_diag_record_done">已檢查 · 無變化</string>
     <string name="koil_pdb_diag_empty">暫無同步記錄</string>

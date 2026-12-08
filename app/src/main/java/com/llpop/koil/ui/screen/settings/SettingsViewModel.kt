@@ -250,7 +250,15 @@ class SettingsViewModel(
     val priceDbStatus: StateFlow<PriceDbStatus> = _priceDbStatus.asStateFlow()
 
     /** 一条同步流水（诊断页「最近同步」）。outcome 为 null = 存量脏数据，按「无变化」兜底渲染 */
-    data class SyncLogEntry(val at: Long, val outcome: PriceDbOutcome?)
+    /**
+     * 一条同步流水。[source] 是这一轮「今日价」实际命中的上游代号（xxapi / ruseo / youjia），
+     * 老记录只存了 ts+o，没有这个字段，读出来是 null，界面退回「數據源」这个泛称。
+     */
+    data class SyncLogEntry(
+        val at: Long,
+        val outcome: PriceDbOutcome?,
+        val source: String? = null,
+    )
 
     private fun parseSyncHistory(raw: String): List<SyncLogEntry> {
         if (raw.isBlank()) return emptyList()
@@ -269,6 +277,7 @@ class SettingsViewModel(
                             at = obj.optLong("ts"),
                             outcome = obj.optString("o").takeIf { it.isNotBlank() }
                                 ?.let { decodePriceDbOutcome(it) },
+                            source = obj.optString("src").takeIf { it.isNotBlank() },
                         ),
                     )
                 }

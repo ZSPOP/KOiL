@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,8 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.llpop.koil.R
+import com.llpop.koil.data.oil.OilPriceSourceSnapshot
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.icons.KOiLIcons
+import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.ui.theme.KOiLType
@@ -156,10 +159,13 @@ internal fun formatCheckedText(at: Long): String? {
 
 @Composable
 internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
-    val anchorOk = status.lastSyncSources.sourceName("锚点") != null
-    val todayOk = (status.lastSyncSources.sourceName("今日价")
-        ?: status.lastSyncSources.sourceName("今日價")) != null
-    val todayLagging = status.lastOutcome is PriceDbOutcome.SourceLagging
+    // 两个通道各自读自己的源代号和日期，判据不再一样：
+    // 锚点源管「最新调价窗口从哪来」，在新窗口之前它本来就不动，所以只看命中没命中；
+    // 今日价源管「今天的油价」，日期不是今天就是滞后，没有日期就是不可用。
+    // 以前两盏灯都只判「快照里有没有名字」——名字在、日期旧也照样亮绿，等于把滞后说成正常。
+    val today = remember { AppClock.today().toString() }
+    val anchor = OilPriceSourceSnapshot.parse(status.lastSyncSources, OilPriceSourceSnapshot.KEY_ANCHOR)
+    val live = OilPriceSourceSnapshot.parse(status.lastSyncSources, OilPriceSourceSnapshot.KEY_LIVE)
     // 原来「來源」是单独一张卡、三行标题 + 三枚胶囊：在整页里它是第三个并列物件，
     // 加上卡外那块蓝按钮，正是「硬拼」感的来源。真正要回答的只有一句——两个通道通不通，
     // 所以压成卡底一行，两个源各带一枚自己的灯。
@@ -175,25 +181,33 @@ internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
         ) {
             ChannelTag(
                 name = stringResource(R.string.koil_pdb_ch_anchor),
-                tone = if (anchorOk) KOiLColors.PriceDown else KOiLColors.Alert,
-                state = if (anchorOk) stringResource(R.string.koil_pdb_ch_ok)
+                source = anchor.name,
+                tone = if (anchor.isPresent) KOiLColors.PriceDown else KOiLColors.Alert,
+                state = if (anchor.isPresent) stringResource(R.string.koil_pdb_ch_ok)
                 else stringResource(R.string.koil_pdb_ch_off),
             )
             // 原来两个源之间是一枚「·」：在 13sp 下面它只是一颗孤立的小灰点，
             // 既不起分隔作用又像没擦干净的字。改用 12dp 留白分隔。
             Spacer(Modifier.width(12.dp))
+            val liveFresh = live.freshToday(today)
+            // 老快照里没有日期段（升级前写的 `今日价:xxapi`）：不能说它新鲜，也不能说它滞后，
+            // 落一个中性「未校驗」。点一次「立即更新」后快照就带上日期，这行随之进入正常判断。
+            val liveDated = live.date != null
             val todayTone = when {
-                todayLagging -> KOiLColors.OutcomeWarning
-                todayOk -> KOiLColors.PriceDown
-                else -> KOiLColors.Alert
+                !live.isPresent -> KOiLColors.Alert
+                liveFresh -> KOiLColors.PriceDown
+                !liveDated -> MiuixTheme.colorScheme.onBackgroundVariant
+                else -> KOiLColors.OutcomeWarning
             }
             ChannelTag(
                 name = stringResource(R.string.koil_pdb_ch_today),
+                source = live.name,
                 tone = todayTone,
                 state = when {
-                    todayLagging -> stringResource(R.string.koil_pdb_ch_lag)
-                    todayOk -> stringResource(R.string.koil_pdb_ch_ok)
-                    else -> stringResource(R.string.koil_pdb_ch_off)
+                    !live.isPresent -> stringResource(R.string.koil_pdb_ch_off)
+                    liveFresh -> stringResource(R.string.koil_pdb_ch_ok)
+                    liveDated -> stringResource(R.string.koil_pdb_ch_lag)
+                    else -> stringResource(R.string.koil_pdb_ch_unknown)
                 },
             )
         }
@@ -201,13 +215,16 @@ internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
 }
 
 /**
- * 卡底一个通道：6dp 灯 + 源名 + 状态词。
+ * 卡底一个通道：6dp 灯 + 角色词 + 上游代号 + 状态词。
  *
  * 灯是「通/不通」的二值信号，正常时它只是让这行有个锚点；真正要读的是右边那个词，
  * 所以异常时是「词」跟着变色（灯和词同色），而不是只让一颗小点在深色底上发光——那在暗色下几乎看不见。
+ *
+ * 代号（xxapi / ruseo / youjia）比角色词低一档、降一半墨：它是"这个角色此刻连的是谁"的注脚，
+ * 不该抢状态词。没有代号（源不可用或老快照）时整段省掉，不占宽度也不出空位。
  */
 @Composable
-private fun ChannelTag(name: String, tone: Color, state: String) {
+private fun ChannelTag(name: String, source: String?, tone: Color, state: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -222,6 +239,15 @@ private fun ChannelTag(name: String, tone: Color, state: String) {
             color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.80f),
             maxLines = 1,
         )
+        if (source != null) {
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = stringResource(R.string.koil_pdb_ch_src_fmt, source),
+                fontSize = KOiLType.CaptionLarge,
+                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                maxLines = 1,
+            )
+        }
         Spacer(Modifier.width(4.dp))
         Text(
             text = state,
@@ -260,7 +286,7 @@ internal fun DiagnosticsHistory(entries: List<SettingsViewModel.SyncLogEntry>) {
         // 一整句挤在左边会剩下半行空白，两列顶到两端之后横向才是满的。
         entries.take(HISTORY_VISIBLE_MAX).forEach { entry ->
             val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(entry.at), ZoneId.systemDefault())
-            val sides = historySides(entry.outcome)
+            val sides = historySides(entry.outcome, entry.source)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +327,7 @@ private data class HistorySides(val left: String, val right: String, val tone: C
  * 日期只留 MM-DD：年份在「版本」里已经出现过，逐条重复没有信息量。
  */
 @Composable
-private fun historySides(outcome: PriceDbOutcome?): HistorySides {
+private fun historySides(outcome: PriceDbOutcome?, source: String? = null): HistorySides {
     val normal = MiuixTheme.colorScheme.onBackgroundVariant
     val good = KOiLColors.PriceDown
     val warn = KOiLColors.OutcomeWarning
@@ -331,7 +357,9 @@ private fun historySides(outcome: PriceDbOutcome?): HistorySides {
             stringResource(R.string.koil_pdb_hs_r_failed), warn, true,
         )
         is PriceDbOutcome.SourceLagging -> HistorySides(
-            stringResource(R.string.koil_pdb_hs_l_source),
+            // 有源代号就直接写它（youjia / xxapi / ruseo），"數據源"这个泛称
+            // 只能说明"有一路没更新"，说不出是哪一路——而这一路正是用户要判断的东西
+            source ?: stringResource(R.string.koil_pdb_hs_l_source),
             if (outcome.repaired > 0) {
                 stringResource(R.string.koil_pdb_hs_r_repaired_n, outcome.repaired)
             } else {
@@ -379,18 +407,3 @@ private fun historySides(outcome: PriceDbOutcome?): HistorySides {
     }
 }
 
-/** 重新校驗整条流：与设置卡「立即更新」同一规格（不写死高度，12dp 纵向内距撑高）。 */
-/** 从「锚点:xxapi · 今日价:xxapi」这类快照串里取某个源的名称 */
-private fun String.sourceName(key: String): String? =
-    split("·")
-        .map { it.trim() }
-        .firstOrNull { it.startsWith(key) }
-        ?.substringAfter(":", "")
-        ?.trim()
-        // 同步器会给源名缀内部标记，如「今日价:xx（date 滞后）」。
-        // 滞后本身已由行尾徽章表达，这半句只把运维口气念给用户，去掉。
-        ?.replace(Regex("""\s*[（(][^）)]*[）)]\s*$"""), "")
-        ?.trim()
-        // 哨兵占位（—/不可用）不是源名：当作缺失，让徽章落「未設定」、副标题走兜底文案，
-        // 否则会出现「正常 · 不可用」这种自相矛盾的一行。
-        ?.takeIf { it.isNotBlank() && it != "—" && it != "不可用" }

@@ -515,21 +515,22 @@ internal fun PriceDbSection(
                     // 行 1（窗口结论）与行 2（倒计时 + 上次检查）已并入状态线与「诊断与同步」页：
                     // 卡面只留一句结论 + 一个倒计时，避免同一屏三处都在说"数据新不新"。
 
-                    // —— 行 3：上次核对结论（仅异常/跳过/存疑类显示）——
+                    // —— 行 3：上次核对结论（只显示失败类）——
                     // 光有「最近检查 21:44」看不出那次到底怎么了：是入库了、搁浅了、源滞后跳过，
                     // 还是直接失败。但正常的「已入库/无变化/搁浅」由行 1 + 行 2 已表达，再念一遍
-                    // 只是噪音——所以按 presentation.tier 折叠：失败类琥珀色 ⚠，跳过/存疑类中性 ⓘ，
-                    // 正常类整行不显示。这样常态只有两行，出问题时才冒出第三行。
+                    // 只是噪音；跳过/存疑类（源滞后、待确认无变化、窗口日）本身只说「这次没干活」，
+                    // 结论已落在下一张卡的「核驗略過 · 时间」上，卡面不再占一行。
+                    // 所以这里只留失败类（琥珀 ⚠）：失败要用户动手（换网、稍后重试），
+                    // 跳过是系统自己处理了、用户不用管。常态两行，真出错才冒出第三行。
                     val lastOutcome = priceDbStatus.lastOutcome
                     val presentation = lastOutcome?.let { presentOutcome(it) }
-                    if (presentation != null && presentation.tier != OutcomeTier.HIDDEN && presentation.text != null) {
+                    if (presentation != null && presentation.tier == OutcomeTier.WARNING && presentation.text != null) {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = if (presentation.tier == OutcomeTier.WARNING) KOiLIcons.Warning else KOiLIcons.Info,
+                                imageVector = KOiLIcons.Warning,
                                 contentDescription = null,
-                                tint = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
-                                       else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.55f),
+                                tint = KOiLColors.OutcomeWarning,
                                 modifier = Modifier.size(13.dp),
                             )
                             Spacer(Modifier.width(5.dp))
@@ -537,8 +538,7 @@ internal fun PriceDbSection(
                                 text = presentation.text,
                                 fontSize = KOiLType.BodySmall,
                                 lineHeight = 15.sp,
-                                color = if (presentation.tier == OutcomeTier.WARNING) KOiLColors.OutcomeWarning
-                                       else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
+                                color = KOiLColors.OutcomeWarning,
                             )
                         }
                     }
@@ -614,9 +614,21 @@ internal fun PriceDbRowsSection(
     val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
     // 诊断入口的副标题：有检查时刻就摆在明面上（这一页就是同步体检报告），
     // 从没查过（0）才退回"里面有什么"的说明句，不显示 1970 那种假时间。
+    //
+    // 标签跟着结论走：源滞后跳过时 lastCheckedAt 仍会写（Syncer 的回执是 success=true），
+    // 时间没错、错的是"最近检查"这个说法——那次根本没核验。所以换成「核驗略過 · 时间」，
+    // 两个标签都是四个字，宽度只差一个中点，行高不因文案变化而折行。
+    // 只有库里有生效日才换标签：否则状态线可能正显示「未核驗」，两句叠读成"查了又没查"。
     val diagCheckedAt = formatCheckedText(priceDbStatus.lastCheckedAt)
+    val dbHasEffectiveDate = priceDbStatus.adjustWindowEffectiveDate ?: priceDbStatus.adjustWindowDate
+    val diagCheckSkipped = priceDbStatus.lastOutcome is PriceDbOutcome.SourceLagging &&
+        !dbHasEffectiveDate.isNullOrBlank()
     val diagSummary = if (diagCheckedAt != null) {
-        stringResource(R.string.koil_pdb_diag_entry_checked, diagCheckedAt)
+        stringResource(
+            if (diagCheckSkipped) R.string.koil_pdb_diag_entry_checked_skipped
+            else R.string.koil_pdb_diag_entry_checked,
+            diagCheckedAt,
+        )
     } else {
         stringResource(R.string.koil_pdb_diag_entry_sub)
     }
