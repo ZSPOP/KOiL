@@ -140,7 +140,7 @@ fun OverviewScreen(
 
     val pageBackdrop = rememberBlurBackdrop()
     KOiLScreenScaffold(
-        title = stringResource(R.string.koil_ov_title),
+        title = stringResource(R.string.koil_nav_records),
         modifier = modifier,
         backdrop = pageBackdrop,
         listState = listState,

@@ -3,9 +3,12 @@
     <string name="koil_app_name">KOiL</string>
 
     <!-- ===== 底部導航 ===== -->
-    <string name="koil_nav_add">首頁</string>
-    <string name="koil_nav_overview">數據</string>
+    <string name="koil_nav_home">首頁</string>
+    <string name="koil_nav_input">錄入</string>
+    <string name="koil_nav_records">記錄</string>
     <string name="koil_nav_settings">設定</string>
+
+    <!-- 油價頁（四頁骨架階段為佔位頁） -->
 
     <!-- ===== 通用按鈕 ===== -->
     <string name="koil_common_cancel">取消</string>
@@ -13,7 +16,6 @@
     <string name="koil_common_save">儲存</string>
 
     <!-- ===== 錄入頁 ===== -->
-    <string name="koil_add_title">KOiL</string>
     <string name="koil_add_grade_title">油品規格</string>
     <string name="koil_add_grade_gasoline">%1$s# 汽油</string>
     <string name="koil_add_grade_diesel">0# 柴油</string>
@@ -33,6 +35,7 @@
     <string name="koil_add_suggest_wait">建議降價後加油</string>
     <string name="koil_add_suggest_stranded">本輪預計擱淺</string>
     <string name="koil_add_window_prefix">下輪調價窗口 %1$s 24:00</string>
+    <string name="koil_add_forecast_title">調價預測</string>
     <string name="koil_add_forecast_mech_up">機制預測：上調約 %1$s 元/噸</string>
     <string name="koil_add_forecast_mech_down">機制預測：下調約 %1$s 元/噸</string>
     <string name="koil_add_forecast_mech_stranded">機制預測：擱淺（幅度約 %1$s 元/噸）</string>
@@ -41,7 +44,7 @@
     <string name="koil_add_forecast_per_liter_up">（折合約漲 %1$.2f 元/升）</string>
     <string name="koil_add_forecast_per_liter_down">（折合約降 %1$.2f 元/升）</string>
     <string name="koil_add_forecast_caveat">最終調整以發改委公告為準</string>
-    <string name="koil_add_forecast_caveat_inline">（以發改委公告為準）</string>
+    <string name="koil_add_forecast_caveat_inline">（最終以發改委公告為準）</string>
     <string name="koil_add_forecast_as_of">資料截至 %1$s</string>
     <string name="koil_add_forecast_sample">已計入 %1$d 個交易日</string>
     <string name="koil_add_forecast_meta_sep">" · "</string>
@@ -70,7 +73,6 @@
     <string name="koil_add_loc_cancel">取消</string>
 
     <!-- ===== 總覽頁 ===== -->
-    <string name="koil_ov_title">加油數據</string>
     <string name="koil_range_all">全部</string>
     <string name="koil_range_year">今年</string>
     <string name="koil_range_6m">近6月</string>
@@ -307,7 +309,7 @@
     <!-- 多源一致性（锚点/今日价来源快照） -->
     <string name="koil_pdb_not_checked">尚未檢測</string>
     <string name="koil_pdb_db_title_short">資料庫</string>
-    <string name="koil_pdb_countdown">距 %1$s 調價 還有 %2$s</string>
+    <string name="koil_pdb_countdown">距調價 還有 %1$s</string>
     <string name="koil_pdb_countdown_today">今晚 24:00 調價視窗</string>
     <string name="koil_pdb_countdown_passed">本期視窗已開 · 等下一次發布</string>
     <!-- 卡面狀態線三態 + 價格區標籤 -->
@@ -316,6 +318,7 @@
     <string name="koil_pdb_state_stranded">本期擱淺 · 維持 %1$s 價</string>
     <string name="koil_pdb_state_empty">資料庫未初始化 · 首次需灌庫</string>
     <string name="koil_pdb_fuel_tag">%1$s 汽油</string>
+    <string name="koil_pdb_fuel_diesel">0# 柴油</string>
     <string name="koil_pdb_diag_entry">油庫詳情</string>
     <string name="koil_pdb_diag_entry_sub">來源狀態·同步歷史·手動校驗</string>
     <string name="koil_pdb_diag_entry_checked">最近檢查 %1$s</string>
@@ -572,6 +575,8 @@
     <string name="koil_sync_config_test_failed">連線失敗：請檢查帳號與應用程式密碼</string>
 
     <string name="koil_detail_year">%1$s 年</string>
+    <string name="koil_detail_pick_province">選擇省份</string>
+    <string name="koil_detail_pick_year">選擇年份</string>
     <string name="koil_detail_stranded">擱淺</string>
     <string name="koil_detail_latest">最新</string>
     <string name="koil_detail_delta_up">↑ ¥%1$.2f</string>

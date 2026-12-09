@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.component.CardCornerRadius
 import com.llpop.koil.ui.component.CardSegment
+import com.llpop.koil.ui.component.rememberGlassActive
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.llpop.koil.ui.component.icons.KOiLIcons
 import com.llpop.koil.ui.component.KOiLSpace
@@ -135,9 +136,9 @@ internal fun YearGroupCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // 与设置页「一般設定」那张两行卡等高（实测 72.6dp）：单行内容上下居中，
-                // 展开/收起整卡高度不跳，也和设置页的分组卡有同一个行高节奏。
-                .heightIn(min = 72.dp)
+                // 与正上方「異常油耗記錄」卡等高（实测 68dp）：两张卡在列表里紧邻，
+                // 高度不一致会被读成两种不同的行规格。展开/收起整卡高度不跳。
+                .heightIn(min = 68.dp)
                 .then(
                     if (expanded) {
                         Modifier.clip(headerShape).background(scheme.surfaceContainerHigh)
@@ -286,14 +287,17 @@ internal fun MonthIndexRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val isDark = scheme.surfaceContainer.luminance() < 0.5f
-    // 深色：不再往黑色走（#1F1F1F 跟卡底 #242424 只差 5，用户看着就是「跟背景糊在一起」），
-    // 改为容器面（#242424）与父行面（#333）之间取 0.8 的中灰 → #303030：比卡底亮 12 级，
-    // 行与容器那 10dp 的缝、行与行之间的分界都读得出来，又不是另一块「黑洞」。
-    // 浅色：247 与 255 取 0.85 → #FEFEFE，仍是卡内最亮的一层，保持不动。
+    // 深色：回到第一版口径，surface 与 surfaceContainer 的 0.85 处（#1F1F1F），
+    // 继续走玻璃段——第一版月份行就是玻璃卡，行与行、行与容器靠玻璃薄纱与描边分层。
+    // 浅色：0.85 那一档落到 #FEFEFE，跟白卡底（#F7F7F7）只差 7 级，整块读成一片白。
+    // 实色面往 onSurface 压 3.5%（#EEEEEE）就够（比父行亮一点、比卡底暗一档，行间 10dp 的缝看得见）。
+    // 玻璃面不吃这个 color（自绘实色会把采样结果盖掉，等于改了没反应），改由 glassTint 在玻璃之上
+    // 叠一层 5.5% onSurface（白卡上约 #F0F0F0）：模糊和描边还在，层次也能读出来。
+    val glassActive = rememberGlassActive()
     val rowColor = if (isDark) {
-        lerp(scheme.surfaceContainer, scheme.surfaceContainerHigh, 0.8f)
-    } else {
         lerp(scheme.surface, scheme.surfaceContainer, 0.85f)
+    } else {
+        lerp(scheme.surface, scheme.onSurface, 0.035f)
     }
     CardSegment(
         isFirst = true,
@@ -302,6 +306,10 @@ internal fun MonthIndexRow(
         color = rowColor,
         cornerRadius = 16.dp,
         outerHorizontalPadding = 10.dp,
+        // 玻璃只在真生效时才开：关掉模糊（或设备不支持 RuntimeShader）时 CardSegment 会回落到
+        // surfaceContainer 白底，把上面那条按档压深的灰吃掉，所以开关与配色必须同一个判据。
+        glass = glassActive,
+        glassTint = if (!isDark && glassActive) scheme.onSurface.copy(alpha = 0.055f) else null,
         // 月份行是真入口：保留按下下沉
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onClick,

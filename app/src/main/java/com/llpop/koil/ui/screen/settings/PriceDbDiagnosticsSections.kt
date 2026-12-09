@@ -29,6 +29,7 @@ import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.icons.KOiLIcons
 import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.ui.theme.KOiLType
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -58,54 +59,43 @@ private fun statusColor(status: SettingsViewModel.PriceDbStatus): Color = when {
 }
 
 @Composable
-private fun statusText(status: SettingsViewModel.PriceDbStatus): String {
-    val effective = status.adjustWindowEffectiveDate?.takeLast(5)
-        ?: status.adjustWindowDate?.takeLast(5) ?: ""
-    return when {
-        status.total == 0 -> stringResource(R.string.koil_pdb_state_empty)
-        status.windowRecordMissing ->
-            stringResource(R.string.koil_pdb_state_pending, effective.ifBlank { "—" })
-        status.windowStranded ->
-            stringResource(R.string.koil_pdb_state_stranded, status.strandedKeptDate ?: effective)
-        effective.isNotBlank() -> stringResource(R.string.koil_pdb_state_fresh, effective)
-        else -> stringResource(R.string.koil_pdb_not_checked)
-    }
-}
-
-@Composable
 internal fun DiagnosticsStatusHeader(
     status: SettingsViewModel.PriceDbStatus,
     updating: Boolean,
     onRecheck: () -> Unit,
 ) {
     val tone = statusColor(status)
-    // 单行：结论在左、动作在右。原来「重新校驗」是卡外一整块全宽蓝按钮——它是次要动作
-    // （后台每 8 小时自己跑一轮），却占了整页最显眼的一块，把注意力从「有没有问题」上抢走。
-    // 收进卡内右上角的玻璃胶囊后，整页只剩一个物件，也不再是三块硬拼。
-    // 状态文案用 weight(1f) + 单行省略：左边长状态（如「資料庫待同步 · 11-27」）不许挤压胶囊。
+    // 单行：卡头在左、动作在右。卡头只写「最近同步」，不跟日期——页面上时间已经出现在
+    // 流水行里，卡头再带一个日期会让读者判断不清两个时间各指什么。
+    // 结论交给颜色表达（绿=最新 / 橘=待更新 / 红=未初始化）：左侧图标与标题文字同色，
+    // 颜色只出现在这一处，不再额外点一颗小灯。
+    // 卡头用 weight(1f)，保证右侧胶囊始终贴右边界。
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(tone),
-        )
-        Spacer(Modifier.width(7.dp))
+        // 图标槽固定 22dp：与「最新油价」的油泵图标同宽，三张卡的标题文字因此从同一 x 起排
+        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = KOiLIcons.Schedule,
+                contentDescription = null,
+                // 图标与上面两张卡的卡头同色（主色），状态只由标题文字与右侧按钮表达
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = statusText(status),
-            fontSize = KOiLType.Subtitle,
+            text = stringResource(R.string.koil_pdb_diag_recent),
+            fontSize = KOiLType.Title,
             fontWeight = FontWeight.SemiBold,
-            color = tone,
+            color = MiuixTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
         KOiLGlassCapsule(
-            fallbackColor = Color.White.copy(alpha = 0.10f),
             contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
             onClick = if (updating) null else onRecheck,
         ) {
@@ -114,7 +104,7 @@ internal fun DiagnosticsStatusHeader(
                     size = 12.dp,
                     strokeWidth = 1.5.dp,
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = Color.White,
+                        foregroundColor = tone,
                         backgroundColor = Color.Transparent,
                     ),
                 )
@@ -122,7 +112,8 @@ internal fun DiagnosticsStatusHeader(
                 Icon(
                     imageVector = KOiLIcons.Refresh,
                     contentDescription = null,
-                    tint = Color.White,
+                    // 「重新校驗」整枚按钮走状态色：图标与文字同色，与左侧标题一起读
+                    tint = tone,
                     modifier = Modifier.size(12.dp),
                 )
             }
@@ -131,23 +122,11 @@ internal fun DiagnosticsStatusHeader(
                 text = stringResource(R.string.koil_pdb_diag_recheck),
                 fontSize = KOiLType.CaptionLarge,
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = if (updating) 0.6f else 0.92f),
+                color = tone.copy(alpha = if (updating) 0.6f else 1f),
                 maxLines = 1,
             )
         }
     }
-}
-
-/** 同一张卡内的分段细线（16dp 侧内距，1dp 高，白 8%）。 */
-@Composable
-private fun SectionDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(1.dp)
-            .background(Color.White.copy(alpha = 0.08f)),
-    )
 }
 
 /** 上次检查时刻 → 「MM-dd HH:mm」；0/负值（从未检查）返回 null，调用方据此不出时间。 */
@@ -171,7 +150,7 @@ internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
     // 所以压成卡底一行，两个源各带一枚自己的灯。
     // 不再重复日期：11-27 已经在卡头说了，「今日已更新」也就是这里说的「正常」。
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionDivider()
+        KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -264,13 +243,8 @@ private const val HISTORY_VISIBLE_MAX = 3
 @Composable
 internal fun DiagnosticsHistory(entries: List<SettingsViewModel.SyncLogEntry>) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionDivider()
-        Text(
-            text = stringResource(R.string.koil_pdb_diag_recent),
-            fontSize = KOiLType.BodySmall,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp),
-        )
+        KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.height(6.dp))
         if (entries.isEmpty()) {
             Text(
                 text = stringResource(R.string.koil_pdb_diag_empty),

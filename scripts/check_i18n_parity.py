@@ -221,13 +221,24 @@ def self_test() -> int:
     cases: list[tuple[str, str, Callable[[dict[str, LocaleFile]], None]]] = []
 
     def case_missing_key(files):
-        del files["values-en"].strings["koil_pdb_countdown"]
+        # 动态挑基准里第一条 string：不硬绑某个业务 key——绑死的话，那条文案
+        # 改名或被删，演练就会跟着静默失效（「占位符不一致」那条就是这么坏的）。
+        victim = next(iter(files[BASE_LOCALE].strings))
+        del files["values-en"].strings[victim]
 
     def case_extra_key(files):
         files["values-en"].strings["__self_test_extra__"] = "x"
 
     def case_bad_arity(files):
-        files["values-zh-rTW"].strings["koil_pdb_countdown"] = "%1$s 起調價"
+        # 挑基准里第一个「至少有一个占位符」的 key，把繁中改成序号与类型都不同的
+        # `%9$d`：任何合法实现都该报出来。原先绑死 koil_pdb_countdown 的
+        # 两个占位符，那条文案精简成单占位符后，这条演练就变成「改了等于没改」。
+        victim = next(
+            name
+            for name, text in files[BASE_LOCALE].strings.items()
+            if placeholder_signature(text)
+        )
+        files["values-zh-rTW"].strings[victim] = "%9$d 起調價"
 
     def case_missing_other(files):
         # 这条检查在解析阶段触发，演练直接调那个函数，构造「只有 one、没有 other」的坏数据。
