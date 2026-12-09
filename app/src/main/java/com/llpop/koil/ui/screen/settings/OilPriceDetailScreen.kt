@@ -51,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.geometry.Rect
 import com.llpop.koil.R
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.component.CardSegment
@@ -73,8 +72,6 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Icon
 import com.llpop.koil.ui.component.swipeToSwitchTab
 import com.llpop.koil.ui.component.BackNavigationIcon
-import com.llpop.koil.ui.component.CardItem
-import com.llpop.koil.ui.component.groupedCardItems
 import com.llpop.koil.ui.component.pageScrollModifiers
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.pageContentPadding

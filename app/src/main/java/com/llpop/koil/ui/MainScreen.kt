@@ -66,7 +66,6 @@ import com.llpop.koil.ui.component.LocalSnackbarHostState
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
 import com.llpop.koil.ui.component.KOiLVerticalDivider
 import com.llpop.koil.ui.component.liquid.rememberCombinedBackdrop
-import com.llpop.koil.ui.component.icons.KOiLIcons
 import com.llpop.koil.ui.component.liquid.IosLiquidGlassNavigationBar
 import com.llpop.koil.ui.screen.HomeScreen
 import com.llpop.koil.ui.screen.MonthDetailScreen

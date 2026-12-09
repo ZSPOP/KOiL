@@ -1,7 +1,6 @@
 package com.llpop.koil.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +62,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
-import java.util.Locale
 import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.KOiLLineHeight
