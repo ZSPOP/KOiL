@@ -55,6 +55,12 @@ data class AddUiState(
     val priceMap: Map<String, Double> = emptyMap(),
     /** 与 [priceMap] 同省同源的四档涨跌额（元/升，正涨负跌）。该档最新记录是搁浅窗口时无条目——搁浅没有涨跌可言 */
     val viewDeltas: Map<String, Double> = emptyMap(),
+    /**
+     * 与 [viewDeltas] 同口径的「这口价是哪次调价的」（MM-DD = 该档当前生效记录的生效日）。
+     * 首页主格底行写成「11-27 調價  下調 ¥0.35」——说的是"哪次调价 vs 上一次"，
+     * 不再把上一条记录的日子写在首页上（那个日子隔着半个月，容易被读成过期数据）。
+     */
+    val viewDeltaPriceDates: Map<String, String> = emptyMap(),
     val precheck: PrecheckResult = PrecheckResult(),
     val isAdding: Boolean = false,
     val addSuccess: Boolean = false,
@@ -376,6 +382,8 @@ class AddViewModel(
                     // priceMap（随切省重订阅），徽章若沿用「默认省」的库价差额就会切省后不动。
                     // 口径与「当前生效价」一致：最新记录非搁浅 → 与上一条非搁浅记录相减；
                     // 最新记录是搁浅 → 不出徽章（搁浅没有涨跌）。
+                    // 涨跌额连同「对比的是哪一天的价」一起产出：首页主格底部要写成
+                    // 「較 12-08 下調 ¥0.35」——只给差额的话，用户不知道跟哪天比。
                     val deltas = prices
                         .filter { it.price > 0 && !it.isStranded }
                         .mapNotNull { entry ->
@@ -390,10 +398,15 @@ class AddViewModel(
                             }.getOrNull() ?: return@mapNotNull null
                             val prev = priceDao.getLatestNonStranded(entry.province, entry.grade, prevDate)
                                 ?: return@mapNotNull null
-                            grade to (entry.price - prev.price)
+                            grade to ((entry.price - prev.price) to entry.effectiveDate.takeLast(5))
                         }
-                        .toMap()
-                    _uiState.update { it.copy(priceMap = map, viewDeltas = deltas) }
+                    _uiState.update {
+                        it.copy(
+                            priceMap = map,
+                            viewDeltas = deltas.associate { e -> e.first to e.second.first },
+                            viewDeltaPriceDates = deltas.associate { e -> e.first to e.second.second },
+                        )
+                    }
                     // 查看省份/价格变化后立即重算四宫格趋势，而不是只依赖库行数变化
                     loadViewProvinceTrend()
                 }

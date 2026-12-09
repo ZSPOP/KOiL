@@ -688,6 +688,8 @@ fun MainScreen(
                                     0 -> PriceHomeScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomPad,
+                                        // 首页资料库卡右列「記錄」胶囊 → 调价记录明细页
+                                        onOpenRecords = { nav.push(Route.PriceDbDiagnostics) },
                                     )
                                     1 -> HomeScreen(
                                         modifier = contentModifier,

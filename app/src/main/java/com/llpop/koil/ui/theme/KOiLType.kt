@@ -41,7 +41,7 @@ object KOiLType {
     val Headline = 18.sp
     /** 20sp：大号数字 */
     val Display = 20.sp
-    /** 21sp：大号数字（半档） */
+    /** 21sp：大号数字（半档，首页右列三档价格就用它） */
     val DisplayLarge = 21.sp
     /** 33sp：Hero 数字（首页油价主数字） */
     val Hero = 33.sp
@@ -49,6 +49,8 @@ object KOiLType {
     val DisplayXLarge = 30.sp
     /** 46sp：整页主读数（油价库「年内期数」） */
     val DisplayXXLarge = 46.sp
+    /** 48sp：首页油价主格主读数（1+3 主从宫格的大格，比四格时期的 30sp 大 1.6 倍） */
+    val DisplayHero = 48.sp
 }
 
 /**
@@ -83,4 +85,6 @@ object KOiLLineHeight {
     val Line32 = 32.sp
     /** 60sp：46sp 主读数的行高（按字形实际高度给，小一档会裁底） */
     val Line60 = 60.sp
+    /** 62sp：48sp 主格主读数的行高（同上，按字形实际高度给） */
+    val Line62 = 62.sp
 }

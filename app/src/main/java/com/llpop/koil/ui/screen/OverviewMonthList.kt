@@ -310,8 +310,8 @@ internal fun MonthIndexRow(
         // surfaceContainer 白底，把上面那条按档压深的灰吃掉，所以开关与配色必须同一个判据。
         glass = glassActive,
         glassTint = if (!isDark && glassActive) scheme.onSurface.copy(alpha = 0.055f) else null,
-        // 月份行是真入口：保留按下下沉
-        pressFeedbackType = PressFeedbackType.Sink,
+        // 月份行是真入口：保留按压反馈，形态与首页卡片一致（倾斜，不是整行下沉）
+        pressFeedbackType = PressFeedbackType.Tilt,
         onClick = onClick,
     ) {
         Row(

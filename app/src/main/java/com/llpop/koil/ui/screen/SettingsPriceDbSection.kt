@@ -2,11 +2,11 @@ package com.llpop.koil.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,9 +49,12 @@ import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.screen.settings.SettingsUiState
 import com.llpop.koil.ui.screen.settings.SettingsViewModel.PriceDbStatus
+import com.llpop.koil.ui.screen.settings.DiagnosticsChannels
+import com.llpop.koil.ui.screen.settings.DiagnosticsHistory
+import com.llpop.koil.ui.screen.settings.DiagnosticsStatusHeader
+import com.llpop.koil.ui.screen.settings.HISTORY_VISIBLE_COMPACT
 import com.llpop.koil.ui.screen.settings.formatCheckedText
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 import com.llpop.koil.ui.theme.KOiLColors
@@ -63,6 +66,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import com.llpop.koil.util.AppClock
+import java.util.Locale
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
@@ -77,7 +81,20 @@ import com.llpop.koil.ui.component.icons.KOiLIcons
 internal fun PriceDbSection(
     viewModel: SettingsViewModel,
     uiState: SettingsUiState,
+    /** 非空时右列「記錄」胶囊可点：打开调价记录（明细）页。设置页不传，保持只读。 */
+    onOpenRecords: (() -> Unit)? = null,
+    /**
+     * 首页把「最近同步」整卡并进这张卡时传的三件套：卡头（图标 + 标题 + 重新校驗）
+     * 挂在卡顶，最近两条流水与两个源接在状态行下面。
+     * 三项都保持默认（设置页不传）时，这张卡与合并前逐像素一致。
+     */
+    syncHistory: List<SettingsViewModel.SyncLogEntry> = emptyList(),
+    syncUpdating: Boolean = false,
+    onRecheckSync: (() -> Unit)? = null,
 ) {
+        // 合并模式：只要给了「重新校驗」入口就按合并版画（此时卡头必有）。
+        // 流水为空也要留卡头与两条分割线，否则整段会突然缺一截。
+        val mergedSync = onRecheckSync != null
         // ===== 历史油价数据库（Web 版大卡片排版） =====
             val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
             // 点宫格主块弹出的「今年淨漲跌」居中弹窗
@@ -199,18 +216,41 @@ internal fun PriceDbSection(
             val rowGap = with(androidx.compose.ui.platform.LocalDensity.current) {
                 BasicComponentDefaults.InsideMargin.calculateTopPadding()
             }
-            // 主从宫格的高度：这张卡定稿时的既定值（旧版写死 150dp，用户按真机验收过）。
-            // 不为它改名/改值 —— 之前改成内容自适应后整块矮了十几 dp、三行文字被摊开，
-            // 观感反而比定稿松，属于把验收过的尺寸改坏。这里只是原值复用。
+            // 三条 pill 的条高由这个旧定值推出：(150 − 2×8)/3 ≈ 44.67dp，
+            // 与「最新油價」卡右列单条逐像素同值。上块已经不再吃它（改由 cardMainHeight 定），
+            // 所以这里只当"当初那套几何的基数"保留，别拿它去算整卡高度。
             val CardGridHeight = 150.dp
             // 宫格内部行距：定稿 mock 就是 7dp。它比卡内块间距（12dp）紧一档，
             // 三枚胶囊之间的缝才不会被拉开 —— 收缝后胶囊自身变高，是"缝窄了"不是"块高了"。
             // 左主块三行用同一个值，两侧槽高仍然相等，行不会错位。
             val gridGap = 7.dp
+            // 上块（「2026 調價 + 23」）的高度按内容定，不再撑到 150dp：
+            // 左列两行占 41dp（数字 46sp 的字形高），上下各 18dp 内边 → 77dp。
+            // 65dp（上下各 12dp）真机上看字形几乎贴边，偏紧；原 97.3dp 又两边各空 28dp。
+            // 77 是两者之间的一档，仍不与「最新油價」卡右列同高 ——
+            // 两卡的宫格本来就不是同一件事（一张 1+3 竖排、一张 1+3 横排），不必凑满 150。
+            val cardMainHeight = 77.dp
             Column {
+                // 合并「最近同步」后的卡头：原独立卡的卡头行 + 它下面那条线整体搬到卡顶，
+                // 于是这张卡的每一段都用同一种分隔语法（卡头一条线、状态行→流水一条线、流水→源一条线）。
+                if (mergedSync) {
+                    DiagnosticsStatusHeader(
+                        status = priceDbStatus,
+                        updating = syncUpdating,
+                        onRecheck = onRecheckSync,
+                    )
+                    KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                }
                 // 底部内距与卡内块间距同值：按钮到最后一行之间的距离 = 按钮到上一块的距离，
                 // 卡底不会出现"按钮贴在圆角上"的那种贴边感。
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = rowGap)) {
+                // 合并版底部接的是两个源（自带 13dp 底内距），这里不再补 12dp，否则源行离卡底偏松。
+                Column(
+                    modifier = Modifier.padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (mergedSync) 0.dp else rowGap,
+                    ),
+                ) {
                     // —— 完整性缺口提示（补灌未覆盖完的省，红色警示）——
                     // 需要 total > 0 —— 库完全为空时四宫格已是 0、"数据库(待检测)"，
                     // 再叠一句"31 省未拉取完整"会在首装头几秒闪屏，且此时信息量重复。
@@ -244,187 +284,182 @@ internal fun PriceDbSection(
                             color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
                         )
                     }
+                    // 宫格到卡顶的上内距就吃 rowGap（12dp）：真机实测块顶到卡顶 ≈13dp
+                    // （卡描边 1dp + 12dp），与卡头容器 top=13dp 同一档，不需要另给一个数字。
+                    // 别再往下调 —— 收到 8dp 时块几乎贴在卡顶圆角上，反而比卡头紧。
                     Spacer(Modifier.height(rowGap))
 
-                    // —— 统计：主从宫格 ——
-                    // 主块讲「这一年的收成」（年度期数），右列三枚胶囊讲「覆盖面」。
-                    // 年度口径见 PriceDbStatus.mainYear：年份跟着数据走，不跟日历走。
-                    //
-                    // 高度：沿用这张卡已经定稿的宫格高度（CardGridHeight），不再由内距/内容反推 ——
-                    // 上一轮改成内容自适应后整块矮了十来个 dp，三行文字被摊开、与右侧胶囊错位，
-                    // 观感比定稿松。这里回到定值，本轮对宫格只改圆角。
-                    // 对齐：左右都用「三等分槽 + 同一 gap」，槽高与 gap 完全一致，
-                    // 因此「2026 調價」↔「省份」、「23 期」↔「油號」、「已收…」↔「記錄」
-                    // 三对文字行在各档字号下都严格居中于同一槽，块高变化也不跑偏。
-                    // 圆角：主块与胶囊取同一个 14dp。
-                    // 宫格主块的按压：SinkFeedback 与 clickable 必须共用同一个 interactionSource，
-                    // 否则 pressable 收不到 click 派发的 press，点下去毫无反馈。
+                    // —— 统计：上主下三 ——
+                    // 布局：上块通栏讲「这一年的收成」（左说明两行 + 右 46sp 期数），
+                    // 下面三枚等宽胶囊横排讲「覆盖面」。首页最新油價卡是「左主右三」，
+                    // 这张卡改成「上主下三」，两张卡不再共用同一套骨架；
+                    // 胶囊的条高、内边、圆角仍与那张卡的右列完全同源，不引入第二套尺寸。
+                    // 总高不再凑 150dp：上块按内容 65dp + 缝 8dp + 三条 44.67dp ≈ 118dp。
+                    // 缝用 8dp，与三条横排之间那两条缝同值，整块只有一种缝。
                     val gridInteraction = remember { MutableInteractionSource() }
                     val gridPressFeedback = remember { SinkFeedback() }
+                    val rangeLabel = stringResource(
+                        R.string.koil_pdb_main_range,
+                        priceDbStatus.mainFirstMonth,
+                        // 同一年内只留月份（2026-01 → 11），跨年时才把年份写全
+                        if (priceDbStatus.mainFirstMonth.take(4) == priceDbStatus.mainLastMonth.take(4)) {
+                            priceDbStatus.mainLastMonth.takeLast(2)
+                        } else {
+                            priceDbStatus.mainLastMonth
+                        },
+                    )
+                    val countLabel = if (priceDbStatus.mainWindowTotal > 0) {
+                        stringResource(
+                            R.string.koil_pdb_main_count,
+                            priceDbStatus.mainPeriods,
+                            priceDbStatus.mainWindowTotal,
+                        )
+                    } else {
+                        stringResource(R.string.koil_pdb_main_count_plain, priceDbStatus.mainPeriods)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(CardGridHeight),
-                        horizontalArrangement = Arrangement.spacedBy(KOiLSpace.RowGap),
+                            .height(cardMainHeight)
+                            // 按压反馈：官方 SinkFeedback（整块轻微下沉），不是自绘缩放。
+                            // 与全站 CardSegment / 玻璃胶囊同一套 pressable 原语；
+                            // clickable 的 indication 必须给 null，否则会再叠一层系统涟漪。
+                            //
+                            // 顺序：pressable 必须在 clip 之前。pressable 给整块加一层
+                            // graphicsLayer 缩放；clip 在它外层时那一层会按自己的矩形重新裁切，
+                            // 按下就变成直角矩形（真机实测）。clip 放在里层，按下始终是圆角。
+                            .pressable(
+                                interactionSource = gridInteraction,
+                                indication = gridPressFeedback,
+                                delay = null,
+                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f))
+                            // 整块都是数据展示，点一下不该弹东西（误触代价太高）：
+                            // 改成「长按才出今年淨漲跌」，pressable 的 Sink 反馈仍在。
+                            .combinedClickable(
+                                interactionSource = gridInteraction,
+                                indication = null,
+                                onLongClickLabel = stringResource(R.string.koil_pdb_year_dialog_open),
+                                onLongClick = { showYearAdjustDialog = true },
+                                onClick = {},
+                            )
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1.18f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(14.dp))
-                                // 按压反馈：官方 SinkFeedback（整块轻微下沉），不是自绘缩放。
-                                // 与全站 CardSegment / 玻璃胶囊同一套 pressable 原语；
-                                // clickable 的 indication 必须给 null，否则会再叠一层系统涟漪，
-                                // 圆角内出现一块矩形水波纹。热区只限这块宫格，整卡可点会把
-                                // 这块之外的其它行一起吞掉。
-                                .pressable(
-                                    interactionSource = gridInteraction,
-                                    indication = gridPressFeedback,
-                                    delay = null,
-                                )
-                                .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f))
-                                .clickable(
-                                    interactionSource = gridInteraction,
-                                    indication = null,
-                                    onClickLabel = stringResource(R.string.koil_pdb_year_dialog_open),
-                                ) { showYearAdjustDialog = true }
-                                .padding(horizontal = 14.dp),
-                            // 槽高必须由内容决定，不能三等分：46sp 字形的行高约 60dp，
-                            // 三等分只给 45dp，Text 会被父约束压到 45dp 并把字形底裁掉，
-                            // 真机上「23 期」像被横切一刀。改成 SpaceEvenly：三行各取自身高度，
-                            // 剩余空白均分到四处（上、行间两处、下）。
-                            // 算术上刚好保住了定稿的对齐：总高 150dp、内容约 96dp、余 54dp 分四段 13.5dp，
-                            // 「2026 調價」「23 期」「已收…」的中心落在 22 / 74 / 128，
-                            // 右侧三枚槽中心是 22.6 / 75 / 127.3 —— 逐行仍然对齐，宫格高度不变。
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            // 行 1：年份 + 調價（年份由数据驱动，跨年无新数据时停在上一年）
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = KOiLIcons.Schedule,
-                                        contentDescription = null,
-                                        tint = KOiLColors.Primary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (priceDbStatus.mainPeriods > 0) {
-                                            stringResource(R.string.koil_pdb_main_label_year, priceDbStatus.mainYear)
-                                        } else {
-                                            stringResource(R.string.koil_pdb_main_label_plain)
-                                        },
-                                        fontSize = KOiLType.BodySmall,
-                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                    )
-                                }
-                            }
-                            // 行 2：期数（块内水平居中，单位跟着数字走）
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                // 数字与「期」共用同一条基线，办法是不让它们做两个 Text：
-                                // 两个 Text 各带不同字号、各带 lineHeight 时，alignByBaseline 落定后
-                                // 字面底仍差几 dp（真机上看就是「期」往下掉、整块像被切了一刀）。
-                                // 放进同一个 Text 的两个 SpanStyle：同一行内不同字号天然同基线。
-                                val numberColor = MiuixTheme.colorScheme.onBackground
-                                val unitColor = MiuixTheme.colorScheme.onBackgroundVariant
-                                val unit = stringResource(R.string.koil_pdb_period_unit)
-                                Text(
-                                    text = buildAnnotatedString {
-                                        withStyle(
-                                            SpanStyle(
-                                                fontSize = KOiLType.DisplayXXLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                // 46sp 数字的字距收紧 0.8sp：定宽块内要装下三位数期数
-                                                letterSpacing = (-0.8).sp,
-                                                color = numberColor,
-                                            ),
-                                        ) { append(priceDbStatus.mainPeriods.toString()) }
-                                        // 与数字之间留一个单位字号的空格（约 4dp），
-                                        // 不给数字补空格——数字的字距会影响空格宽度
-                                        withStyle(SpanStyle(fontSize = KOiLType.Subtitle)) { append(" ") }
-                                        withStyle(SpanStyle(fontSize = KOiLType.Subtitle, color = unitColor)) {
-                                            append(unit)
-                                        }
-                                    },
-                                    // 行高按字形实际高度给（46sp 的系统字体行高约 60sp）：
-                                    // 小于它时 Text 仍会按行高取高、把字形底裁掉。
-                                    lineHeight = KOiLLineHeight.Line60,
-                                )
-                            }
-                            // 行 3：起止月份贴左、「已收 N/M」贴右 —— 两段分列两端，
-                            // 不再拼成一句长文案（拼成一句会在窄屏被裁掉尾部，且无法折行）。
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (priceDbStatus.mainPeriods <= 0) {
-                                    Text(
-                                        text = stringResource(R.string.koil_pdb_main_empty),
-                                        fontSize = KOiLType.CaptionLarge,
-                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                        maxLines = 1,
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.koil_pdb_main_range,
-                                                priceDbStatus.mainFirstMonth,
-                                                // 同一年内只留月份（2026-01 → 11），跨年时才把年份写全
-                                                if (priceDbStatus.mainFirstMonth.take(4) ==
-                                                    priceDbStatus.mainLastMonth.take(4)
-                                                ) {
-                                                    priceDbStatus.mainLastMonth.takeLast(2)
-                                                } else {
-                                                    priceDbStatus.mainLastMonth
-                                                },
-                                            ),
-                                            fontSize = KOiLType.CaptionLarge,
-                                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                            maxLines = 1,
-                                        )
-                                        Spacer(Modifier.weight(1f))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = if (priceDbStatus.mainWindowTotal > 0) {
-                                                stringResource(
-                                                    R.string.koil_pdb_main_count,
-                                                    priceDbStatus.mainPeriods,
-                                                    priceDbStatus.mainWindowTotal,
-                                                )
-                                            } else {
-                                                stringResource(
-                                                    R.string.koil_pdb_main_count_plain,
-                                                    priceDbStatus.mainPeriods,
-                                                )
-                                            },
-                                            fontSize = KOiLType.CaptionLarge,
-                                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        // 左：两行说明。行 1 是年份口径，行 2 把原来贴在两端的
+                        // 「起止月份」和「已收 N/M」合成一句 —— 上下布局里没有第三行槽位，
+                        // 这两段必须并到同一行，否则上块要多一行、总高就破了。
+                        // 左列两行贴的是「23」的字形，不是它的行盒：数字 46sp、行高 60dp，
+                        // 字形在盒内上下各留约 9.5dp 空白。列高若取 60dp，SpaceBetween 只是把
+                        // 两行推到那条行盒的上下沿，视觉上两行各往里缩一截，看着像跟 23 的中段
+                        // 对齐 —— 这就是之前顶/底都没贴住的原因。
+                        // 所以列高取字形高 ≈ 41dp（60 − 2×9.5），并让每行行高等于字号
+                        // （行盒不再比字形高出半行）：行 1 的字形顶才真压到 23 的字形顶，
+                        // 行 2 的字形底才真压到 23 的字形底。
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(gridGap),
+                                .height(41.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            StatPillItem(KOiLIcons.Location, stringResource(R.string.koil_pdb_provinces), priceDbStatus.provinceCount)
-                            StatPillItem(KOiLIcons.FuelPump, stringResource(R.string.koil_pdb_grades), priceDbStatus.gradeCount)
-                            StatPillItem(KOiLIcons.Data, stringResource(R.string.koil_pdb_records), priceDbStatus.total)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = KOiLIcons.Schedule,
+                                    contentDescription = null,
+                                    tint = KOiLColors.Primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                // 图标图形本身在 14dp 盒里还有一点留白，按标称 6dp 排出来
+                                // 视觉上像隔了 10dp，所以收到 3dp：字形边到文字边约 6dp。
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    text = if (priceDbStatus.mainPeriods > 0) {
+                                        stringResource(R.string.koil_pdb_main_label_year, priceDbStatus.mainYear)
+                                    } else {
+                                        stringResource(R.string.koil_pdb_main_label_plain)
+                                    },
+                                    fontSize = KOiLType.BodySmall,
+                                    // 行高收到字号：行盒不再比字形高半行，行 1 的顶才是文字的顶。
+                                    lineHeight = KOiLType.BodySmall,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = if (priceDbStatus.mainPeriods <= 0) {
+                                    stringResource(R.string.koil_pdb_main_empty)
+                                } else {
+                                    rangeLabel + " · " + countLabel
+                                },
+                                fontSize = KOiLType.CaptionLarge,
+                                // 同上一行：行高=字号，行 2 的底才是文字的底。
+                                lineHeight = KOiLType.CaptionLarge,
+                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                maxLines = 1,
+                            )
                         }
+                        Spacer(Modifier.width(12.dp))
+                        // 右：期数（数字与「期」共用同一条基线：同一 Text 内两个 SpanStyle，
+                        // 两个 Text 各自带字号/行高时字面底会差几 dp，真机上看是「期」往下掉）。
+                        val numberColor = MiuixTheme.colorScheme.onBackground
+                        val unitColor = MiuixTheme.colorScheme.onBackgroundVariant
+                        val unit = stringResource(R.string.koil_pdb_period_unit)
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = KOiLType.DisplayXXLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        // 46sp 数字的字距收紧 0.8sp：定宽块内要装下三位数期数
+                                        letterSpacing = (-0.8).sp,
+                                        color = numberColor,
+                                    ),
+                                ) { append(priceDbStatus.mainPeriods.toString()) }
+                                withStyle(SpanStyle(fontSize = KOiLType.Subtitle)) { append(" ") }
+                                withStyle(SpanStyle(fontSize = KOiLType.Subtitle, color = unitColor)) {
+                                    append(unit)
+                                }
+                            },
+                            // 行高按字形实际高度给（46sp 的系统字体行高约 60sp），
+                            // 小于它时 Text 仍会按行高取高、把字形底裁掉。
+                            lineHeight = KOiLLineHeight.Line60,
+                            maxLines = 1,
+                        )
+                    }
+
+                    // 上块到三条的缝与三条之间那两条缝取同一个值（8dp）：
+                    // 整块三种缝里只剩 8dp，读起来是「一格上块 + 一排三格」而不是四段松块。
+                    Spacer(Modifier.height(8.dp))
+
+                    // —— 下三枚：等宽横排，条高与首页右列单条完全同一套几何 ——
+                    // 高 (150 − 2×8)/3 ≈ 44.67dp、缝 8dp，与「最新油價」卡右列逐像素同值；
+                    // 一张横排、一张竖排，条高一致，两卡在纵向上的节奏才是同一档。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((CardGridHeight - 16.dp) / 3),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatPillItem(
+                            icon = KOiLIcons.Location,
+                            label = stringResource(R.string.koil_pdb_provinces),
+                            value = priceDbStatus.provinceCount,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        StatPillItem(
+                            icon = KOiLIcons.FuelPump,
+                            label = stringResource(R.string.koil_pdb_grades),
+                            value = priceDbStatus.gradeCount,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        StatPillItem(
+                            icon = KOiLIcons.Data,
+                            label = stringResource(R.string.koil_pdb_records),
+                            value = priceDbStatus.total,
+                            onClick = onOpenRecords,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
 
                     Spacer(Modifier.height(rowGap))
@@ -523,6 +558,22 @@ internal fun PriceDbSection(
                             )
                         }
                     }
+                    // 状态行到下面那条线之间留一个块距：线与文字贴死会像下划线，
+                    // 空 12dp 之后才是「下一段开始」的读法，与独立卡里卡头下那条线同一节奏。
+                    if (mergedSync) {
+                        Spacer(Modifier.height(rowGap))
+                    }
+                }
+                // —— 合并进来的下半段：最近两条流水 → 一个分割线 → 两个源 ——
+                // 两段自带 horizontal 16dp，所以挂在内层（已带 16dp 内距）之外。
+                // 流水上下各一条线：上面与状态行分开、下面与源分开，三段才是齐平的并列关系。
+                if (mergedSync) {
+                    DiagnosticsHistory(
+                        entries = syncHistory,
+                        visibleMax = HISTORY_VISIBLE_COMPACT,
+                        bottomDivider = true,
+                    )
+                    DiagnosticsChannels(priceDbStatus, showDivider = false)
                 }
             }
             // 点宫格弹出的年度涨跌：官方居中形态（largeScreen = true → 缩放淡入、屏幕居中）。
@@ -616,18 +667,45 @@ internal fun PriceDbRowsSection(
  * 本轮只统一圆角，不给宫格增加高度。
  */
 @Composable
-private fun ColumnScope.StatPillItem(
+private fun StatPillItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: Int,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
+    // 可点的那枚（「記錄」）：与主块同一套按压 —— Sink 下沉 + 无系统涟漪，
+    // 否则圆角内会闪一块矩形水波纹。pressable 在 clip 之前，按下仍是圆角。
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillPressFeedback = remember { SinkFeedback() }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
+        modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.pressable(
+                        interactionSource = pillInteraction,
+                        indication = pillPressFeedback,
+                        delay = null,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clip(RoundedCornerShape(14.dp))
             .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f))
-            .padding(horizontal = 12.dp),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = pillInteraction,
+                        indication = null,
+                        onClickLabel = stringResource(R.string.koil_pdb_records),
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -636,7 +714,8 @@ private fun ColumnScope.StatPillItem(
             tint = KOiLColors.Primary,
             modifier = Modifier.size(13.dp),
         )
-        Spacer(Modifier.width(7.dp))
+        // 同主块那一行：图标盒里还有留白，7dp 排出来像 10dp，收到 4dp。
+        Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             fontSize = KOiLType.BodySmall,
@@ -645,12 +724,33 @@ private fun ColumnScope.StatPillItem(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = value.toString(),
+            text = countText(value),
             fontSize = KOiLType.Title,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onBackground,
         )
     }
+}
+
+/**
+ * 「記錄」条的数值串：满万换成缩写。
+ *
+ * 格内可用宽只有约 48dp（16sp 半粗数字每位 ~9.3dp + 图标 13/间距 7 + 「記錄」两字 24），
+ * 四位数是现有几何下的极限。条数按「期 × 省 × 油號」一起涨（2852 = 31×4×23，
+ * 每期固定 +124），不到两年就会过万，所以不能等它溢出再补：
+ * 万以下照原样精确显示，万以上 `1.0万 / 12万`，字符数恒定，格宽与行高都不用动。
+ */
+@Composable
+private fun countText(value: Int): String {
+    if (value < 10_000) return value.toString()
+    val wrapper = stringResource(R.string.koil_pdb_count_wan)
+    // 不足十万保留一位小数（1.2万），十万以上取整（12万）——再多一位就会顶到右内边。
+    val body = if (value < 100_000) {
+        String.format(Locale.US, "%.1f", value / 10_000.0)
+    } else {
+        (value / 10_000).toString()
+    }
+    return String.format(Locale.US, wrapper, body)
 }
 
 /**
