@@ -48,6 +48,9 @@ import com.llpop.koil.ui.component.CardItem
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.component.TopBarIconAction
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.groupedCardItems
@@ -129,7 +132,7 @@ fun MonthDetailScreen(
         actions = {
             TopBarIconAction(
                 onClick = { editViewModel.openBackfill() },
-                imageVector = KOiLIcons.Add,
+                imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                 contentDescription = stringResource(R.string.koil_ov_backfill),
             )
         },

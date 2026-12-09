@@ -195,11 +195,6 @@ class SettingsViewModel(
         val mainYearUpCount: Int = 0,
         val mainYearDownCount: Int = 0,
         val mainYearStrandedCount: Int = 0,
-        /** 卡面 92 / 95 当前生效价（已格式化为「8.04」）与相对上一期涨跌额（元/升，null = 不显示） */
-        val quote92Price: String? = null,
-        val quote92Delta: Double? = null,
-        val quote95Price: String? = null,
-        val quote95Delta: Double? = null,
         /** 最近几条同步流水（最新在前），「诊断与同步」页用 */
         val syncHistory: List<SyncLogEntry> = emptyList(),
         /** 原油源（EIA）是否已配置且启用——诊断页「来源」第三行用 */
@@ -640,14 +635,6 @@ class SettingsViewModel(
 
         // 版本号已在轻阶段算好，这里不再重复推演
 
-        // —— 卡面价格区（92 / 95 双档）——
-        // 口径是「当前生效价」：本窗口确实调价 → 用该窗口价并给出涨跌；
-        // 本窗口搁浅 → 用维持的上一条价（不显示涨跌，搁浅没有"涨跌"可言）；
-        // 库里没有本窗口记录 → 退到最近一条价（缺数据由状态线单独提示）。
-        val quoteEff = adjustWindowEffectiveDate ?: adjustWindowDate
-        val quote92 = resolveGradeQuote(home, "92号汽油", quoteEff)
-        val quote95 = resolveGradeQuote(home, "95号汽油", quoteEff)
-
         // —— 宫格主块的年度涨跌（点宫格弹窗用）——
         // 直接复用「調價詳情」页那条纯函数路径，而不是另写一遍 sum：
         // 详情页是「默认省 + 单个油号 + 年份」筛选后统计，弹窗是同一个口径（默认省 92#，
@@ -689,10 +676,6 @@ class SettingsViewModel(
             mainYearUpCount = mainYearUpCount,
             mainYearDownCount = mainYearDownCount,
             mainYearStrandedCount = mainYearStrandedCount,
-            quote92Price = quote92.price,
-            quote92Delta = quote92.delta,
-            quote95Price = quote95.price,
-            quote95Delta = quote95.delta,
             syncHistory = parseSyncHistory(settings.priceDbHistory.first()),
             eiaConfigured = settings.eiaApiKey.first().isNotBlank() && settings.eiaEnabled.first(),
             initialized = light.total > 0,
@@ -726,36 +709,6 @@ class SettingsViewModel(
             lightLoaded = true,
             statsLoaded = true,
         )
-    }
-
-    /** 卡面单价：当前生效价 + 相对上一条非搁浅记录的涨跌额（元/升） */
-    private data class GradeQuote(val price: String?, val delta: Double?)
-
-    /**
-     * 取某个油号的「当前生效价」：
-     * 1) 本窗口有调价记录（非搁浅）→ 该价，并与上一条非搁浅记录相减得出涨跌；
-     * 2) 本窗口是搁浅记录 → 取维持的上一条价（搁浅没有涨跌，delta 给 null，避免编一个数）；
-     * 3) 本窗口一条记录都没有 → 退到最近一条记录（缺数据由状态线单独提示，不在这里断言）。
-     */
-    private suspend fun resolveGradeQuote(
-        home: String,
-        grade: String,
-        windowEffectiveDate: String?,
-    ): GradeQuote {
-        val eff = windowEffectiveDate?.let {
-            runCatching { LocalDate.parse(it) }.getOrNull()
-        } ?: return GradeQuote(null, null)
-        val row = runCatching { priceDao.getPrice(home, grade, eff.toString()) }.getOrNull()
-        if (row != null && !row.isStranded) {
-            val prev = runCatching {
-                priceDao.getLatestNonStranded(home, grade, eff.minusDays(1).toString())
-            }.getOrNull()
-            return GradeQuote(NumberFormat.measure(row.price), prev?.let { row.price - it.price })
-        }
-        val kept = runCatching {
-            priceDao.getLatestNonStranded(home, grade, eff.toString())
-        }.getOrNull()
-        return GradeQuote(kept?.let { NumberFormat.measure(it.price) }, null)
     }
 
     /** 立即更新：真联网检查（force=true，绕过开关与 8h 节流） */

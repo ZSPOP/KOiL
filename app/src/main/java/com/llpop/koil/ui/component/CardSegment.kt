@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,14 @@ fun CardSegment(
      * 半径 / 混色 / 噪声 / 描边档位 / 倾斜驱动 / 亮度统一由 [LocalKOiLGlassSpec] 给。
      */
     glass: Boolean = false,
+    /**
+     * 玻璃面上的中性叠色（只在玻璃真生效时画在玻璃层之上、内容之下）。
+     *
+     * 玻璃段不走 [color]（自绘的实色会把采样结果盖掉），所以浅色下想给一块玻璃卡在白卡上
+     * 压出层次时，只能靠这层低透明度叠色——与 [com.llpop.koil.ui.component.KOiLGlassCapsule]
+     * 的 `tint` 同一个机制。玻璃不成立时整段回落实色面，届时由 [color] 负责。
+     */
+    glassTint: Color? = null,
     /**
      * 按下反馈：`Sink` 整段下沉、`Tilt` 倾斜，与官方 `Card` / `GlassCard` 走同一套
      * `Modifier.pressable` + 官方 `SinkFeedback` / `TiltFeedback`，不是自绘缩放。
@@ -141,9 +150,16 @@ fun CardSegment(
     } else {
         null
     }
+    // 玻璃面上的中性叠色：clip 成同一个轮廓再铺一层低透明度实色，模糊与描边都还在下/上层，
+    // 观感仍是玻璃，只是整体沉下去半档。
+    val glassTintLayer = if (glassSurface != null && glassTint != null) {
+        Modifier.clip(glassShape).background(glassTint)
+    } else {
+        null
+    }
     val background = when {
         // 毛玻璃段：不再自绘 surface（那层实色会把采样结果盖掉），交给原语
-        glassSurface != null -> glassSurface
+        glassSurface != null -> if (glassTintLayer != null) glassSurface.then(glassTintLayer) else glassSurface
         glassFallback != null -> glassFallback
         topCornerRadius == 0.dp && bottomCornerRadius == 0.dp ->
             seamExtension.then(Modifier.background(color))

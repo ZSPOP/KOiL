@@ -344,12 +344,8 @@ fun SettingsScreen(
             if (priceDbStatus.statsLoaded) {
                 item { SmallTitle(text = stringResource(R.string.koil_set_section_price_db)) }
 
-                // 数据卡：油价 / 进度 / 宫格 / 立即更新 —— 讲"库里有什么"
-                groupedCardItems(
-                    keyPrefix = "settings_source",
-                    outerBottomPadding = 12.dp,
-                    items = listOf(CardItem("pricedb") { PriceDbSection(viewModel, uiState) }),
-                )
+                // 数据卡（油价 / 进度 / 宫格 / 立即更新）已上移到首页；
+                // 设置页只留"怎么维护这一库"的维护卡。
                 // 维护卡：诊断入口 / 自动更新 / API 密钥 —— 讲"怎么维护这一库"
                 groupedCardItems(
                     keyPrefix = "settings_source_rows",

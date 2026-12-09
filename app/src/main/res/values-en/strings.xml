@@ -3,9 +3,12 @@
     <string name="koil_app_name">KOiL</string>
 
     <!-- ===== Bottom navigation ===== -->
-    <string name="koil_nav_add">Home</string>
-    <string name="koil_nav_overview">Data</string>
+    <string name="koil_nav_home">Home</string>
+    <string name="koil_nav_input">Entry</string>
+    <string name="koil_nav_records">Records</string>
     <string name="koil_nav_settings">Settings</string>
+
+    <!-- Price page (placeholder while the four-tab skeleton is under test) -->
 
     <!-- ===== Common buttons ===== -->
     <string name="koil_common_cancel">Cancel</string>
@@ -13,7 +16,6 @@
     <string name="koil_common_save">Save</string>
 
     <!-- ===== Add / Log screen ===== -->
-    <string name="koil_add_title">KOiL</string>
     <string name="koil_add_grade_title">Grade</string>
     <string name="koil_add_grade_gasoline">%1$s# Gasoline</string>
     <string name="koil_add_grade_diesel">0# Diesel</string>
@@ -33,6 +35,7 @@
     <string name="koil_add_suggest_wait">Fill up after the drop</string>
     <string name="koil_add_suggest_stranded">Expected stranded</string>
     <string name="koil_add_window_prefix">Next adjustment window %1$s 24:00</string>
+    <string name="koil_add_forecast_title">Price forecast</string>
     <string name="koil_add_forecast_mech_up">Mechanism forecast: up about %1$s ¥/ton</string>
     <string name="koil_add_forecast_mech_down">Mechanism forecast: down about %1$s ¥/ton</string>
     <string name="koil_add_forecast_mech_stranded">Mechanism forecast: no change expected (about %1$s ¥/ton)</string>
@@ -41,7 +44,7 @@
     <string name="koil_add_forecast_per_liter_up">" (≈ +¥%1$.2f/L)"</string>
     <string name="koil_add_forecast_per_liter_down">" (≈ −¥%1$.2f/L)"</string>
     <string name="koil_add_forecast_caveat">Final adjustment is subject to the NDRC announcement</string>
-    <string name="koil_add_forecast_caveat_inline">"(subject to NDRC announcement)"</string>
+    <string name="koil_add_forecast_caveat_inline">"(final adjustment subject to the NDRC announcement)"</string>
     <string name="koil_add_forecast_as_of">data as of %1$s</string>
     <string name="koil_add_forecast_sample">trading days counted: %1$d</string>
     <string name="koil_add_forecast_meta_sep">" · "</string>
@@ -70,7 +73,6 @@
     <string name="koil_add_loc_cancel">Cancel</string>
 
     <!-- ===== Overview screen ===== -->
-    <string name="koil_ov_title">Fuel Data</string>
     <string name="koil_range_all">All</string>
     <string name="koil_range_year">This year</string>
     <string name="koil_range_6m">6 months</string>
@@ -313,7 +315,7 @@
     <!-- 多源一致性（锚点/今日价来源快照） -->
     <string name="koil_pdb_not_checked">Not checked yet</string>
     <string name="koil_pdb_db_title_short">Database</string>
-    <string name="koil_pdb_countdown">Next change %1$s in %2$s</string>
+    <string name="koil_pdb_countdown">Price change in %1$s</string>
     <string name="koil_pdb_countdown_today">Price change tonight at 24:00</string>
     <string name="koil_pdb_countdown_passed">This window is open · waiting for the next release</string>
     <!-- Card status line (3 states) + price tags -->
@@ -322,6 +324,7 @@
     <string name="koil_pdb_state_stranded">Unchanged this round · kept %1$s price</string>
     <string name="koil_pdb_state_empty">Database not initialised · first seed needed</string>
     <string name="koil_pdb_fuel_tag">%1$s petrol</string>
+    <string name="koil_pdb_fuel_diesel">0# diesel</string>
     <string name="koil_pdb_diag_entry">Fuel database</string>
     <string name="koil_pdb_diag_entry_sub">Sources · history · recheck</string>
     <string name="koil_pdb_diag_entry_checked">Last check %1$s</string>
@@ -588,6 +591,8 @@
     <string name="koil_sync_config_test_failed">Connection failed — check account &amp; app password</string>
 
     <string name="koil_detail_year">%1$s</string>
+    <string name="koil_detail_pick_province">Select province</string>
+    <string name="koil_detail_pick_year">Select year</string>
     <string name="koil_detail_stranded">Stranded</string>
     <string name="koil_detail_latest">Latest</string>
     <string name="koil_detail_delta_up">↑ ¥%1$.2f</string>

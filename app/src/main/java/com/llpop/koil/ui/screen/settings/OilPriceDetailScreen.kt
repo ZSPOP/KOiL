@@ -1,6 +1,5 @@
 package com.llpop.koil.ui.screen.settings
 
-import com.llpop.koil.ui.component.rememberPopupBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,20 +47,30 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.IntRect
 import com.llpop.koil.R
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.component.CardSegment
+import com.llpop.koil.ui.component.KOiLHorizontalDivider
+import com.llpop.koil.ui.component.KOiLSpace
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Years
+import top.yukonga.miuix.kmp.icon.symbol.Location
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import com.llpop.koil.ui.component.LocalOnGlassSurface
-import com.llpop.koil.ui.component.GlassPopupOverlay
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.basic.Icon
 import com.llpop.koil.ui.component.swipeToSwitchTab
 import com.llpop.koil.ui.component.BackNavigationIcon
 import com.llpop.koil.ui.component.CardItem
@@ -74,7 +82,6 @@ import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
 import com.llpop.koil.ui.component.gradeLabel
 import com.llpop.koil.ui.component.provinceLabel
 import com.llpop.koil.ui.theme.KOiLColors
-import com.llpop.koil.util.AppClock
 import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 import com.llpop.koil.ui.component.rememberSnackbar
@@ -106,6 +113,8 @@ private val DownColor = KOiLColors.PriceDown
 // 滚出视口后不再组合与绘制（原先整页一个 item，Lazy 虚拟化完全失效）
 private const val FILTER_KEY = "oil-price-detail-filter"
 private const val EMPTY_KEY = "oil-price-detail-empty"
+private const val SUMMARY_KEY = "oil-price-detail-summary"
+private const val TREND_KEY = "oil-price-detail-trend"
 private const val TIMELINE_KEY = "oil-price-detail-timeline"
 
 @Composable
@@ -114,31 +123,130 @@ fun OilPriceDetailScreen(
     /** 宽屏设置双栏的右栏用法：只影响横向 insets，不影响底材 —— 本页任何场景都是纯 surface */
     embedded: Boolean = false,
     viewModel: OilPriceDetailViewModel = koinViewModel(),
-    /** 同一页顶部承载「診斷與同步」那几块，数据来自设置页的库状态（与卡面同一份） */
+    /** 下拉刷新后重读库状态（诊断卡已上移首页，这里只借它刷一次快照） */
     settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val pdbStatus by settingsViewModel.priceDbStatus.collectAsStateWithLifecycle()
-    // 流水单独订阅：写完立刻上屏，不等重字段快照重读
-    val pdbHistory by settingsViewModel.syncHistory.collectAsStateWithLifecycle()
-    val pdbUpdating by settingsViewModel.priceDbUpdating.collectAsStateWithLifecycle()
     val surfaceColor = MiuixTheme.colorScheme.surface
     val backdrop = rememberBlurBackdrop()
 
     val listState = rememberLazyListState()
+    // 省份 / 年份筛选：按钮自身就是弹出锚点，菜单从按钮的圆角形状长成面板，
+    // 收起时反向收回按钮（共享元素形变）。
+    // 锚点同时承载按钮的玻璃材质：展开时材质与图标交给弹层，不需要额外淡出动画。
+    var showProvincePopup by remember { mutableStateOf(false) }
+    var showYearPopup by remember { mutableStateOf(false) }
+    val provinceAnchor = rememberGlassPopupAnchor()
+    val yearAnchor = rememberGlassPopupAnchor()
     val scope = rememberCoroutineScope()
 
     // 本页不画壁纸、也没有任何壁纸开关：恒定关闭壁纸绘制并铺 surface 底。
     // 顶栏与卡片的玻璃只采本页这层纯 surface，页面上不存在动态成分。
 KOiLScreenScaffold(
     // 合并页：库状态 / 来源 / 同步流水与调价明细在同一个页面，标题取整块数据的位置名
-    title = stringResource(R.string.koil_set_section_price_db),
+    // 页面只剩调价明细：标题按内容叫「調價記錄」；省份 / 年份挪到顶栏右侧两颗图标按钮
+    title = stringResource(R.string.koil_pdb_detail_title),
     ownWallpaper = true,
     // 双栏从栏：横向只吃 End 侧安全区（与关于页 embedded 同口径）
     startAlreadyReserved = embedded,
     backdrop = backdrop,
     listState = listState,
     navigationIcon = { BackNavigationIcon(onClick = onBack) },
+    actions = {
+        // GlassIconButton + glassPopupAnchor(cornerRadius = ButtonSize/2)，
+        // 图标上再挂 glassPopupAnchorContent，按钮玻璃与菜单面板在开合时交接。
+        GlassIconButton(
+            onClick = { showProvincePopup = true },
+            modifier = Modifier.glassPopupAnchor(
+                anchor = provinceAnchor,
+                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+            ),
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Location.toImageVector(),
+                contentDescription = stringResource(R.string.koil_detail_pick_province),
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(28.dp)
+                    .glassPopupAnchorContent(provinceAnchor),
+            )
+        }
+        // 年份：没有年份可选时不出入口
+        if (state.years.isNotEmpty()) {
+            GlassIconButton(
+                onClick = { showYearPopup = true },
+                modifier = Modifier.glassPopupAnchor(
+                    anchor = yearAnchor,
+                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                ),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Years.toImageVector(),
+                    contentDescription = stringResource(R.string.koil_detail_pick_year),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .glassPopupAnchorContent(yearAnchor),
+                )
+            }
+        }
+    },
+    // 两个菜单挂在顶栏之上的整页覆盖槽位：同样压在顶栏之上，不会被顶栏裁剪。
+    aboveTopBarOverlay = {
+        Box(modifier = Modifier.fillMaxSize()) {
+            GlassIconDropdownMenu(
+                show = showProvincePopup,
+                onDismissRequest = { showProvincePopup = false },
+                anchor = provinceAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Location.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(28.dp),
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        items = state.provinces.map { p ->
+                            DropdownItem(
+                                text = provinceLabel(p),
+                                selected = p == state.province,
+                                // 数据键是中文省名（DB 主键），这里只换显示名
+                                onClick = { viewModel.selectProvince(p) },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+            )
+            GlassIconDropdownMenu(
+                show = showYearPopup,
+                onDismissRequest = { showYearPopup = false },
+                anchor = yearAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Years.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(28.dp),
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        items = state.years.map { y ->
+                            DropdownItem(
+                                text = stringResource(R.string.koil_detail_year, y),
+                                selected = y == state.year,
+                                onClick = { viewModel.selectYear(y) },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+            )
+        }
+    },
 ) { innerPadding, topPadding, scrollBehavior, _ ->
     // —— 明细页整体滚动容器（LazyColumn + contentPadding 页面骨架）——
     // 筛选区 / 汇总卡 / 走势卡 / 时间线卡各为一个 item：滚出视口即停止
@@ -147,17 +255,6 @@ KOiLScreenScaffold(
     // app bar 的滚动连接由 pageScrollModifiers 负责，不再重复喂给 PullToRefresh）
     val detailContentPadding = pageContentPadding(innerPadding, extraTop = 12.dp)
 
-    // 筛选区状态放在列表外的组合作用域：拆 item 后各 item 会随视口回收，
-    // 状态若挂在 item 内，展开中的下拉会跟着被回收而丢失
-    var provinceMenuExpanded by remember { mutableStateOf(false) }
-    val provinceAnchor = remember { mutableStateOf<IntRect?>(null) }
-    var yearMenuExpanded by remember { mutableStateOf(false) }
-    val yearAnchor = remember { mutableStateOf<IntRect?>(null) }
-    // 点击已展开的 pill 时，Popup 先因「外部点击」触发 onDismissRequest 收起，
-    // 同一击又落到 pill 的 toggle 上 → 立刻重新展开，表现为「收起又弹开」闪烁。
-    // 记录 dismiss 时间戳，紧随其后（350ms 内）的 pill 点击视为同一次手势、不展开。
-    var provinceDismissAt by remember { mutableLongStateOf(0L) }
-    var yearDismissAt by remember { mutableLongStateOf(0L) }
     val detailRefreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val detailRefreshNotice by viewModel.refreshNotice.collectAsStateWithLifecycle()
     val detailSnackbar = rememberSnackbar(
@@ -172,16 +269,6 @@ KOiLScreenScaffold(
         if (detailRefreshNotice != null) {
             if (detailRefreshText != null) detailSnackbar(detailRefreshText)
             viewModel.consumeRefreshNotice()
-        }
-    }
-    // 「重新校驗」用设置页那份 ExportNotice，此前只由设置页的宿主消费，
-    // 在本页点按钮等于没有任何反馈（用户以为按钮没生效）。这里也接一份，点完就有提示。
-    val exportNotice by settingsViewModel.exportMessage.collectAsStateWithLifecycle()
-    val exportText = exportNotice.key?.let { formatNotice(it, exportNotice.args) }
-    LaunchedEffect(exportNotice) {
-        if (exportText != null) {
-            detailSnackbar(exportText)
-            settingsViewModel.clearExportMessage()
         }
     }
     // 刷新提示的四段文案跟随应用语言：库默认是硬编码英文
@@ -229,140 +316,11 @@ KOiLScreenScaffold(
         // 顶部在顶栏下方再让 12dp 呼吸（extraTop），随顶栏折叠联动
         contentPadding = verticalPadding,
     ) {
-        // —— 诊断与同步（原「診斷與同步詳情」二级页整段搬进来）——
-        // 与调价明细同页：状态、来源、同步流水本身就是这一库的"体检报告"，
-        // 拆两页会让同一批库状态在两处各看一遍。
-        // 三块并成一张卡：结论 → 最近同步 → 两个通道通不通，动作收进卡头右上角。
-        // 之前是「状态+流水」一张、「來源」一张、卡外再一块全宽蓝按钮，页面上三个自带边框的
-        // 物件并排，怎么排都像硬拼；现在整页只有一个物件，信息从上往下一条因果链读下来。
-        groupedCardItems(
-            keyPrefix = "pdb_diag",
-            items = listOf(
-                CardItem("status") {
-                    DiagnosticsStatusHeader(
-                        status = pdbStatus,
-                        updating = pdbUpdating,
-                        onRecheck = { settingsViewModel.checkPriceDbNow() },
-                    )
-                },
-                CardItem("history") { DiagnosticsHistory(pdbHistory) },
-                CardItem("channels") { DiagnosticsChannels(pdbStatus) },
-            ),
-        )
+        // —— 调价记录（诊断与同步卡已上移首页）——
         item(key = FILTER_KEY) {
         Column(modifier = Modifier.fillMaxWidth()) {
 
-        // —— 筛选区重排——
-        // 行 1：省份 / 年份用下拉 pill（31 省、多年份是高基数项，若各占一行横滑 chips
-        //       + 左右箭头，筛选区顶会占大半屏且 31 省里定位难）；下拉用官方玻璃 GlassPopupOverlay，
-        //       视觉/动效与设置页省份选择一致。
-        // 行 2：油号分段控件——固定 4 项（92/95/98/0）整行等宽分段，不横滑。
-        Column(modifier = Modifier.fillMaxWidth()) {
-        // 标题和两个下拉是同一件事的主语与参数，挤成一行：原来是标题一行、下拉一行，
-        // 这一段头部要吃掉近 90dp，还看不出谁在管谁。标题 16dp 与卡片正文对齐，
-        // 两个 pill 也贴 16dp 右边界。
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 标题原来用 14sp Medium：同一行右侧是两颗 44dp 高的玻璃胶囊，
-            // 标题比胶囊里的字还轻，一行里像"小标题被两个按钮夹着"。
-            // 抬到 16sp SemiBold，与胶囊内的 11sp 拉开一个层级，两者才是「主语 + 参数」。
-            Text(
-                text = stringResource(R.string.koil_pdb_detail_title),
-                fontSize = KOiLType.Title,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onBackground,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            // 省份下拉 pill（含展开浮层，Popup 锚定在 pill 所在 Box）
-            // map 是 inline lambda，保留组合上下文，provinceLabel（@Composable）可直接调用
-            val provinceItems = state.provinces.map { provinceLabel(it) }
-            Box(modifier = Modifier.onGloballyPositioned { coordinates ->
-                val b = coordinates.boundsInWindow()
-                provinceAnchor.value = IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-            }) {
-                DropdownPill(
-                    label = provinceLabel(state.province),
-                    expanded = provinceMenuExpanded,
-                    onToggle = {
-                        val justDismissed = provinceDismissAt > 0 &&
-                            AppClock.millis() - provinceDismissAt < 350
-                        provinceDismissAt = 0L
-                        if (!justDismissed) provinceMenuExpanded = !provinceMenuExpanded
-                    },
-                )
-                                    GlassPopupOverlay(
-                    show = provinceMenuExpanded,
-                    anchorBounds = provinceAnchor.value.toFloatRect(),
-                    backdrop = rememberPopupBackdrop(),
-                    onDismissRequest = {
-                        provinceMenuExpanded = false
-                        provinceDismissAt = AppClock.millis()
-                    },
-                    maxHeight = 360.dp,
-                ) {
-                provinceItems.forEachIndexed { idx, name ->
-                    GlassPopupItem(
-                        text = name,
-                        selected = state.provinces[idx] == state.province,
-                        onClick = {
-                            provinceMenuExpanded = false
-                            // 数据键是中文省名（DB 主键），这里只换显示名
-                            viewModel.selectProvince(state.provinces[idx])
-                        },
-                    )
-                }
-            
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            // 年份下拉 pill（无年份数据时占位，保持省份 pill 左对齐语义）
-            if (state.years.isNotEmpty()) {
-                Box(modifier = Modifier.onGloballyPositioned { coordinates ->
-                    val b = coordinates.boundsInWindow()
-                    yearAnchor.value = IntRect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                }) {
-                    DropdownPill(
-                        label = stringResource(R.string.koil_detail_year, state.year),
-                        expanded = yearMenuExpanded,
-                        onToggle = {
-                            val justDismissed = yearDismissAt > 0 &&
-                                AppClock.millis() - yearDismissAt < 350
-                            yearDismissAt = 0L
-                            if (!justDismissed) yearMenuExpanded = !yearMenuExpanded
-                        },
-                    )
-                                            GlassPopupOverlay(
-                        show = yearMenuExpanded,
-                        anchorBounds = yearAnchor.value.toFloatRect(),
-                        backdrop = rememberPopupBackdrop(),
-                        onDismissRequest = {
-                            yearMenuExpanded = false
-                            yearDismissAt = AppClock.millis()
-                        },
-                        maxHeight = 360.dp,
-                    ) {
-                    state.years.forEachIndexed { idx, y ->
-                        GlassPopupItem(
-                            text = stringResource(R.string.koil_detail_year, y),
-                            selected = y == state.year,
-                            onClick = {
-                                yearMenuExpanded = false
-                                viewModel.selectYear(y)
-                            },
-                        )
-                    }
-                
-                    }
-                }
-            } else {
-                Spacer(Modifier.width(1.dp))
-            }
-        }
-        Spacer(Modifier.height(10.dp))
+        // —— 油号分段（省份 / 年份选择已移到顶栏右侧两个图标按钮）——
 
         // —— 油号用官方 GlassSegmentedTabRow（一条轨道 + 轨道内指示块滑动）——
         // 分段控件的索引与回调在数据不变时保持同一实例，
@@ -390,11 +348,6 @@ KOiLScreenScaffold(
         }
         // 轨道与下方卡片之间留白：玻璃轨道贴边会显得和卡片粘在一起
         Spacer(Modifier.height(12.dp))
-        // 年份筛选不出选项时补 2dp，避免控件区与下方内容贴在一起
-        if (state.years.isEmpty()) {
-            Spacer(Modifier.height(2.dp))
-        }
-        }
         }
 
         if (state.items.isEmpty()) {
@@ -414,6 +367,94 @@ KOiLScreenScaffold(
             }
             }
         } else {
+            item(key = SUMMARY_KEY) {
+            // —— 涨跌汇总卡：两行（最新价与净涨跌 / 调价次数统计）合成一段卡片 ——
+            // 别再拆成上下两段：分段拼接会在接缝处漏出一条贯穿卡片全宽的浅线
+            // （两段各自 squircleSurface 抗锯齿的结果），它盖住真正的分割线，
+            // 看起来就像「分割线顶到了卡片两边」。合并成单段后接缝不存在，
+            // 分割线按行内边距内缩，与单元格文字左右对齐。
+            CardSegment(
+                isFirst = true,
+                isLast = true,
+                outerBottomPadding = 12.dp,
+                glass = true,
+            ) {
+                // 水平内距交给容器（与数据页一致）：线本身不写水平内距，跟着容器走
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = KOiLSpace.CardInset),
+                ) {
+                    // —— 第一行：最新价格（前，大号突出）+ 今年净涨跌（后）——
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                    ) {
+                        SummaryCell(
+                            modifier = Modifier.weight(1f),
+                            label = stringResource(R.string.koil_pdb_latest_price),
+                            value = state.latestPrice?.let { "¥${NumberFormat.measure(it)}" } ?: "--",
+                            valueColor = MiuixTheme.colorScheme.onBackground,
+                        )
+                        SummaryCell(
+                            modifier = Modifier.weight(1f),
+                            label = stringResource(R.string.koil_pdb_net_change),
+                            value = if (state.netChange >= 0) {
+                                stringResource(R.string.koil_pdb_net_up, state.netChange)
+                            } else {
+                                stringResource(R.string.koil_pdb_net_down, -state.netChange)
+                            },
+                            valueColor = if (state.netChange >= 0) UpColor else DownColor,
+                        )
+                    }
+                    // 两格（最新价 / 净涨跌）与三格（上调 / 下调 / 搁浅）之间的分割线：
+                    // 水平内缩由上面的 Column 给（与数据页的分割线同一套用法）。
+                    KOiLHorizontalDivider()
+                    // —— 第二行：上调次数 / 下调次数 / 搁浅次数 ——
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                    ) {
+                        SummaryCell(
+                            modifier = Modifier.weight(1f),
+                            label = stringResource(R.string.koil_pdb_up_count),
+                            value = stringResource(R.string.koil_pdb_count_times, state.upCount),
+                            valueColor = UpColor,
+                        )
+                        SummaryCell(
+                            modifier = Modifier.weight(1f),
+                            label = stringResource(R.string.koil_pdb_down_count),
+                            value = stringResource(R.string.koil_pdb_count_times, state.downCount),
+                            valueColor = DownColor,
+                        )
+                        SummaryCell(
+                            modifier = Modifier.weight(1f),
+                            label = stringResource(R.string.koil_pdb_stranded_count),
+                            value = stringResource(R.string.koil_pdb_count_times, state.strandedCount),
+                            valueColor = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                    }
+                }
+            }
+            }
+
+            item(key = TREND_KEY) {
+            // —— 价格走势图（套圆角卡片，与汇总卡视觉统一）——
+            CardSegment(
+                isFirst = true,
+                isLast = true,
+                outerBottomPadding = 12.dp,
+                glass = true,
+            ) {
+                PriceTrendCanvas(
+                    items = state.items,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
+            }
+
             item(key = TIMELINE_KEY) {
             // —— 调价时间线（最新在上）——
             // 左轨道（涨红/跌绿/搁浅空心灰 + 淡色竖线串起节奏），
@@ -462,16 +503,6 @@ KOiLScreenScaffold(
 }
     }
 }
-
-/**
- * 紧凑下拉 pill（筛选区行 1：省份 / 年份）。
- * 视觉对齐分段控件（surface 底 8% + 圆角 10dp），点击后由调用处的 GlassPopupOverlay 展开选择列表。
- */
-
-/** IntRect 锚点 -> 官方锚定弹层需要的 Rect（px 视口坐标） */
-private fun IntRect?.toFloatRect(): Rect =
-    if (this == null) Rect.Zero
-    else Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
 
 @Composable
 private fun DropdownPill(

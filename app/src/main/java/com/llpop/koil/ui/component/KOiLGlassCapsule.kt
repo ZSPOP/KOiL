@@ -12,16 +12,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
-import com.llpop.koil.ui.component.effect.KOiLGlassEdgeTier
-import com.llpop.koil.ui.component.effect.rememberEffectiveGlassSpec
-import com.llpop.koil.ui.component.effect.rememberKOiLGlassEdgeStroke
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.edgeStroke
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import androidx.compose.runtime.getValue
@@ -45,35 +42,35 @@ internal fun rememberCapsuleBackdrop(appear: Float): Backdrop? =
  * 调用方只管内容和内距。
  *
  * @param surfaceAlpha 整块（底 + 边）的透明度，只给「展开时胶囊让位给锚面」这类场景用。
- * @param fallbackColor 玻璃不可用（关模糊 / 无背景层 / 不支持 RuntimeShader）时的兜底底色。
- *   传 null 走自动口径：浅色取 `surfaceContainer` —— 与关掉玻璃的卡片段、分段条同一块实底白，
- *   胶囊才不会在纯色页上比别人更灰（或更蓝）；深色仍用 8% 薄纱（白低透明度在深色底上才成立）。
- * @param tint 压在玻璃层之上、内容之下的叠色，**只在真玻璃上生效**。给「胶囊落在玻璃卡上」用：
- *   卡片与胶囊同规格、同采壁纸层（`glassPanel` 采的是壁纸而不是身后的卡片），纯胶囊在卡上
- *   只剩一圈描边能看见；叠一层语义色才拉得出来。兜底分支不叠 —— 那里的底本身就是这个色，
- *   再叠会变成两倍浓度。
  * @param onClick 传 null 则是纯展示胶囊，不参与点击，也没有按下反馈。
+ *
+ * 材质只有一套，**底不再由调用方给**：语义只由内容里的文字色承载，胶囊本身不再铺一块
+ * 语义色实底（12% 主色 / 白 10% 那两块已全部去掉）。层次走与月份索引行同一档口径——
+ * 玻璃生效时在玻璃之上叠 5.5% `onSurface`（浅色：白卡上约 #F0F0F0，模糊与描边都还在），
+ * 玻璃不成立时回落实色面（浅色 #EEEEEE、深色 `surfaceContainer`）+ 同一条全站描边。
  */
 @Composable
 fun KOiLGlassCapsule(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalWallpaperBackdrop.current,
     surfaceAlpha: Float = 1f,
-    fallbackColor: Color? = null,
-    tint: Color? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val capsuleShape = remember { GlassShape(CardCornerRadius) }
-    // 底与边都走全 App 唯一原语（与分组卡片同一份采样参数、同一条描边）；
-    // 不能玻璃时走 koilGlassFallbackSurface（surfaceContainer 实底 + 全站 edgeStroke），轮廓不变。
+    val isDark = LocalKOiLDarkTheme.current
+    val scheme = MiuixTheme.colorScheme
+    // 底与边都走全 App 唯一原语（与分组卡片同一份采样参数、同一条描边）。
     val panelSurface = Modifier.koilGlassPanelSurface(
         shape = capsuleShape,
         backdrop = backdrop,
         surfaceAlpha = surfaceAlpha,
     )
+    // 浅色玻璃档的中性叠色：白卡上薄纱 + 采样都接近白，不叠这一层胶囊就会和卡片融成一片。
+    // 深色不叠（薄纱在深底上本来就能读出来），实色档按深浅各给一档，见 fallback 分支。
+    val glassTint = if (isDark) null else scheme.onSurface.copy(alpha = 0.055f * surfaceAlpha)
     val interaction = remember { MutableInteractionSource() }
     val pressFeedback = remember { SinkFeedback() }
     val clickableModifier = if (onClick != null) {
@@ -87,49 +84,24 @@ fun KOiLGlassCapsule(
     } else {
         Modifier
     }
-    val surface: Modifier = panelSurface ?: run {
-        // 只有兜底这一支才需要描边状态：玻璃成立时描边由原语内部持有，
-        // 这里多挂一份倾斜监听没有意义
-        val spec = rememberEffectiveGlassSpec()
-        val edgeStroke = rememberKOiLGlassEdgeStroke(isDark = LocalKOiLDarkTheme.current, spec = spec)
-        val tinted = fallbackColor
-        if (tinted != null) {
-            // 品牌色胶囊（補錄 / 一鍵沿用 / 已連接）：底色本身就是语义色，不套 surfaceContainer；
-            // 边也走全站同一条 edgeStroke —— 之前这里自写的 1dp 6% 细线在深色下明显比
-            // 普通胶囊细一档，同屏两种边正是本次要消掉的问题。
-            Modifier
-                .clip(capsuleShape)
-                .background(tinted.copy(alpha = tinted.alpha * surfaceAlpha))
-                .then(
-                    if (surfaceAlpha >= 1f && spec.edgeTier != KOiLGlassEdgeTier.Disabled) {
-                        Modifier.edgeStroke(capsuleShape, { edgeStroke.value })
-                    } else {
-                        Modifier
-                    },
-                )
+    val surface: Modifier = panelSurface?.let { glass ->
+        if (glassTint != null) {
+            glass.then(Modifier.clip(capsuleShape).background(glassTint))
         } else {
-            // 普通胶囊：与官方导航条关玻璃后的形态一致 —— surfaceContainer 实底 + 同一条描边，
-            // 不再用深色那层 8% 白薄纱（官方暗色是 #242424 实底）。
-            Modifier.koilGlassFallbackSurface(capsuleShape, surfaceAlpha)
+            glass
         }
+    } ?: run {
+        // 实色档：浅色压一档灰（否则白胶囊叠在白卡上只剩描边），深色仍用官方那条
+        // surfaceContainer 实底 —— 与关掉玻璃的卡片段、导航条同一形态。
+        val color = if (isDark) scheme.surfaceContainer else lerp(scheme.surface, scheme.onSurface, 0.035f)
+        Modifier.koilGlassFallbackSurface(capsuleShape, surfaceAlpha, color = color)
     }
 
-    val glassActive = panelSurface != null
     Box(
         modifier = modifier
             .then(surface)
             .then(clickableModifier),
     ) {
-        // 叠色画在玻璃之上、内容之下；只叠真玻璃 —— 兜底那块的底已经是同一个色，
-        // 再叠一层就成了两倍浓度。
-        if (tint != null && glassActive) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(capsuleShape)
-                    .background(tint.copy(alpha = tint.alpha * surfaceAlpha)),
-            )
-        }
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = verticalAlignment,

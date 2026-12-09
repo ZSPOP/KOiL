@@ -64,12 +64,15 @@ import com.llpop.koil.ui.component.LocalAppPageInsets
 import com.llpop.koil.ui.component.LocalPageBackdrop
 import com.llpop.koil.ui.component.LocalSnackbarHostState
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
+import com.llpop.koil.ui.component.KOiLVerticalDivider
 import com.llpop.koil.ui.component.liquid.rememberCombinedBackdrop
+import com.llpop.koil.ui.component.icons.KOiLIcons
 import com.llpop.koil.ui.component.liquid.IosLiquidGlassNavigationBar
 import com.llpop.koil.ui.screen.HomeScreen
 import com.llpop.koil.ui.screen.MonthDetailScreen
 import com.llpop.koil.ui.screen.OverviewScreen
 import com.llpop.koil.ui.screen.SettingsScreen
+import com.llpop.koil.ui.screen.price.PriceHomeScreen
 import com.llpop.koil.ui.screen.settings.OilPriceDetailScreen
 import com.llpop.koil.ui.screen.settings.SettingsMoreScreen
 import com.llpop.koil.ui.screen.settings.AboutScreen
@@ -92,6 +95,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Data
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.QuickNotes
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -331,9 +335,9 @@ fun MainScreen(
             } else {
                 Dp.Unspecified
             }
-            // 三页用 HorizontalPager 承载：
+            // 四页用 HorizontalPager 承载（油价 / 添加 / 数据 / 设置）：
             // 页面常驻 + 滑动过渡动画，避免 when 切换整树销毁重建导致的卡顿
-            val pagerState = rememberPagerState(pageCount = { 3 })
+            val pagerState = rememberPagerState(pageCount = { 4 })
             val scope = rememberCoroutineScope()
             // 全局提示宿主：所有页面/弹窗共用一条 Snackbar 通道（替代散落的 Toast）
             val snackbarHostState = remember { SnackbarHostState() }
@@ -377,9 +381,9 @@ fun MainScreen(
                         settingsDetailStack.clear()
                         settingsDetailStack.addAll(settingsSuffix)
                         while (backStack.size > 1) nav.pop()
-                        pagerState.scrollToPage(2)
+                        pagerState.scrollToPage(3)
                     }
-                } else if (backStack.size == 1 && pagerState.currentPage == 2 && settingsDetailStack.isNotEmpty()) {
+                } else if (backStack.size == 1 && pagerState.currentPage == 3 && settingsDetailStack.isNotEmpty()) {
                     settingsDetailStack.toList().forEach { nav.push(it) }
                     settingsDetailStack.clear()
                 }
@@ -398,15 +402,15 @@ fun MainScreen(
                     onOpenMonthHandled()
                 }
             }
-            // 「记一笔」快捷方式：先退回三 tab 栈底（用户可能停在明细页），再切首页。
-            // 首页首屏就是录入表单，所以不需要再找某个路由。
+            // 「记一笔」快捷方式：先退回四 tab 栈底（用户可能停在明细页），再切到添加页（第 1 页）。
+            // 添加页首屏就是录入表单，所以不需要再找某个路由。
             LaunchedEffect(openAddOnLaunch) {
                 if (openAddOnLaunch) {
                     if (backStack.last() != Route.Main) {
                         backStack.clear()
                         backStack.add(Route.Main)
                     }
-                    scope.launch { pagerState.springAnimateToPage(0) }
+                    scope.launch { pagerState.springAnimateToPage(1) }
                     homeScrollSignal++
                     onOpenAddHandled()
                 }
@@ -420,14 +424,18 @@ fun MainScreen(
                 scope.launch { pagerState.springAnimateToPage(0) }
             }
 
-            // 导航项列表按标签缓存，避免每次重组都重新 listOf 三个 NavigationItem
+            // 导航项列表按标签缓存，避免每次重组都重新 listOf 四个 NavigationItem
             // （含 stringResource 解析）在 Pager 滑动引发的高频重组下造成纯浪费。
-            val navAddLabel = stringResource(R.string.koil_nav_add)
-            val navOverviewLabel = stringResource(R.string.koil_nav_overview)
+            val navHomeLabel = stringResource(R.string.koil_nav_home)
+            val navInputLabel = stringResource(R.string.koil_nav_input)
+            val navRecordsLabel = stringResource(R.string.koil_nav_records)
             val navSettingsLabel = stringResource(R.string.koil_nav_settings)
             // 符号图标先物化成 ImageVector 再进 remember 列表：toImageVector() 每次都会重建路径，
             // 放在列表 lambda 里等于每次重组白算一遍（lambda 内也不是 @Composable 作用域）。
+            // 0 位首页：官方 HomeScreen 实心房子
             val navHomeIcon = remember { MiuixIcons.Symbol.HomeScreen.toImageVector() }
+            // 1 位录入：官方 AiWriting（书写/落笔语义），与「记一笔」动作一致
+            val navInputIcon = remember { MiuixIcons.Symbol.QuickNotes.toImageVector() }
             val navDataIcon = remember { MiuixIcons.Symbol.Data.toImageVector() }
             // 用官方示例底栏同款的 AppSettings（六边形齿轮）：`Settings` 是线稿齿轮，默认
             // Regular 330 下比同排「首页/数据」的实心字形细一圈；AppSettings 换上后再加到
@@ -435,19 +443,27 @@ fun MainScreen(
             val navSettingsIcon = remember {
                 MiuixIcons.Symbol.AppSettings.toImageVector(weight = SymbolWeights.Max)
             }
-            val navigationItems = remember(navAddLabel, navOverviewLabel, navSettingsLabel, navHomeIcon, navDataIcon, navSettingsIcon) {
+            val navigationItems = remember(
+                navHomeLabel, navInputLabel, navRecordsLabel, navSettingsLabel,
+                navHomeIcon, navInputIcon, navDataIcon, navSettingsIcon,
+            ) {
                 listOf(
-                    NavigationItem(label = navAddLabel, icon = navHomeIcon),
-                    NavigationItem(label = navOverviewLabel, icon = navDataIcon),
+                    NavigationItem(label = navHomeLabel, icon = navHomeIcon),
+                    NavigationItem(label = navInputLabel, icon = navInputIcon),
+                    NavigationItem(label = navRecordsLabel, icon = navDataIcon),
                     NavigationItem(label = navSettingsLabel, icon = navSettingsIcon),
                 )
             }
             // 官方 Glass 导航条的 items：与 basic NavigationItem 分开构造，两者类型不同。
             // 底栏固定「图标 + 文字」——Glass 组件没有 showLabel 开关，item 的 label 直接上屏。
-            val glassNavigationItems = remember(navAddLabel, navOverviewLabel, navSettingsLabel, navHomeIcon, navDataIcon, navSettingsIcon) {
+            val glassNavigationItems = remember(
+                navHomeLabel, navInputLabel, navRecordsLabel, navSettingsLabel,
+                navHomeIcon, navInputIcon, navDataIcon, navSettingsIcon,
+            ) {
                 listOf(
-                    GlassNavigationItem(icon = navHomeIcon, label = navAddLabel, contentDescription = navAddLabel),
-                    GlassNavigationItem(icon = navDataIcon, label = navOverviewLabel, contentDescription = navOverviewLabel),
+                    GlassNavigationItem(icon = navHomeIcon, label = navHomeLabel, contentDescription = navHomeLabel),
+                    GlassNavigationItem(icon = navInputIcon, label = navInputLabel, contentDescription = navInputLabel),
+                    GlassNavigationItem(icon = navDataIcon, label = navRecordsLabel, contentDescription = navRecordsLabel),
                     GlassNavigationItem(icon = navSettingsIcon, label = navSettingsLabel, contentDescription = navSettingsLabel),
                 )
             }
@@ -670,22 +686,26 @@ fun MainScreen(
                             // 动态底已提到 Pager 之外（全局一份常驻播放），页面里不需要
                             // 再按可见性择时推进色阶。
                             when (page) {
-                                    0 -> HomeScreen(
+                                    0 -> PriceHomeScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomPad,
-                                        // 首页本月/上月油费栏：点进该月明细
+                                    )
+                                    1 -> HomeScreen(
+                                        modifier = contentModifier,
+                                        bottomPadding = bottomPad,
+                                        // 添加页本月/上月油费栏：点进该月明细
                                         onOpenMonth = { monthKey -> nav.push(Route.MonthDetail(monthKey)) },
                                         scrollToTopSignal = homeScrollSignal,
                                     )
-                                    1 -> OverviewScreen(
+                                    2 -> OverviewScreen(
                                         modifier = contentModifier,
                                         bottomPadding = bottomPad,
                                         // #5 空态「去录入」一键跳转录入页：与底部导航一致走 springAnimateToPage
-                                        onNavigateToAdd = { scope.launch { pagerState.springAnimateToPage(0) } },
+                                        onNavigateToAdd = { scope.launch { pagerState.springAnimateToPage(1) } },
                                         // 月度索引行：点进该月明细
                                         onOpenMonth = { monthKey -> nav.push(Route.MonthDetail(monthKey)) },
                                     )
-                                    2 -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                    3 -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                         // 设置双栏：阈值与主栏宽度照官方 AppNavigation.kt ——
                                         // available >= 761dp（主栏 360 起 + 1dp 分隔 + 从栏 400 起）才分栏，
                                         // 主栏 = available × 0.36 钳在 360..400dp，再补回侧栏与安全区的起始让位。
@@ -720,12 +740,7 @@ fun MainScreen(
                                                         onOpenMore = { navigateSettings(Route.More) },
                                                     )
                                                 }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(1.dp)
-                                                        .fillMaxHeight()
-                                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                                                )
+                                                KOiLVerticalDivider()
                                                 Box(
                                                     modifier = Modifier
                                                         .weight(1f)

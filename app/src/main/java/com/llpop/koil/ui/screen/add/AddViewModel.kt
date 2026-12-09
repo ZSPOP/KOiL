@@ -53,6 +53,8 @@ data class AddUiState(
     val viewProvince: String = "广东",      // 查看省份（四宫格专属，省份按钮只切它，不影响其他）
     val versionLabel: String = "V——",       // 油价数据库版本号（V+最新调价窗口日）
     val priceMap: Map<String, Double> = emptyMap(),
+    /** 与 [priceMap] 同省同源的四档涨跌额（元/升，正涨负跌）。该档最新记录是搁浅窗口时无条目——搁浅没有涨跌可言 */
+    val viewDeltas: Map<String, Double> = emptyMap(),
     val precheck: PrecheckResult = PrecheckResult(),
     val isAdding: Boolean = false,
     val addSuccess: Boolean = false,
@@ -370,7 +372,28 @@ class AddViewModel(
                         }
                         key to entry.price
                     }
-                    _uiState.update { it.copy(priceMap = map) }
+                    // 四档涨跌额必须跟着 viewProvince 一起算：首页 2×2 的价格来源是这份
+                    // priceMap（随切省重订阅），徽章若沿用「默认省」的库价差额就会切省后不动。
+                    // 口径与「当前生效价」一致：最新记录非搁浅 → 与上一条非搁浅记录相减；
+                    // 最新记录是搁浅 → 不出徽章（搁浅没有涨跌）。
+                    val deltas = prices
+                        .filter { it.price > 0 && !it.isStranded }
+                        .mapNotNull { entry ->
+                            val grade = when (entry.grade) {
+                                "92号汽油" -> "92"
+                                "95号汽油" -> "95"
+                                "98号汽油" -> "98"
+                                else -> "0"
+                            }
+                            val prevDate = runCatching {
+                                LocalDate.parse(entry.effectiveDate).minusDays(1).toString()
+                            }.getOrNull() ?: return@mapNotNull null
+                            val prev = priceDao.getLatestNonStranded(entry.province, entry.grade, prevDate)
+                                ?: return@mapNotNull null
+                            grade to (entry.price - prev.price)
+                        }
+                        .toMap()
+                    _uiState.update { it.copy(priceMap = map, viewDeltas = deltas) }
                     // 查看省份/价格变化后立即重算四宫格趋势，而不是只依赖库行数变化
                     loadViewProvinceTrend()
                 }

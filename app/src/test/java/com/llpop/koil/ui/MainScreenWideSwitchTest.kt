@@ -111,10 +111,15 @@ class MainScreenWideSwitchTest {
     /** 取「录入」导航项的纵坐标（未合并语义树，Rail 与底栏的 item 都是独立文本节点） */
     private fun navItemCenterY(): Float {
         val label = ApplicationProvider.getApplicationContext<android.content.Context>()
-            .getString(R.string.koil_nav_add)
+            .getString(R.string.koil_nav_input)
+        // 四页后「录入」这串在语义树里可能不止一个节点（导航项与页内文案同名），
+        // 未布局的那些 bounds 全 0，取到它就会把断言算成「导航掉到屏幕顶」。
+        // 只认真正被布局过的节点，再取最靠上的一个（宽屏时就是 Rail 里那枚）。
         return rule.onAllNodesWithText(label, useUnmergedTree = true)
             .fetchSemanticsNodes()
-            .firstOrNull()?.boundsInRoot?.center?.y ?: -1f
+            .filter { it.boundsInRoot.height > 0f }
+            .minByOrNull { it.boundsInRoot.top }
+            ?.boundsInRoot?.center?.y ?: -1f
     }
 
     private fun rootHeight(): Float =

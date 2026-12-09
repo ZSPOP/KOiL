@@ -517,13 +517,11 @@ internal fun SyncPanelBody() {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    // 本机备份：材质与「已連接」徽章同一套（玻璃 + 12% 主色），
+                    // 本机备份：材质与「已連接」徽章同一套（统一胶囊底 + 主色文字），
                     // 徽章本身就是入口，点开副本列表
                     if (backupCount > 0) {
                         Spacer(Modifier.width(8.dp))
                         KOiLGlassCapsule(
-                            tint = KOiLColors.Primary.copy(alpha = 0.12f),
-                            fallbackColor = KOiLColors.Primary.copy(alpha = 0.12f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                             onClick = { syncVm.loadLocalBackups() },
                         ) {
@@ -989,17 +987,15 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
     }
 }
 
-/** 云同步状态徽章：已连接（主色）/ 未配置（灰）；材质同数据页「補錄」的玻璃胶囊 + 12% 语义色。 */
+/** 云同步状态徽章：已连接（主色）/ 未配置（灰）；材质同数据页「補錄」的统一玻璃胶囊。 */
 @Composable
 internal fun SyncStatusBadge(healthy: Boolean, configured: Boolean = true) {
-    // 卡本身是玻璃、胶囊又采同一层壁纸，纯胶囊在卡上只剩描边，所以叠 12% 语义色：
-    // 已验证取主色；配好了但没验过、或没配全，取中性灰。兜底色同叠色，关模糊时退回实底徽章。
+    // 底色不再由这里给（统一胶囊底：浅色玻璃上叠中性色、关玻璃回落 #EEEEEE），
+    // 状态区分交给文字色：已验证取主色；配好了但没验过、或没配全，取中性灰。
     // 纯展示：onClick 传 null，不带按下反馈。
     val badgeColor = if (healthy) KOiLColors.Primary
     else MiuixTheme.colorScheme.onBackgroundVariant
     KOiLGlassCapsule(
-        tint = badgeColor.copy(alpha = 0.12f),
-        fallbackColor = badgeColor.copy(alpha = 0.12f),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
