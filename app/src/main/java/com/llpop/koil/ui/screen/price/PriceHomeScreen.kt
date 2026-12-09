@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -76,9 +77,6 @@ import com.llpop.koil.ui.screen.PROVINCES
 import com.llpop.koil.ui.screen.formatNotice
 import com.llpop.koil.ui.screen.settings.SettingsUiState
 import com.llpop.koil.ui.screen.PriceDbSection
-import com.llpop.koil.ui.screen.settings.DiagnosticsHistory
-import com.llpop.koil.ui.screen.settings.DiagnosticsStatusHeader
-import com.llpop.koil.ui.screen.settings.DiagnosticsChannels
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 
 import java.util.Locale
@@ -109,12 +107,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun PriceHomeScreen(
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 0.dp,
+    /** 点资料库卡右列「記錄」胶囊：打开调价记录（明细）页 */
+    onOpenRecords: (() -> Unit)? = null,
     viewModel: AddViewModel = koinViewModel(),
     /** 库状态/流水/重新校验：与设置页、明细页同一份（Activity 域单例） */
     settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val pdbStatus by settingsViewModel.priceDbStatus.collectAsStateWithLifecycle()
     val pdbUpdating by settingsViewModel.priceDbUpdating.collectAsStateWithLifecycle()
     // 流水单独订阅：写完立刻上屏，不等重字段快照重读
     val pdbHistory by settingsViewModel.syncHistory.collectAsStateWithLifecycle()
@@ -224,32 +223,25 @@ fun PriceHomeScreen(
                 )
             }
 
-            // 油价资料库数据卡（原设置页「油價資料庫」首卡）：双档油价 + 距调价倒计时
-            // + 年度宫格（期数/省份/油号/记录数）+ 立即更新。这一组讲"库里有什么"，
-            // 属于首页；设置页只留维护项（诊断入口/自动更新/API 密钥）。
+            // 油价资料库数据卡（原设置页「油價資料庫」首卡）：「最近同步」卡头 + 年度宫格
+            // （期数/省份/油号/记录数）+ 状态行 + 最近两条流水 + 两个源。
+            // 原来卡头与流水是单独一张卡，这里并成一张 —— 两段讲的是同一件事（这个库新不新），
+            // 分成两张卡只是多一层卡头、卡缝，读起来要跨条缝才能对上「最新」和「几时核的」。
             groupedCardItems(
                 keyPrefix = "price_pricedb",
-                outerBottomPadding = 12.dp,
-                items = listOf(CardItem("pricedb") { PriceDbSection(settingsViewModel, pdbUiState) }),
-            )
-
-            // 同步卡：卡头（最近同步 + 重新校验）→ 最近同步流水 → 两通道通不通。
-            // 「重新校验」与刷新同入口，所以这里不再另设整宽更新按钮。
-            groupedCardItems(
-                keyPrefix = "pdb_diag",
                 items = listOf(
-                    CardItem("status") {
-                        DiagnosticsStatusHeader(
-                            status = pdbStatus,
-                            updating = pdbUpdating,
-                            onRecheck = { settingsViewModel.checkPriceDbNow() },
+                    CardItem("pricedb") {
+                        PriceDbSection(
+                            viewModel = settingsViewModel,
+                            uiState = pdbUiState,
+                            onOpenRecords = onOpenRecords,
+                            syncHistory = pdbHistory,
+                            syncUpdating = pdbUpdating,
+                            onRecheckSync = { settingsViewModel.checkPriceDbNow() },
                         )
                     },
-                    CardItem("history") { DiagnosticsHistory(pdbHistory) },
-                    CardItem("channels") { DiagnosticsChannels(pdbStatus) },
                 ),
             )
-
 
         }
     }
@@ -430,110 +422,135 @@ private fun OilPriceCard(
         Spacer(Modifier.height(12.dp))
         KOiLHorizontalDivider()
         Spacer(Modifier.height(12.dp))
-        // 四宫格：92# / 95# / 98# / 0#（当前生效价 + 相对上次调价涨跌），2×2 两行两列
-        // 价格与涨跌都取 viewProvince 的口径（AddViewModel 的 priceMap / viewDeltas，
-        // 与切省同一个订阅）：省份胶囊一换，四格价格和徽章立即跟着变。
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                HomeQuoteCell(
-                    modifier = Modifier.weight(1f),
-                    tag = stringResource(R.string.koil_pdb_fuel_tag, "92#"),
-                    price = uiState.priceMap["92"],
-                    delta = uiState.viewDeltas["92"],
-                )
-                HomeQuoteCell(
-                    modifier = Modifier.weight(1f),
-                    tag = stringResource(R.string.koil_pdb_fuel_tag, "95#"),
-                    price = uiState.priceMap["95"],
-                    delta = uiState.viewDeltas["95"],
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                HomeQuoteCell(
-                    modifier = Modifier.weight(1f),
-                    tag = stringResource(R.string.koil_pdb_fuel_tag, "98#"),
-                    price = uiState.priceMap["98"],
-                    delta = uiState.viewDeltas["98"],
-                )
-                HomeQuoteCell(
-                    modifier = Modifier.weight(1f),
-                    tag = stringResource(R.string.koil_pdb_fuel_diesel),
-                    price = uiState.priceMap["0"],
-                    delta = uiState.viewDeltas["0"],
-                )
+        // 1+3 主从宫格：主格放「当前油号」（跟随设置里的默认油号，录入页同一口径），
+        // 右列三条放其余三档。与设置页「油價資料庫」那张卡同一套主从比例（1.18 : 1）
+        // 与 150dp 宫格高 —— 两张卡同族，页面之间不用重新学一遍布局。
+        // 价格与涨跌仍取 viewProvince 口径（priceMap / viewDeltas），切省四格立即跟着变。
+        val heroGrade = uiState.oilGrade.takeIf { it in FUEL_GRADES } ?: FUEL_GRADES.first()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HomeQuoteHero(
+                // 与右列等宽（202.5dp）：宽度富余的是主格（119dp 内容 / 217.7dp 框），
+                // 紧张的是右列（127dp 内容 / 184dp 框）。等宽后主从只由字号与涨跌区分，
+                // 右列四位数价格也不再顶到边。
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                tag = fuelTagOf(heroGrade),
+                price = uiState.priceMap[heroGrade],
+                delta = uiState.viewDeltas[heroGrade],
+                priceDate = uiState.viewDeltaPriceDates[heroGrade],
+            )
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FUEL_GRADES.filter { it != heroGrade }.forEach { grade ->
+                    HomeQuoteRow(
+                        modifier = Modifier.weight(1f),
+                        tag = fuelTagOf(grade),
+                        price = uiState.priceMap[grade],
+                    )
+                }
             }
         }
     }
 }
 
-/** 2×2 价格格：描边油号标签 + ¥价格 + 涨跌胶囊。涨跌为空时只出价格。 */
+/** 四档油号的主键顺序：主格取其一，其余按此顺序排在右列。 */
+private val FUEL_GRADES = listOf("92", "95", "98", "0")
+
 @Composable
-private fun HomeQuoteCell(
-    modifier: Modifier = Modifier,
+private fun fuelTagOf(grade: String): String =
+    if (grade == "0") {
+        stringResource(R.string.koil_pdb_fuel_diesel)
+    } else {
+        stringResource(R.string.koil_pdb_fuel_tag, "$grade#")
+    }
+
+/** 描边油号标签：主格与右列同档（11.5sp），只差容器宽度。 */
+@Composable
+private fun FuelTag(text: String) {
+    Text(
+        text = text,
+        fontSize = KOiLType.CaptionXLarge,
+        color = MiuixTheme.colorScheme.onBackgroundVariant,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .border(
+                width = 1.dp,
+                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.13f),
+                shape = RoundedCornerShape(8.dp),
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/**
+ * 主格：与设置页数据卡的主块同一套骨架 —— 顶行油号、中间 48sp 主读数水平垂直居中、
+ * 底行「較 12-08  下調 ¥0.35」。
+ *
+ * 涨跌不做成角标徽章：右列 184dp 宽，一条里塞「油号 + 价格 + 徽章」时徽章会被压到
+ * 只剩一个箭头（真机实测三条全被裁）。挪到底行当文字后，主格成了这张卡唯一的涨跌出口，
+ * 信息反而更全 —— 连「跟哪一天的价比」一起说出来，不用再猜。
+ */
+@Composable
+private fun HomeQuoteHero(
     tag: String,
     price: Double?,
     delta: Double?,
+    priceDate: String?,
+    modifier: Modifier = Modifier,
 ) {
     val deltaValue = delta?.takeIf { kotlin.math.abs(it) >= 0.005 }
     val priceText = price?.let { NumberFormat.measure(it) } ?: "--"
-    // 价格区定宽，用 TextMeasurer 按当前字号/字重实测「¥」+「99.99」，随系统字号缩放
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val priceBlockWidth = remember(density, measurer) {
-        val yenStyle = TextStyle(fontSize = KOiLType.Subtitle, fontWeight = FontWeight.SemiBold)
-        val numStyle = TextStyle(
-            fontSize = KOiLType.DisplayXLarge,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.5).sp,
-        )
-        with(density) {
-            (measurer.measure(AnnotatedString("¥"), style = yenStyle).size.width +
-                5.dp.roundToPx() +
-                measurer.measure(AnnotatedString("99.99"), style = numStyle).size.width).toDp()
-        }
-    }
-    Column(modifier = modifier) {
-        Text(
-            text = tag,
-            fontSize = KOiLType.CaptionXLarge,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            maxLines = 1,
+    // 三行槽高 = 右列三条的实际槽位：45 / 60 / 45（合计 150dp），右列是 44.7 / 44.7 / 44.7
+    // 加两条 8dp 缝，中心 22.3 / 75 / 127.7。这样主格「92#」与右列「95#」同一条水平中心线，
+    // 主格底行「11-27 調價 · 下調 ¥0.35」与右列「0# 柴油」同一条中心线，不再各自飘。
+    // 中间槽给 60dp 而不是 54dp：48sp 价格行高约 62dp，槽高不足时 Text 会按父约束压行高、
+    // 把字形底裁掉（上一个版本在 54dp 里溢出 4dp，靠字形本身撑住才没被裁，紧到没余量）。
+    // 价格中心落在 75dp，与右列中间那条（10.71）同线 —— 48sp 不可能与首条 8.71 同线，
+    // 首条槽只有 44.7dp，价格中心放进去会向上溢出块外。
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f)),
+    ) {
+        // 行 1：油号（中心对齐右列第 1 条）
+        Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .border(
-                    width = 1.dp,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.13f),
-                    shape = RoundedCornerShape(8.dp),
-                )
-                .padding(horizontal = 7.dp, vertical = 2.dp),
-        )
-        Spacer(Modifier.height(7.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxWidth()
+                .height(45.dp)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            // 格内切成「价格区 + 徽章区」两段。价格区定宽：按价格最长形态「99.99」量出来
-            // （数字等宽，10.71 与 99.99 同宽，四位数的 8.04 窄 17dp），任何价格都放得下。
-            // 徽章固定跟在价格区后 8dp，四格徽章因此落在同一条竖线上；价格仍从格左缘起排，
-            // 与上方油号标签同一条左缘。徽章不贴格右缘，离右边那一格的价格足够远。
-            Row(
-                modifier = Modifier.width(priceBlockWidth),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            FuelTag(tag)
+        }
+        // 行 2：主读数（中心对齐右列第 2 条）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "¥",
-                    fontSize = KOiLType.Subtitle,
+                    fontSize = KOiLType.Headline,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onBackground,
                     modifier = Modifier
                         .alignByBaseline()
-                        .padding(end = 5.dp),
+                        .padding(end = 4.dp),
                 )
                 Text(
                     text = priceText,
-                    fontSize = KOiLType.DisplayXLarge,
+                    fontSize = KOiLType.DisplayHero,
                     fontWeight = FontWeight.SemiBold,
-                    lineHeight = KOiLLineHeight.Line32,
+                    lineHeight = KOiLLineHeight.Line62,
                     letterSpacing = (-0.5).sp,
                     color = MiuixTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -541,25 +558,91 @@ private fun HomeQuoteCell(
                     modifier = Modifier.alignByBaseline(),
                 )
             }
-            if (deltaValue != null) {
-                Spacer(Modifier.width(6.dp))
+        }
+        // 行 3：左「11-27 調價」右「下調 ¥0.35」（中心对齐右列第 3 条）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(45.dp)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (deltaValue != null && priceDate != null) {
                 val tone = if (deltaValue > 0) KOiLColors.PriceUp else KOiLColors.PriceDown
-                Text(
-                    text = String.format(
-                        Locale.US,
-                        if (deltaValue > 0) "↑%.2f" else "↓%.2f",
-                        kotlin.math.abs(deltaValue),
-                    ),
-                    fontSize = KOiLType.BodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = tone,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(tone.copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.koil_pdb_main_label_year, priceDate),
+                        fontSize = KOiLType.CaptionXLarge,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (deltaValue > 0) R.string.koil_home_price_up else R.string.koil_home_price_down,
+                            NumberFormat.measure(kotlin.math.abs(deltaValue)),
+                        ),
+                        fontSize = KOiLType.CaptionXLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = tone,
+                        maxLines = 1,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** 右列三条：油号（左）+ 价格（右）+ 涨跌徽章（最右），三条徽章右缘共线。 */
+@Composable
+private fun HomeQuoteRow(
+    tag: String,
+    price: Double?,
+    modifier: Modifier = Modifier,
+) {
+    val priceText = price?.let { NumberFormat.measure(it) } ?: "--"
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.055f))
+            // 右列只有 ~184dp 宽。一条里塞「油号 + 20sp 价格 + 涨跌徽章」三件时，
+            // 12sp 徽章会被压到只剩一个箭头（真机实测 95#/98#/0# 三条全被裁）。
+            // 这里右列不放涨跌 —— 涨跌只留在主格；右列只讲「哪一档、多少钱」，
+            // 价格恢复 20sp、内边回到 10dp，一行只两件，宽度富余 ~30dp。
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FuelTag(tag)
+        Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = "¥",
+                // 与数字同比例：11.5sp / 21sp = 0.55（原来 11/20 也是 0.55），
+                // 只改数字不改符号会立刻显得头重脚轻。
+                fontSize = KOiLType.CaptionXLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .padding(end = 2.dp),
+            )
+            Text(
+                text = priceText,
+                // 20 → 21sp（DisplayLarge 那半档）：比四格时期只大一格，
+                // 条高 44.67dp 里上下各留 ~11dp，不会顶到圆角，也不会压过主格 48sp。
+                fontSize = KOiLType.DisplayLarge,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.3).sp,
+                color = MiuixTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.alignByBaseline(),
+            )
         }
     }
 }

@@ -137,7 +137,14 @@ internal fun formatCheckedText(at: Long): String? {
 }
 
 @Composable
-internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
+internal fun DiagnosticsChannels(
+    status: SettingsViewModel.PriceDbStatus,
+    /**
+     * 是否自带顶部那条分割线。二级页里它是独立一段，线归它自己；
+     * 首页合并卡里上一段（同步流水）已经用底线把两段分开，这里再画一条就是双线。
+     */
+    showDivider: Boolean = true,
+) {
     // 两个通道各自读自己的源代号和日期，判据不再一样：
     // 锚点源管「最新调价窗口从哪来」，在新窗口之前它本来就不动，所以只看命中没命中；
     // 今日价源管「今天的油价」，日期不是今天就是滞后，没有日期就是不可用。
@@ -150,7 +157,9 @@ internal fun DiagnosticsChannels(status: SettingsViewModel.PriceDbStatus) {
     // 所以压成卡底一行，两个源各带一枚自己的灯。
     // 不再重复日期：11-27 已经在卡头说了，「今日已更新」也就是这里说的「正常」。
     Column(modifier = Modifier.fillMaxWidth()) {
-        KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        if (showDivider) {
+            KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,54 +249,80 @@ private fun ChannelTag(name: String, source: String?, tone: Color, state: String
 
 private const val HISTORY_VISIBLE_MAX = 3
 
+/**
+ * 合并进首页数据卡后只留最近两条。
+ *
+ * 卡里已经有「資料庫已是最新」这一句结论，明细再多就是把同一句话重复第三遍；
+ * 留两条是为了保住「确实在跑」的次数感（同一结论只出现一次时看不出同步在发生）。
+ * 完整流水还在二级页里，卡头那枚「重新校驗」旁边就能进。
+ */
+internal const val HISTORY_VISIBLE_COMPACT = 2
+
 @Composable
-internal fun DiagnosticsHistory(entries: List<SettingsViewModel.SyncLogEntry>) {
+internal fun DiagnosticsHistory(
+    entries: List<SettingsViewModel.SyncLogEntry>,
+    visibleMax: Int = HISTORY_VISIBLE_MAX,
+    /**
+     * 是否在流水下方补一条分割线：合并卡里下面接的是两个源，必须用线断开；
+     * 二级页这一段下面是「重新校驗」按钮，靠按钮自身边距收口，不需要线。
+     */
+    bottomDivider: Boolean = false,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
-        Spacer(Modifier.height(6.dp))
+        // 线到内容、行与行、内容到线，三处只剩 8dp 与 12dp 两个数：
+        // 8dp 空 + 每条 4dp 上下内边 = 线到文字 12dp（与卡内块距同档），
+        // 两条之间 4+4 = 8dp（与三条 pill 之间的缝同档）。
+        // 之前是 6 + 7 = 13dp 在上、7dp 在下，上下不对称，两条也挤在 14dp 里像两块独立内容。
+        Spacer(Modifier.height(8.dp))
         if (entries.isEmpty()) {
             Text(
                 text = stringResource(R.string.koil_pdb_diag_empty),
                 fontSize = KOiLType.BodySmall,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            return@Column
-        }
-        // 逐条显示最近几条（不合并同结论）：用户要的是「确实在跑」的次数感，
-        // 合并成「×5」虽然省行，但卡里只剩一条记录，反而看不出同步在发生。
-        // 每行拆成两列：左边「做了什么」（核对到哪天、抓取、更新…），右边「结论」贴右边界。
-        // 一整句挤在左边会剩下半行空白，两列顶到两端之后横向才是满的。
-        entries.take(HISTORY_VISIBLE_MAX).forEach { entry ->
-            val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(entry.at), ZoneId.systemDefault())
-            val sides = historySides(entry.outcome, entry.source)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(dt),
-                    fontSize = KOiLType.Body,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    modifier = Modifier.width(80.dp),
-                )
-                Text(
-                    text = sides.left,
-                    fontSize = KOiLType.Body,
-                    color = MiuixTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = sides.right,
-                    fontSize = KOiLType.Body,
-                    fontWeight = if (sides.attention) FontWeight.Medium else FontWeight.Normal,
-                    color = sides.tone,
-                    maxLines = 1,
-                )
+        } else {
+            // 逐条显示最近几条（不合并同结论）：用户要的是「确实在跑」的次数感，
+            // 合并成「×5」虽然省行，但卡里只剩一条记录，反而看不出同步在发生。
+            // 每行拆成两列：左边「做了什么」（核对到哪天、抓取、更新…），右边「结论」贴右边界。
+            // 一整句挤在左边会剩下半行空白，两列顶到两端之后横向才是满的。
+            entries.take(visibleMax).forEach { entry ->
+                val dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(entry.at), ZoneId.systemDefault())
+                val sides = historySides(entry.outcome, entry.source)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = DateTimeFormatter.ofPattern("MM-dd HH:mm").format(dt),
+                        fontSize = KOiLType.Body,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        modifier = Modifier.width(80.dp),
+                    )
+                    Text(
+                        text = sides.left,
+                        fontSize = KOiLType.Body,
+                        color = MiuixTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = sides.right,
+                        fontSize = KOiLType.Body,
+                        fontWeight = if (sides.attention) FontWeight.Medium else FontWeight.Normal,
+                        color = sides.tone,
+                        maxLines = 1,
+                    )
+                }
             }
+        }
+        if (bottomDivider) {
+            // 与顶部对称：最后一条的 4dp 内边 + 这 8dp = 12dp，再到线。
+            Spacer(Modifier.height(8.dp))
+            KOiLHorizontalDivider(Modifier.padding(horizontal = 16.dp))
         }
     }
 }

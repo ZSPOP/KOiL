@@ -247,6 +247,12 @@
     <string name="koil_pdb_provinces">省份</string>
     <string name="koil_pdb_grades">油号</string>
     <string name="koil_pdb_records">记录</string>
+    <!-- 条数满万后的缩写（10000 条 → 1.0万）：格内只装得下四位数，缩写让值域不再有上限 -->
+    <string name="koil_pdb_count_wan">%1$s万</string>
+
+    <!-- 首页最新油价主格底行：对比基准与涨跌 -->
+        <string name="koil_home_price_up">上调 ¥%1$s</string>
+        <string name="koil_home_price_down">下调 ¥%1$s</string>
     <string name="koil_pdb_collected_adjustments">收录调价</string>
     <string name="koil_pdb_main_label_year">%1$s 调价</string>
     <string name="koil_pdb_main_label_plain">收录调价</string>
