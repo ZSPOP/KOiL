@@ -37,12 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,7 +75,6 @@ import com.llpop.koil.ui.screen.settings.SettingsUiState
 import com.llpop.koil.ui.screen.PriceDbSection
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 
-import java.util.Locale
 import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.theme.KOiLType

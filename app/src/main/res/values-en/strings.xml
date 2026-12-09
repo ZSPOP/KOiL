@@ -252,8 +252,8 @@
     <string name="koil_pdb_count_wan">%1$sK</string>
 
     <!-- 首页最新油价主格底行：对比基准与涨跌 -->
-        <string name="koil_home_price_up">Up ¥%1$s</string>
-        <string name="koil_home_price_down">Down ¥%1$s</string>
+    <string name="koil_home_price_up">Up ¥%1$s</string>
+    <string name="koil_home_price_down">Down ¥%1$s</string>
     <string name="koil_pdb_collected_adjustments">Collected changes</string>
     <string name="koil_pdb_main_label_year">%1$s adjustments</string>
     <string name="koil_pdb_main_label_plain">Collected changes</string>
