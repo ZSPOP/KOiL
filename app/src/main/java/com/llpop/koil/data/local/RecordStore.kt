@@ -1,5 +1,6 @@
 package com.llpop.koil.data.local
 
+import android.util.Log
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
 import com.llpop.koil.data.settings.AppSettings
@@ -51,10 +52,15 @@ class RecordStore(
      */
     suspend fun delete(record: KOiLRecordEntity) {
         dao.deleteById(record.id)
-        // 判定读 hasEverConfiguredSync 标记：「URL 非空 + 用户名非空」会被内置默认地址架空
-        if (settings.syncEverConfigured.first()) {
-            settings.markRecordDeleted(record.reoilDate, record.mileage)
-        }
+        // 走到这里记录已经删掉了：下面两步只决定「云端那条何时被摘」，任一失败都不能
+        // 当删除失败上报 —— 否则界面说「删除失败」、列表里却已经没了，且墓碑没写会被
+        // 下次推送当成「本地仍有这条」而摘掉云端的删除。漏写的墓碑由快照覆盖自愈。
+        runCatching {
+            // 判定读 hasEverConfiguredSync 标记：「URL 非空 + 用户名非空」会被内置默认地址架空
+            if (settings.syncEverConfigured.first()) {
+                settings.markRecordDeleted(record.reoilDate, record.mileage)
+            }
+        }.onFailure { Log.w("KOiL", "delete tombstone write failed: ${it.message}") }
     }
 
     /**
