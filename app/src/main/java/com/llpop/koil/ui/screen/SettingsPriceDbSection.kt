@@ -45,6 +45,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
+import com.llpop.koil.ui.component.fontScaled
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
@@ -229,7 +230,7 @@ internal fun PriceDbSection(
             // 65dp（上下各 12dp）真机上看字形几乎贴边，偏紧；原 97.3dp 又两边各空 28dp。
             // 77 是两者之间的一档，仍不与「最新油價」卡右列同高 ——
             // 两卡的宫格本来就不是同一件事（一张 1+3 竖排、一张 1+3 横排），不必凑满 150。
-            val cardMainHeight = 77.dp
+            val cardMainHeight = fontScaled(77.dp)
             Column {
                 // 合并「最近同步」后的卡头：原独立卡的卡头行 + 它下面那条线整体搬到卡顶，
                 // 于是这张卡的每一段都用同一种分隔语法（卡头一条线、状态行→流水一条线、流水→源一条线）。
@@ -360,7 +361,7 @@ internal fun PriceDbSection(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(41.dp),
+                                .height(fontScaled(41.dp)),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -438,7 +439,7 @@ internal fun PriceDbSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((CardGridHeight - 16.dp) / 3),
+                            .height((fontScaled(CardGridHeight) - fontScaled(16.dp)) / 3),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatPillItem(
@@ -745,10 +746,14 @@ private fun countText(value: Int): String {
     if (value < 10_000) return value.toString()
     val wrapper = stringResource(R.string.koil_pdb_count_wan)
     // 不足十万保留一位小数（1.2万），十万以上取整（12万）——再多一位就会顶到右内边。
-    val body = if (value < 100_000) {
-        String.format(Locale.US, "%.1f", value / 10_000.0)
-    } else {
-        (value / 10_000).toString()
+    // 一位小数先算出来再判档：99,500..99,999 的 "%.1f" 本身就是 "10.0"，
+    // 而十万整位写的是 "10"，同一个数出现两种写法（"10.0万" / "10万"）会像两个量级。
+    // 这一档直接按整万给，与十万以上保持同一种表现。
+    val oneDecimal = String.format(Locale.US, "%.1f", value / 10_000.0)
+    val body = when {
+        oneDecimal == "10.0" -> "10"
+        value < 100_000 -> oneDecimal
+        else -> (value / 10_000).toString()
     }
     return String.format(Locale.US, wrapper, body)
 }
@@ -870,6 +875,7 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
     "missing_columns_encoding" -> stringResource(R.string.koil_msg_missing_columns_encoding)
     "parse_failed" -> stringResource(R.string.koil_msg_parse_failed, args.getOrElse(0) { "" })
     "import_done" -> stringResource(R.string.koil_msg_import_done, args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 })
+    "import_failed" -> stringResource(R.string.koil_msg_import_failed, args.getOrElse(0) { "" })
     "backup_no_records" -> stringResource(R.string.koil_msg_backup_no_records)
     "restore_done" -> pluralStringResource(
         R.plurals.koil_msg_restore_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 },

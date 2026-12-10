@@ -110,7 +110,7 @@ class CrudeOilEstimator(
             points: List<Pair<String, Double>>,
             adjustDates: List<String>,
             baseDate: String?,
-            today: String = AppClock.today().toString(),
+            today: String = AppClock.todayIn(CN_ZONE).toString(),
             fxRate: Double,
         ): CrudeOilCalcResult? {
             if (points.size < MIN_EIA_POINTS) return null
@@ -180,7 +180,7 @@ class CrudeOilEstimator(
     }
 
     suspend fun estimateDetailed(): EstimateOutcome {
-        val today = AppClock.today().toString()
+        val today = AppClock.todayIn(CN_ZONE).toString()
         var fxFailed = false
         // 数据源开关——关 = 直接用腾讯（不请求 EIA）；开 = EIA 主源 → 失败降级腾讯
         val eiaOn = settings.eiaEnabled.first()
@@ -193,7 +193,7 @@ class CrudeOilEstimator(
                     val adjustDates = settings.priceDbAdjustDates.first()
                         .split(",").map { it.trim() }.filter { it.isNotBlank() }
                     // 基准日 = 库内最近非搁浅调价生效日（10-15 搁浅不重置基准）
-                    val baseDate = priceDao.getLatestNonStrandedEffectiveDates().firstOrNull()
+                    val baseDate = priceDao.getLatestNonStrandedEffectiveDate()
                     // 汇率按「数据最后一天」所属月份取，不是按今天：EIA 数据常停在上一月时，
                     // 用今天所属月份会拿到一个还没数据的新月份，与窗口内油价不同期
                     val latest = eia.points.lastOrNull { it.first <= today }?.first ?: today

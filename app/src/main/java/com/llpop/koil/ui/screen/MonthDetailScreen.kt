@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import com.llpop.koil.ui.component.CardItem
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.component.TopBarIconAction
+import com.llpop.koil.ui.component.rememberSnackbar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -95,6 +98,15 @@ fun MonthDetailScreen(
 
     val uiState by detailViewModel.uiState.collectAsStateWithLifecycle()
     val dlg by editViewModel.dialogState.collectAsStateWithLifecycle()
+
+    // 删除失败提示：确认弹窗点击时已先关闭，失败后页面得给一次明确反馈，否则用户只会觉得"没删掉"
+    val snackbar = rememberSnackbar()
+    // 文案在组合期用 stringResource 取（Configuration 变化会正确失效），
+    // rememberUpdatedState 让常驻的 collect 用到最新一份，而不是启动时那一次快照。
+    val deleteFailText by rememberUpdatedState(stringResource(R.string.koil_ov_delete_failed))
+    LaunchedEffect(editViewModel) {
+        editViewModel.deleteFail.collect { snackbar(deleteFailText) }
+    }
 
     val listState = rememberLazyListState()
     val backdrop = rememberBlurBackdrop()

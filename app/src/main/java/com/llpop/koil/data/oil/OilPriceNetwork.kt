@@ -194,7 +194,7 @@ open class OilPriceNetwork {
      * 翻页从首页到 index_N，直到某页无当年公告（已到上一年）即停；单页解析失败跳过继续，全部失败返回 emptyList。
      */
     suspend fun fetchNdrcAdjustDates(): List<String> {
-        val today = AppClock.today()
+        val today = AppClock.todayIn(CN_ZONE)
         val year = today.year
         val dates = sortedSetOf<String>()
         var page = 0

@@ -49,6 +49,10 @@ object CryptoHelper {
     /** 解密 Base64(IV + 密文) → 明文；失败（密钥变化/密文损坏）返回 null */
     fun decrypt(encoded: String): String? = runCatching {
         val raw = Base64.decode(encoded, Base64.NO_WRAP)
+        // 至少要放得下 IV 和一个 GCM tag，否则 copyOfRange 会抛 IllegalArgumentException。
+        // 短成这样只可能是备份被截断、或者根本不是本机密钥加密的那份，按"解密失败"返回 null
+        // 交给上层回退，别让异常顶出 runCatching 的语义边界（调用方一律按 null = 失败处理）。
+        if (raw.size < IV_LENGTH_BYTES + TAG_LENGTH_BITS / 8) return@runCatching null
         val iv = raw.copyOfRange(0, IV_LENGTH_BYTES)
         val ct = raw.copyOfRange(IV_LENGTH_BYTES, raw.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)

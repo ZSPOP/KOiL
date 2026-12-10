@@ -699,5 +699,7 @@
     <string name="koil_sync_cloud_config_title">雲端配置</string>
     <string name="koil_sync_cloud_config_sub">配置雲端位址、帳號及同步密碼</string>
     <string name="koil_sync_badge_unverified">未驗證</string>
+    <string name="koil_ov_delete_failed">刪除失敗，請重試</string>
+    <string name="koil_msg_import_failed">匯入失敗：%1$s</string>
 </resources>
 
