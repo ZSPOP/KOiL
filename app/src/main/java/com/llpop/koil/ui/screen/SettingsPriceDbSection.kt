@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,19 +42,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
-import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.fontScaled
-import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.screen.settings.SettingsUiState
-import com.llpop.koil.ui.screen.settings.SettingsViewModel.PriceDbStatus
 import com.llpop.koil.ui.screen.settings.DiagnosticsChannels
 import com.llpop.koil.ui.screen.settings.DiagnosticsHistory
 import com.llpop.koil.ui.screen.settings.DiagnosticsStatusHeader
 import com.llpop.koil.ui.screen.settings.HISTORY_VISIBLE_COMPACT
-import com.llpop.koil.ui.screen.settings.formatCheckedText
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 import com.llpop.koil.ui.theme.KOiLColors
 import kotlinx.coroutines.delay
@@ -67,7 +60,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import com.llpop.koil.util.AppClock
-import java.util.Locale
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
