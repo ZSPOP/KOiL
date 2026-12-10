@@ -134,7 +134,9 @@ jobs:
                   root = ET.parse(path).getroot()
               except Exception as err:
                   # 走 Actions 的 warning 命令，失败摘要里能直接标出坏的是哪个报告；
-                  # %、CR、LF 按 workflow command 规范转义，否则标记会失效（逗号只在属性段有歧义，消息段安全）
+                  # 转义边界：% / CR / LF 必须转（属性段与消息段都算），属性段里的 , 与 : 也要转成
+                  # %2C / %3A，但这里的路径来自固定 glob、不含这两类字符，原样拼进 file= 安全；
+                  # 消息段在第一个 :: 之后取到行尾，逗号冒号无需处理
                   msg = str(err).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
                   print('::warning file={}::跳过无法解析的报告：{}'.format(path, msg))
                   continue
