@@ -6,6 +6,7 @@ import com.llpop.koil.data.local.entity.KOiLRecordEntity
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.data.sync.RecordMerger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /**
@@ -88,6 +89,8 @@ class RecordStore(
                     "delete tombstone write failed (${attempt + 1}/$TOMBSTONE_ATTEMPTS): " +
                         "${e.javaClass.simpleName} ${e.message}",
                 )
+                // 两次之间让一下：若首次失败是 DataStore 并发写竞争，紧贴着重试大概率同样失败
+                if (attempt < TOMBSTONE_ATTEMPTS - 1) delay(TOMBSTONE_RETRY_DELAY_MS)
             }
         }
         return false
@@ -110,6 +113,9 @@ class RecordStore(
     private companion object {
         /** 墓碑写入尝试次数：首次 + 一次重试 */
         const val TOMBSTONE_ATTEMPTS = 2
+
+        /** 两次尝试之间的间隔：绕开 DataStore 并发写的瞬时竞争 */
+        const val TOMBSTONE_RETRY_DELAY_MS = 50L
     }
 }
 

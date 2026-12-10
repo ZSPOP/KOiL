@@ -20,6 +20,7 @@ import com.llpop.koil.domain.logic.TrendSampler
 import android.util.Log
 import com.llpop.koil.domain.logic.inChronologicalOrder
 import com.llpop.koil.util.AppClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -914,6 +915,9 @@ class OverviewViewModel(
                     }
                 }
                 .onFailure {
+                    // RecordStore 会把 CancellationException 透传出来（例如 onCleared 取消 scope），
+                    // 那是「取消」不是「删除失败」：记成失败会把排查方向带偏，也不该给 UI 发提示
+                    if (it is CancellationException) return@launch
                     Log.w("KOiL", "delete record failed: ${it.javaClass.simpleName} ${it.message}")
                     deleteFailFlow.tryEmit(id)
                 }
