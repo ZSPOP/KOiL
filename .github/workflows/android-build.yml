@@ -133,7 +133,10 @@ jobs:
               try:
                   root = ET.parse(path).getroot()
               except Exception as err:
-                  print('WARN: 跳过无法解析的报告 {}: {}'.format(path, err))
+                  # 走 Actions 的 warning 命令，失败摘要里能直接标出坏的是哪个报告；
+                  # %、CR、LF 按 workflow command 规范转义，否则标记会失效（逗号只在属性段有歧义，消息段安全）
+                  msg = str(err).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print('::warning file={}::跳过无法解析的报告：{}'.format(path, msg))
                   continue
               for case in root.iter('testcase'):
                   for node in list(case.iter('failure')) + list(case.iter('error')):
