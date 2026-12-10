@@ -7,7 +7,6 @@ import com.llpop.koil.R
 import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
-import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.OilPriceNetwork
 import com.llpop.koil.data.oil.Provinces
 import com.llpop.koil.data.settings.AppSettings
