@@ -107,13 +107,16 @@ class SyncTombstoneFailTest {
         val row = entity(km = 1200.0).copy(id = dao.insert(entity(km = 1200.0)))
         var writeCalls = 0
 
-        val thrown = runCatching {
+        var thrown: Throwable? = null
+        try {
             store.deleteWith(
                 record = row,
                 everConfigured = { true },
                 writeTombstone = { writeCalls++; throw CancellationException("scope 取消") },
             )
-        }.exceptionOrNull()
+        } catch (e: Throwable) {
+            thrown = e
+        }
 
         assertTrue("取消应原样抛出，实际是 $thrown", thrown is CancellationException)
         assertEquals("取消后不该再重试", 1, writeCalls)
@@ -135,5 +138,28 @@ class SyncTombstoneFailTest {
         assertEquals(DeleteOutcome.Deleted, outcome)
         assertEquals("没配同步就不该写墓碑", 0, writeCalls)
         assertNull(dao.getById(row.id))
+    }
+
+    /** 删行本身失败：异常必须抛出，绝不能落成 SyncMarkFailed——记录还在，该提示「删除失败」 */
+    @Test
+    fun `删行失败_异常抛出且不写墓碑`() = runBlocking {
+        val row = entity(km = 1400.0).copy(id = dao.insert(entity(km = 1400.0)))
+        var writeCalls = 0
+        // 关库让 dao.deleteById 抛（等价于真实写失败），比伪造 DAO 更省事
+        db.close()
+
+        var thrown: Throwable? = null
+        try {
+            store.deleteWith(
+                record = row,
+                everConfigured = { true },
+                writeTombstone = { writeCalls++ },
+            )
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertTrue("删行失败应抛给 ViewModel 的 onFailure，实际=$thrown", thrown is Exception)
+        assertEquals("删行没成功就不该走到墓碑", 0, writeCalls)
     }
 }
