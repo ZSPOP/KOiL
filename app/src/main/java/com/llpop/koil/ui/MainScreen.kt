@@ -7,15 +7,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -48,7 +44,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
@@ -64,13 +59,11 @@ import com.llpop.koil.ui.component.LocalAppPageInsets
 import com.llpop.koil.ui.component.LocalPageBackdrop
 import com.llpop.koil.ui.component.LocalSnackbarHostState
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
-import com.llpop.koil.ui.component.KOiLVerticalDivider
 import com.llpop.koil.ui.component.liquid.rememberCombinedBackdrop
 import com.llpop.koil.ui.component.liquid.IosLiquidGlassNavigationBar
 import com.llpop.koil.ui.screen.HomeScreen
 import com.llpop.koil.ui.screen.MonthDetailScreen
 import com.llpop.koil.ui.screen.OverviewScreen
-import com.llpop.koil.ui.screen.SettingsScreen
 import com.llpop.koil.ui.screen.price.PriceHomeScreen
 import com.llpop.koil.ui.screen.settings.OilPriceDetailScreen
 import com.llpop.koil.ui.screen.settings.SettingsMoreScreen
@@ -104,12 +97,10 @@ import com.llpop.koil.ui.component.effect.KOiLGlassEdgeTier
 import com.llpop.koil.ui.component.effect.rememberEffectiveGlassSpec
 import com.llpop.koil.ui.component.effect.rememberKOiLGlassEdgeStroke
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
-import com.llpop.koil.ui.component.blur.LocalTopBarExtraTopInset
 import com.llpop.koil.ui.component.LocalTopAppBarTitleAlpha
 import com.llpop.koil.ui.component.LocalTopAppBarCenterObstructionStart
 import com.llpop.koil.util.ContainerSizeProvider
 import com.llpop.koil.util.rememberIsWideScreen
-import com.llpop.koil.util.LocaleManager
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
@@ -121,7 +112,6 @@ import com.llpop.koil.ui.component.KOiLGlassShadow
 import com.llpop.koil.ui.component.KOiLIndicatorAlpha
 import com.llpop.koil.ui.component.rememberKOiLGlassMaterial
 import com.llpop.koil.ui.component.rememberGlassActive
-import com.llpop.koil.ui.theme.KOiLType
 
 /**
  * 主界面：三 Tab（录入 / 总览 / 设置）+ 底部导航 + 主题三档。
@@ -172,51 +162,11 @@ fun MainScreen(
     // 系统栏图标明暗跟 App 主题走：系统浅色 + App 深色时若仍按系统值算，图标会落在黑底上看不见
     LaunchedEffect(darkTheme) { onDarkThemeChange(darkTheme) }
 
-    // 运行时语言切换：按所选 Language 覆盖 Configuration + LocalContext，
-    // 使 stringResource 立即按目标 locale 取资源（无需重启 Activity）。
-    val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val baseContext = androidx.compose.ui.platform.LocalContext.current
-    // 「跟随系统」时取窗口当前配置里的 locale，而不是 Locale.getDefault()：
-    // 系统语言变化（清单已声明 locale|layoutDirection 不重建 Activity）时前者一定是最新值，
-    // 后者依赖框架更新进程默认 Locale，时序上可能慢一拍。同时把它作为 remember key，
-    // 否则系统语言变了、language 仍是 SYSTEM，remember 命中旧值 → 界面停在上一种语言。
-    val systemLocales = baseConfig.locales
-    val locale = remember(language, systemLocales) {
-        if (language == AppSettings.Language.SYSTEM) systemLocales[0]
-        else LocaleManager.resolve(language)
-    }
-    val overrideConfig = remember(locale, baseConfig) {
-        android.content.res.Configuration(baseConfig).apply { setLocale(locale) }
-    }
-    val localizedContext = remember(overrideConfig, baseContext) {
-        baseContext.createConfigurationContext(overrideConfig)
-    }
-    // 覆盖 LocalContext 后，activity-compose 1.9.3 的
-    // LocalActivityResultRegistryOwner 兜底解析（沿 LocalContext.base 链查找
-    // ActivityResultRegistryOwner）会因 createConfigurationContext 的 wrapper
-    // 链不含 Activity 而失败，导致首页定位权限 launcher 抛
-    // No ActivityResultRegistryOwner。故从原始 baseContext 解析出 owner 显式补回。
-    val registryOwner = remember(baseContext) {
-        var cur: android.content.Context? = baseContext
-        while (cur is android.content.ContextWrapper && cur !is androidx.activity.result.ActivityResultRegistryOwner) {
-            cur = cur.baseContext
-        }
-        cur as? androidx.activity.result.ActivityResultRegistryOwner
-    }
-    check(registryOwner != null) { "KOiL: 无法从 baseContext 解析 ActivityResultRegistryOwner" }
+    // 运行时语言切换（含 registry owner 补回），见 MainScreenHost.kt
+    val hostLocalization = rememberHostLocalization(language)
 
-    // 切到别的 App / 回桌面时主动清焦点。
-    // 系统在窗口重新拿到焦点时会把焦点还给 ComposeView 上最后聚焦的那个节点 —— 首页录入卡的
-    // 输入框正好就是它，于是回到 App 会「白弹一次键盘」；更糟的是首页那个
-    // 「键盘可见 && 首页输入框有焦点 → formBringIntoView」的副作用会顺着 Pager 的滚动链
-    // 把整页拽回首页，看起来像「自动跳到首页并把光标放进输入框」。
-    // force = true 连 focus 组一起清，避免有节点残留可被系统恢复。
-    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(windowInfo) {
-        snapshotFlow { windowInfo.isWindowFocused }
-            .collect { isFocused -> if (!isFocused) focusManager.clearFocus(force = true) }
-    }
+    // 切后台时清焦点（避免回前台白弹键盘 / 被副作用拽回首页），见 MainScreenHost.kt
+    ClearInputFocusOnWindowBlur()
 
     // 官方 AppHost 的做法：只有宿主把平台安全区、外部 padding 和导航 chrome 合并一次，
     // 页面用 LocalAppPageInsets 读。我们外层没有 rail / 搜索胶囊，两者恒为 0。
@@ -231,10 +181,10 @@ fun MainScreen(
         // 把"应用语言"显式注入组合。Dialog/Popup 是独立组合根，会用窗口自己的
         // configuration 覆盖 LocalConfiguration/LocalContext（MainScreen 的覆盖到不了），
         // 而自定义 CompositionLocal 会随父组合继承 —— 弹窗据此把语言重新盖回去。
-        LocalAppLocale provides locale,
-        androidx.compose.ui.platform.LocalConfiguration provides overrideConfig,
-        androidx.compose.ui.platform.LocalContext provides localizedContext,
-        androidx.activity.compose.LocalActivityResultRegistryOwner provides registryOwner,
+        LocalAppLocale provides hostLocalization.locale,
+        androidx.compose.ui.platform.LocalConfiguration provides hostLocalization.overrideConfig,
+        androidx.compose.ui.platform.LocalContext provides hostLocalization.localizedContext,
+        androidx.activity.compose.LocalActivityResultRegistryOwner provides hostLocalization.resultRegistryOwner,
         // 模糊效果总开关：一路往下传给页面 Scaffold / 弹层 / 底栏，关掉即全部回落不透明
         LocalBlurEnabled provides blurEnabled,
     ) {
@@ -706,99 +656,16 @@ fun MainScreen(
                                         // 月度索引行：点进该月明细
                                         onOpenMonth = { monthKey -> nav.push(Route.MonthDetail(monthKey)) },
                                     )
-                                    3 -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                        // 设置双栏：阈值与主栏宽度照官方 AppNavigation.kt ——
-                                        // available >= 761dp（主栏 360 起 + 1dp 分隔 + 从栏 400 起）才分栏，
-                                        // 主栏 = available × 0.36 钳在 360..400dp，再补回侧栏与安全区的起始让位。
-                                        val layoutDirection = LocalLayoutDirection.current
-                                        val safePv = WindowInsets.safeDrawing.asPaddingValues()
-                                        val safeStart = safePv.calculateStartPadding(layoutDirection)
-                                        val safeEnd = safePv.calculateEndPadding(layoutDirection)
-                                        val railNow = railStartInset()
-                                        val availableWidth = (maxWidth - railNow - safeStart - safeEnd)
-                                            .coerceAtLeast(0.dp)
-                                        val navigateSettings: (NavKey) -> Unit = { route ->
-                                            if (settingsDetailStack.size != 1 || settingsDetailStack.first() != route) {
-                                                settingsDetailStack.clear()
-                                                settingsDetailStack.add(route)
-                                            }
-                                        }
-                                        if (isSettingsDualPane) {
-                                            val masterWidth =
-                                                (availableWidth * 0.36f).coerceIn(360.dp, 400.dp) + railNow + safeStart
-                                            Row(modifier = Modifier.fillMaxSize()) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(masterWidth)
-                                                        .fillMaxHeight()
-                                                        .clipToBounds(),
-                                                ) {
-                                                    SettingsScreen(
-                                                        modifier = Modifier.fillMaxSize(),
-                                                        bottomPadding = bottomPad,
-                                                        onOpenDiagnostics = { navigateSettings(Route.PriceDbDiagnostics) },
-                                                        onOpenAbout = { navigateSettings(Route.About) },
-                                                        onOpenMore = { navigateSettings(Route.More) },
-                                                    )
-                                                }
-                                                KOiLVerticalDivider()
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                        .clipToBounds(),
-                                                ) {
-                                                    // 右栏已落在侧栏让位之外：overlayStart 归零，
-                                                    // 压缩胶囊的中央遮挡约束也解除（右栏没有胶囊横在上面）。
-                                                    androidx.compose.runtime.CompositionLocalProvider(
-                                                        LocalAppPageInsets provides appPageInsetsDualPane,
-                                                        LocalTopAppBarCenterObstructionStart provides Dp.Unspecified,
-                                                        // 官方右栏把标题透明度交回默认 1：全局那份是按侧栏进度
-                                                        // 淡出的，右栏本来就不在侧栏下面，不能跟着一起消失。
-                                                        LocalTopAppBarTitleAlpha provides { 1f },
-                                                        // 官方右栏同款：顶栏整体下移，避开收起的侧栏胶囊
-                                                        LocalTopBarExtraTopInset provides collapsedRailTopObstruction,
-                                                    ) {
-                                                        when (settingsDetailStack.firstOrNull()) {
-                                                            Route.About -> AboutScreen(
-                                                                onBack = { settingsDetailStack.clear() },
-                                                                embedded = true,
-                                                            )
-                                                            // 明细与诊断已并成一页，右栏只剩这一个二级页
-                                                            Route.PriceDbDiagnostics -> OilPriceDetailScreen(
-                                                                onBack = { settingsDetailStack.clear() },
-                                                                embedded = true,
-                                                            )
-                                                            Route.More -> SettingsMoreScreen(
-                                                                onBack = { settingsDetailStack.clear() },
-                                                                embedded = true,
-                                                            )
-                                                            else -> Box(
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                contentAlignment = Alignment.Center,
-                                                            ) {
-                                                                Text(
-                                                                    text = stringResource(R.string.koil_settings_select_item),
-                                                                    fontSize = KOiLType.Subtitle,
-                                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            // 单栏：二级页走整页压栈。右栏栈的搬运由上面
-                                            // isSettingsDualPane 的迁移逻辑统一负责，这里不重复清栈。
-                                            SettingsScreen(
-                                                modifier = contentModifier,
-                                                bottomPadding = bottomPad,
-                                                onOpenDiagnostics = { nav.push(Route.PriceDbDiagnostics) },
-                                                onOpenAbout = { nav.push(Route.About) },
-                                                onOpenMore = { nav.push(Route.More) },
-                                            )
-                                        }
-                                    }
+                                    3 -> MainSettingsPage(
+                                        contentModifier = contentModifier,
+                                        bottomPadding = bottomPad,
+                                        railStartInset = railStartInset,
+                                        isSettingsDualPane = isSettingsDualPane,
+                                        settingsDetailStack = settingsDetailStack,
+                                        nav = nav,
+                                        dualPaneInsets = appPageInsetsDualPane,
+                                        collapsedRailTopObstruction = collapsedRailTopObstruction,
+                                    )
                                 }
                             }
                         }
