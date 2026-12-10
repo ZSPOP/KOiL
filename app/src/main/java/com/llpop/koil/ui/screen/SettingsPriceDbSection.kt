@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,19 +42,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.llpop.koil.R
 import com.llpop.koil.data.oil.OilPriceDbSyncer
-import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.fontScaled
-import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.screen.settings.SettingsUiState
-import com.llpop.koil.ui.screen.settings.SettingsViewModel.PriceDbStatus
 import com.llpop.koil.ui.screen.settings.DiagnosticsChannels
 import com.llpop.koil.ui.screen.settings.DiagnosticsHistory
 import com.llpop.koil.ui.screen.settings.DiagnosticsStatusHeader
 import com.llpop.koil.ui.screen.settings.HISTORY_VISIBLE_COMPACT
-import com.llpop.koil.ui.screen.settings.formatCheckedText
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
 import com.llpop.koil.ui.theme.KOiLColors
 import kotlinx.coroutines.delay
@@ -67,12 +60,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import com.llpop.koil.util.AppClock
-import java.util.Locale
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
-
-
 
 /**
  * 「历史油价数据库」卡片（M-07 拆分）：库状态、灌库/补灌进度、手动更新、自动更新开关。
@@ -596,365 +586,3 @@ internal fun PriceDbSection(
  * 与数据卡分开是因为这两件事的性质不同：上面是"库里的数据"，这里是"怎么维护它"；
  * 挤在一张卡里，一路滚到底会以为宫格、按钮、开关是同一层信息。
  */
-@Composable
-internal fun PriceDbRowsSection(
-    viewModel: SettingsViewModel,
-    uiState: SettingsUiState,
-    onOpenDiagnostics: () -> Unit,
-) {
-    val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
-    // 诊断入口的副标题：有检查时刻就摆在明面上（这一页就是同步体检报告），
-    // 从没查过（0）才退回"里面有什么"的说明句，不显示 1970 那种假时间。
-    //
-    // 标签跟着结论走：源滞后跳过时 lastCheckedAt 仍会写（Syncer 的回执是 success=true），
-    // 时间没错、错的是"最近检查"这个说法——那次根本没核验。所以换成「核驗略過 · 时间」，
-    // 两个标签都是四个字，宽度只差一个中点，行高不因文案变化而折行。
-    // 只有库里有生效日才换标签：否则状态线可能正显示「未核驗」，两句叠读成"查了又没查"。
-    val diagCheckedAt = formatCheckedText(priceDbStatus.lastCheckedAt)
-    val dbHasEffectiveDate = priceDbStatus.adjustWindowEffectiveDate ?: priceDbStatus.adjustWindowDate
-    val diagCheckSkipped = priceDbStatus.lastOutcome is PriceDbOutcome.SourceLagging &&
-        !dbHasEffectiveDate.isNullOrBlank()
-    val diagSummary = if (diagCheckedAt != null) {
-        stringResource(
-            if (diagCheckSkipped) R.string.koil_pdb_diag_entry_checked_skipped
-            else R.string.koil_pdb_diag_entry_checked,
-            diagCheckedAt,
-        )
-    } else {
-        stringResource(R.string.koil_pdb_diag_entry_sub)
-    }
-    Column {
-        ArrowPreference(
-            title = stringResource(R.string.koil_pdb_diag_entry),
-            summary = diagSummary,
-            onClick = onOpenDiagnostics,
-            endActions = {
-                // 库版本从原来的标题行挪到这一行右侧：标题行整行已删，
-                // 版本是"这一库有多新"的一句话，跟着诊断入口走比单独占一行合适。
-                if (priceDbStatus.versionLabel != "V——") {
-                    KOiLGlassCapsule(
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = priceDbStatus.versionLabel,
-                            fontSize = KOiLType.CaptionLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = KOiLColors.Primary,
-                        )
-                    }
-                }
-            },
-        )
-        // —— 自动更新：紧跟诊断入口、摞在 API（EIA）上方 ——
-        // 与「調價提醒」「首頁本月油費」同一枚 SettingSwitchRow：行高、标题字号、
-        // 副标题色、按下高亮全部由官方行体决定，本卡不再自绘这一行。
-        // 副标题只说机制（每 8 小时一轮，与同步器的周期任务同值）；
-        // 「上一次几点查过」已经由上一行的诊断入口承担，不在这里重复一遍。
-        val autoOn = uiState.priceDbAutoUpdate
-        SettingSwitchRow(
-            title = stringResource(R.string.koil_pdb_auto_short),
-            subtitle = stringResource(
-                if (autoOn) R.string.koil_pdb_auto_sub_on else R.string.koil_pdb_auto_sub_off,
-            ),
-            checked = autoOn,
-            onCheckedChange = viewModel::setPriceDbAutoUpdate,
-        )
-    }
-}
-
-/**
- * 主从宫格右列的胶囊：一枚指标一行（图标 + 名称 + 右侧数值）。
- * 高度不吃固定值，由外层 Column 的 weight 均分，三枚永远等高 —— 宫格总高仍由主块三行决定，
- * 本轮只统一圆角，不给宫格增加高度。
- */
-@Composable
-private fun StatPillItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: Int,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    // 可点的那枚（「記錄」）：与主块同一套按压 —— Sink 下沉 + 无系统涟漪，
-    // 否则圆角内会闪一块矩形水波纹。pressable 在 clip 之前，按下仍是圆角。
-    val pillInteraction = remember { MutableInteractionSource() }
-    val pillPressFeedback = remember { SinkFeedback() }
-    Row(
-        modifier = modifier
-            .then(
-                if (onClick != null) {
-                    Modifier.pressable(
-                        interactionSource = pillInteraction,
-                        indication = pillPressFeedback,
-                        delay = null,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .clip(RoundedCornerShape(14.dp))
-            .background(MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.08f))
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = pillInteraction,
-                        indication = null,
-                        onClickLabel = stringResource(R.string.koil_pdb_records),
-                        onClick = onClick,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = KOiLColors.Primary,
-            modifier = Modifier.size(13.dp),
-        )
-        // 同主块那一行：图标盒里还有留白，7dp 排出来像 10dp，收到 4dp。
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            fontSize = KOiLType.BodySmall,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = countText(value),
-            fontSize = KOiLType.Title,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onBackground,
-        )
-    }
-}
-
-/**
- * 「記錄」条的数值串：满万换成缩写。
- *
- * 格内可用宽只有约 48dp（16sp 半粗数字每位 ~9.3dp + 图标 13/间距 7 + 「記錄」两字 24），
- * 四位数是现有几何下的极限。条数按「期 × 省 × 油號」一起涨（2852 = 31×4×23，
- * 每期固定 +124），不到两年就会过万，所以不能等它溢出再补：
- * 万以下照原样精确显示，万以上 `1.0万 / 12万`，字符数恒定，格宽与行高都不用动。
- */
-@Composable
-private fun countText(value: Int): String {
-    if (value < 10_000) return value.toString()
-    val wrapper = stringResource(R.string.koil_pdb_count_wan)
-    // 不足十万保留一位小数（1.2万），十万以上取整（12万）——再多一位就会顶到右内边。
-    // 一位小数先算出来再判档：99,500..99,999 的 "%.1f" 本身就是 "10.0"，
-    // 而十万整位写的是 "10"，同一个数出现两种写法（"10.0万" / "10万"）会像两个量级。
-    // 这一档直接按整万给，与十万以上保持同一种表现。
-    val oneDecimal = String.format(Locale.US, "%.1f", value / 10_000.0)
-    val body = when {
-        oneDecimal == "10.0" -> "10"
-        value < 100_000 -> oneDecimal
-        else -> (value / 10_000).toString()
-    }
-    return String.format(Locale.US, wrapper, body)
-}
-
-/**
- * 「今年淨漲跌」弹窗内容（点宫格主块弹出）：上半一段居中结论，中间一条内缩分割线，
- * 下半三格均分上调 / 下调 / 搁浅次数。
- *
- * 数字全部取 [PriceDbStatus] 里的 mainYear* 字段，与「調價詳情」页同一口径（默认省 92#、
- * 同一个纯函数算出来），所以两边逐位一致，不在这里二次统计。
- */
-@Composable
-private fun MainYearAdjustContent(status: PriceDbStatus) {
-    // 净涨跌 = 累计上调 − 累计下调。0 也按「上漲 ¥0.00」呈现，与详情页汇总卡保持同一套文案。
-    val net = status.mainYearRise - status.mainYearFall
-    val valueColor = if (net >= 0) KOiLColors.PriceUp else KOiLColors.PriceDown
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.koil_pdb_net_change),
-                fontSize = KOiLType.CaptionLarge,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = if (net >= 0) {
-                    stringResource(R.string.koil_pdb_net_up, net)
-                } else {
-                    stringResource(R.string.koil_pdb_net_down, -net)
-                },
-                // 结论比下面三格的 16sp 大一档（KOiLType.Display = 20sp）：
-                // 上下同字号会把这四块读成等权数据表，丢掉「一句结论 + 三项明细」的层级
-                fontSize = KOiLType.Display,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(15.dp))
-        // 分割线用全站那一条（采样玻璃上自动换低 alpha 的白），水平内缩由弹窗内距给
-        KOiLHorizontalDivider()
-        Spacer(Modifier.height(15.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            YearAdjustCell(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.koil_pdb_up_count),
-                value = stringResource(R.string.koil_pdb_count_times, status.mainYearUpCount),
-                valueColor = KOiLColors.PriceUp,
-            )
-            YearAdjustCell(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.koil_pdb_down_count),
-                value = stringResource(R.string.koil_pdb_count_times, status.mainYearDownCount),
-                valueColor = KOiLColors.PriceDown,
-            )
-            YearAdjustCell(
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.koil_pdb_stranded_count),
-                value = stringResource(R.string.koil_pdb_count_times, status.mainYearStrandedCount),
-                valueColor = MiuixTheme.colorScheme.onBackgroundVariant,
-            )
-        }
-    }
-}
-
-/** 弹窗下半的一格：标签 11sp 在上、数值 16sp Bold 在下，三格等权居中。 */
-@Composable
-private fun YearAdjustCell(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    valueColor: Color,
-) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            fontSize = KOiLType.CaptionLarge,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = value,
-            fontSize = KOiLType.Title,
-            fontWeight = FontWeight.Bold,
-            color = valueColor,
-            maxLines = 1,
-        )
-    }
-}
-
-/** 通知参数里的第 n 个整数（plurals 的 count 必须是 Int，而 args 是 List<Any>） */
-internal fun List<Any>.intAt(index: Int): Int = (getOrNull(index) as? Int) ?: (getOrNull(index) as? Number)?.toInt() ?: 0
-
-/** 把 ViewModel 给出的结果通知 key 翻译为当前语言文案 */
-@Composable
-internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
-    "pdb_update_failed" -> stringResource(R.string.koil_msg_pdb_update_failed, args.getOrElse(0) { "" })
-    "pdb_busy" -> stringResource(R.string.koil_msg_pdb_busy)
-    "pdb_update_ok" -> pluralStringResource(
-        R.plurals.koil_msg_pdb_update_ok, args.intAt(0), args.getOrElse(0) { 0 },
-    )
-    "pdb_update_none" -> stringResource(R.string.koil_msg_pdb_update_none)
-    "price_db_empty" -> stringResource(R.string.koil_msg_price_db_empty)
-    "price_exported" -> pluralStringResource(
-        R.plurals.koil_msg_price_exported, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
-    )
-    "export_failed" -> stringResource(R.string.koil_msg_export_failed, args.getOrElse(0) { "" })
-    "no_records" -> stringResource(R.string.koil_msg_no_records)
-    "records_exported" -> pluralStringResource(
-        R.plurals.koil_msg_records_exported, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
-    )
-    "cannot_read" -> stringResource(R.string.koil_msg_cannot_read)
-    "file_empty" -> stringResource(R.string.koil_msg_file_empty)
-    "missing_columns" -> stringResource(R.string.koil_msg_missing_columns)
-    // 带乱码的"缺列"其实是编码问题，别让用户去核对列名
-    "missing_columns_encoding" -> stringResource(R.string.koil_msg_missing_columns_encoding)
-    "parse_failed" -> stringResource(R.string.koil_msg_parse_failed, args.getOrElse(0) { "" })
-    "import_done" -> stringResource(R.string.koil_msg_import_done, args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 })
-    "import_failed" -> stringResource(R.string.koil_msg_import_failed, args.getOrElse(0) { "" })
-    "backup_no_records" -> stringResource(R.string.koil_msg_backup_no_records)
-    "restore_done" -> pluralStringResource(
-        R.plurals.koil_msg_restore_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 },
-    )
-    "restore_failed" -> stringResource(R.string.koil_msg_restore_failed, args.getOrElse(0) { "" })
-    "no_records_backup" -> stringResource(R.string.koil_msg_no_records_backup)
-    "backup_done" -> pluralStringResource(
-        R.plurals.koil_msg_backup_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
-    )
-    "backup_failed" -> stringResource(R.string.koil_msg_backup_failed, args.getOrElse(0) { "" })
-    else -> key
-}
-
-
-
-/**
- * 「上次核对结论」行的展示级别与文案。
- *
- * 这一行的价值是「价格可能不是最新的」这类需要用户留意的状态；正常入库的结论由行 1
- * （最近一次调价的生效日/价格）和行 2（倒计时/检查时间）已经表达，再念一遍只是噪音。
- * 分级：失败类用警示色 + ⚠，跳过/存疑类用中性灰 + ⓘ，正常类整行不显示。
- */
-internal enum class OutcomeTier { HIDDEN, NOTICE, WARNING }
-
-/** 一次 when 同时决定「显示什么文案」与「用什么级别显示」，避免两份 15 分支 when 各自维护。 */
-internal data class OutcomePresentation(val text: String?, val tier: OutcomeTier)
-
-/**
- * 上次核对结论 → 文案 + 展示级别，一个 when 同时产出两者。
- *
-
- * `Busy` / `AutoUpdateOff` / `Throttled` 是 Syncer 里「还没走到写缓存就 return」的早退路径，
- * 永远进不了「上次核对结论」，给 null text + HIDDEN，不配谁也读不到的字符串。
- * 其余结论即使 tier 为 HIDDEN 也照样生成文案：这些 string 只在本函数被引用，
- * 若 HIDDEN 分支返回 null 会触发 lint 的 UnusedResources，反而破坏 0 告警。
- * 分支语义（尤其「搁浅」与「非窗口日维持」的区别）由 Syncer 决定，界面只负责措辞与是否显示。
- */
-@Composable
-internal fun presentOutcome(outcome: PriceDbOutcome): OutcomePresentation = when (outcome) {
-    // 早退路径：不落盘、不显示，不引用任何文案资源
-    PriceDbOutcome.Busy, PriceDbOutcome.AutoUpdateOff, is PriceDbOutcome.Throttled ->
-        OutcomePresentation(null, OutcomeTier.HIDDEN)
-    // 失败类：源挂了/省份空/检测异常——价格可能不是最新，必须醒目
-    PriceDbOutcome.NoProvince ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_no_province), OutcomeTier.WARNING)
-    is PriceDbOutcome.FetchFailed ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_fetch_failed, outcome.detail), OutcomeTier.WARNING)
-    is PriceDbOutcome.Failed ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_failed, outcome.detail), OutcomeTier.WARNING)
-    // 跳过/存疑类：数据源滞后、无法确认搁浅、窗口日 24h 后生效——中性提示
-    is PriceDbOutcome.SourceLagging -> OutcomePresentation(
-        if (outcome.repaired > 0) {
-            pluralStringResource(R.plurals.koil_pdb_outcome_source_lagging_fixed, outcome.repaired, outcome.repaired)
-        } else {
-            stringResource(R.string.koil_pdb_outcome_source_lagging)
-        },
-        OutcomeTier.NOTICE,
-    )
-    is PriceDbOutcome.UnchangedUnconfirmed ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_unchanged_unconfirmed), OutcomeTier.NOTICE)
-    is PriceDbOutcome.WindowDay ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_window_day, outcome.date), OutcomeTier.NOTICE)
-    // 正常类：已入库/无变化/搁浅/维持等，行 1 + 行 2 已覆盖，不占行；文案仍生成以保留资源引用
-    is PriceDbOutcome.Stranded ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_stranded, outcome.date), OutcomeTier.HIDDEN)
-    is PriceDbOutcome.Unchanged ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_unchanged, outcome.date), OutcomeTier.HIDDEN)
-    is PriceDbOutcome.RepairedOnly ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_repaired_only, outcome.repaired), OutcomeTier.HIDDEN)
-    PriceDbOutcome.AlreadyAdjusted ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_already_adjusted), OutcomeTier.HIDDEN)
-    is PriceDbOutcome.Updated -> OutcomePresentation(
-        if (outcome.failedProvinces > 0) {
-            stringResource(R.string.koil_pdb_outcome_updated_partial, outcome.records, outcome.failedProvinces)
-        } else {
-            stringResource(R.string.koil_pdb_outcome_updated, outcome.records)
-        },
-        OutcomeTier.HIDDEN,
-    )
-    PriceDbOutcome.NoNewRecords ->
-        OutcomePresentation(stringResource(R.string.koil_pdb_outcome_no_new_records), OutcomeTier.HIDDEN)
-}
