@@ -174,6 +174,8 @@ internal class SettingsCsvTransfer(
                 // 若先 lines() 再逐行解析，一条记录会被切成两条残缺行（多出来的进 format_error）。
                 val records = withContext(Dispatchers.Default) { splitCsvRecords(content) }
                 if (records.size < 2) {
+                    // 预览失败即清待导入 uri：否则进程重建后 SettingsViewModel.init 会再解析同一个文件
+                    PendingCsvImport.uri = null
                     exportMessage.value = ExportNotice("file_empty")
                     return@launch
                 }
@@ -194,6 +196,7 @@ internal class SettingsCsvTransfer(
                     // 首行带替换字符 = 解码失败：用户多半是被 Excel 存成了 ANSI(GBK)，
                     // 若只说「缺少必需列」他会一直去核对列名，永远查不到原因
                     val garbled = records[0].any { it.contains('\uFFFD') }
+                    PendingCsvImport.uri = null
                     exportMessage.value = ExportNotice(
                         if (garbled) "missing_columns_encoding" else "missing_columns"
                     )
@@ -295,6 +298,7 @@ internal class SettingsCsvTransfer(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                PendingCsvImport.uri = null
                 exportMessage.value = ExportNotice("parse_failed", listOf(e.message ?: ""))
             }
         }
