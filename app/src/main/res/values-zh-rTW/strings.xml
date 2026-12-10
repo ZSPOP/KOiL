@@ -700,6 +700,7 @@
     <string name="koil_sync_cloud_config_sub">配置雲端位址、帳號及同步密碼</string>
     <string name="koil_sync_badge_unverified">未驗證</string>
     <string name="koil_ov_delete_failed">刪除失敗，請重試</string>
+    <string name="koil_ov_delete_sync_mark_failed">已刪除，但雲端同步的刪除標記沒寫進去，下次同步可能把這條記錄恢復回來</string>
     <string name="koil_msg_import_failed">匯入失敗：%1$s</string>
 </resources>
 

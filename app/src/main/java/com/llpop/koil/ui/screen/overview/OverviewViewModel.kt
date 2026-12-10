@@ -2,6 +2,7 @@ package com.llpop.koil.ui.screen.overview
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.llpop.koil.data.local.DeleteOutcome
 import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.local.dao.KOiLPriceDao
@@ -189,6 +190,16 @@ class OverviewViewModel(
      */
     private val deleteFailFlow = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val deleteFail: SharedFlow<Long> = deleteFailFlow.asSharedFlow()
+
+    /**
+     * 「记录已删、但云同步删除标记没写进去」事件。
+     *
+     * 与 [deleteFail] 分开：删除失败 = 记录还在，可以重试；这一种记录已经删了，
+     * 只是云端不知道，下次同步可能把这条合回本地。提示语必须不同，
+     * 否则用户会以为没删掉又去补删一次，或者以为彻底删干净了。
+     */
+    private val deleteSyncMarkFailFlow = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val deleteSyncMarkFail: SharedFlow<Long> = deleteSyncMarkFailFlow.asSharedFlow()
 
     /**
      * 总览重算的合并触发信号（CONFLATED = 只保留最新一次）。
@@ -890,12 +901,18 @@ class OverviewViewModel(
         }
     }
 
-    /** 删除记录；失败兜住并发 [deleteFail]（UI 侧先关确认弹窗，失败必须给反馈） */
+    /** 删除记录；失败兜住并发 [deleteFail]，墓碑没写成发 [deleteSyncMarkFail]（两者提示不同） */
     fun deleteRecord(id: Long) {
         viewModelScope.launch {
             val record = recordDao.getById(id) ?: return@launch
             // 墓碑与「清撤销标记」都在 RecordStore.delete 里：两件事必须同一个动作
             runCatching { recordStore.delete(record) }
+                .onSuccess { outcome ->
+                    if (outcome == DeleteOutcome.SyncMarkFailed) {
+                        Log.w("KOiL", "delete tombstone missing, record removed locally: id=$id")
+                        deleteSyncMarkFailFlow.tryEmit(id)
+                    }
+                }
                 .onFailure {
                     Log.w("KOiL", "delete record failed: ${it.javaClass.simpleName} ${it.message}")
                     deleteFailFlow.tryEmit(id)

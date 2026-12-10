@@ -107,6 +107,12 @@ fun MonthDetailScreen(
     LaunchedEffect(editViewModel) {
         editViewModel.deleteFail.collect { snackbar(deleteFailText) }
     }
+    // 另一类结果：记录已经删了，但云同步没收到删除标记，下次同步可能把它恢复回来。
+    // 不能复用「删除失败」——那会让用户以为没删掉、又去删一次。
+    val deleteSyncMarkFailText by rememberUpdatedState(stringResource(R.string.koil_ov_delete_sync_mark_failed))
+    LaunchedEffect(editViewModel) {
+        editViewModel.deleteSyncMarkFail.collect { snackbar(deleteSyncMarkFailText) }
+    }
 
     val listState = rememberLazyListState()
     val backdrop = rememberBlurBackdrop()
