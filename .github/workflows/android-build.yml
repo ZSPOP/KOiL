@@ -111,6 +111,46 @@ jobs:
         # 只跑 :app 三件套时，录制模块写崩了 CI 是绿的
         run: .github/scripts/gradle-with-retry.sh ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :baselineprofile:compileBenchmarkBenchmarkKotlin --no-daemon --console=plain
 
+      # #23 偶发 NPE 取证：AGP 的单元测试任务忽略 Gradle testLogging.exceptionFormat，
+      # 控制台上永远只有「异常类 + 一行摘要」，完整堆栈只落在 XML 报告里，而 CI 不归档该目录。
+      # 这里在失败后把失败用例的堆栈直接回显到日志，下次复现即可定位，无需下载 artifact。
+      - name: 失败时回显单测堆栈
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          # AGP 9 把 JUnit XML 落在 test-results 下（reports/tests 只有 HTML），两个都扫以防日后挪位
+          reports = sorted(
+              glob.glob('app/build/test-results/testDebugUnitTest/*.xml')
+              + glob.glob('app/build/reports/tests/testDebugUnitTest/*.xml')
+          )
+          hit = 0
+          for path in reports:
+              # 单个报告坏掉不能拖垮整体：test worker 被杀时 XML 可能写一半，
+              # 而那种场景恰恰最需要堆栈，这里跳过并告警，继续回显其余文件
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception as err:
+                  # 走 Actions 的 warning 命令，失败摘要里能直接标出坏的是哪个报告；
+                  # 转义边界：% / CR / LF 必须转（属性段与消息段都算），属性段里的 , 与 : 也要转成
+                  # %2C / %3A，但这里的路径来自固定 glob、不含这两类字符，原样拼进 file= 安全；
+                  # 消息段在第一个 :: 之后取到行尾，逗号冒号无需处理
+                  msg = str(err).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print('::warning file={}::跳过无法解析的报告：{}'.format(path, msg))
+                  continue
+              for case in root.iter('testcase'):
+                  for node in list(case.iter('failure')) + list(case.iter('error')):
+                      hit += 1
+                      text = (node.text or node.get('message') or '').strip()
+                      print('=' * 78)
+                      print('FAILED: {}.{}'.format(case.get('classname'), case.get('name')))
+                      print('-' * 78)
+                      print(text)
+          print('--- 回显 {} 条失败详情（扫描 {} 个报告文件） ---'.format(hit, len(reports)))
+          PY
+
   build-apk:
     name: Build APK
     if: github.event_name != 'pull_request'
