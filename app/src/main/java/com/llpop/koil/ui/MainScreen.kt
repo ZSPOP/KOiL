@@ -552,7 +552,7 @@ fun MainScreen(
                                 ),
                                 // 横向 16.dp 对齐官方 demo（demo 用 padding(16.dp)）。
                                 // 底部不自己补：交给组件 defaultWindowInsetsPadding 的
-                                // 系统导航条 inset（16dp 以内给 20dp，见官方 bottomPaddingProvider）。
+                                // 系统导航条 inset（取手势条高度与 24dp 的较大值）。
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
