@@ -90,6 +90,8 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.internal.InternalNavigationBarApi
+import top.yukonga.miuix.kmp.internal.navigationBarBottomPadding
 import top.yukonga.miuix.kmp.material.EdgeLightSource
 import top.yukonga.miuix.kmp.material.EdgePeak
 import top.yukonga.miuix.kmp.material.EdgeStroke
@@ -98,8 +100,6 @@ import top.yukonga.miuix.kmp.material.edgeStroke
 import top.yukonga.miuix.kmp.material.sensor.rememberDeviceTilt
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.Platform
-import top.yukonga.miuix.kmp.utils.platform
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -199,6 +199,7 @@ private fun rememberGravityRotatedStroke(
     }
 }
 
+@OptIn(InternalNavigationBarApi::class)
 @Composable
 internal fun IosLiquidGlassNavigationBar(
     items: List<NavigationItem>,
@@ -336,16 +337,6 @@ internal fun IosLiquidGlassNavigationBar(
 
     val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
 
-    val navBarBottomPadding = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    val bottomPaddingValue = when (platform()) {
-        Platform.IOS -> 20.dp
-
-        else -> {
-            // 底部占位：有系统栏 8dp + 系统栏高度；无系统栏 28dp。
-            // 这两个值直接决定胶囊离屏幕底边的距离，加大等于把整条胶囊往上顶
-            if (navBarBottomPadding != 0.dp) 8.dp + navBarBottomPadding else 28.dp
-        }
-    }
     val containerHeight = if (showLabels) 62.dp else 56.dp
     val indicatorHeight = if (showLabels) 54.dp else 48.dp
     val preferredHorizontalPadding = if (showLabels) 44.dp else 60.dp
@@ -411,15 +402,15 @@ internal fun IosLiquidGlassNavigationBar(
             modifier = Modifier
                 // 水平安全区：横屏时底部导航条跑到侧边、挖孔屏/圆角屏两侧也有
                 // displayCutout，只按「底部 navigationBars」让位会让胶囊贴到屏幕侧沿。
-                // union 后只取横向，纵向仍由上面的 bottomPaddingValue 单独计算
+                // union 后只取横向，纵向内距由下方 navigationBarBottomPadding() 统一给出
                 .padding(
                     WindowInsets.displayCutout
                         .union(WindowInsets.navigationBars)
                         .only(WindowInsetsSides.Horizontal)
                         .asPaddingValues(),
                 )
-                .padding(bottom = bottomPaddingValue)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .then(navigationBarBottomPadding()),
         ) {
             val horizontalPadding = preferredHorizontalPadding.coerceAtMost(
                 ((maxWidth - 48.dp * tabsCount - 8.dp) / 2).coerceAtLeast(0.dp),
