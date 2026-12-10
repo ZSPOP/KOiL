@@ -30,14 +30,14 @@ internal class OilPriceChangeNotifier(
         val gradeCode = settings.defaultOilGrade.first()
             .takeIf { it in OilPriceNetwork.GRADE_LABELS } ?: "92"
         val grade = OilPriceNetwork.GRADE_LABELS[gradeCode] ?: gradeCode
-        val newest = priceDao.getLatestPrice(province, grade, AppClock.today().format(KOIL_DATE_FMT))
+        val newest = priceDao.getLatestPrice(province, grade, AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT))
         if (newest != null) {
             val lastNotified = settings.priceLastNotifiedDate.first()
             if (lastNotified.isBlank()) {
                 // 首次启用：静默锚定当前生效日，不打扰
                 settings.setPriceLastNotifiedDate(newest.effectiveDate)
             } else if (newest.effectiveDate != lastNotified) {
-                val today = AppClock.today().format(KOIL_DATE_FMT)
+                val today = AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT)
                 val prev = priceDao.getPrevious(province, grade, today)
                 val priceChanged = prev == null || prev.price != newest.price
                 if (shouldNotifyPriceChange(lastNotified, newest.effectiveDate, priceChanged)) {
@@ -65,7 +65,7 @@ internal class OilPriceChangeNotifier(
         val adjustDates = settings.priceDbAdjustDates.first()
             .split(",").map { it.trim() }.filter { it.isNotBlank() }
         if (adjustDates.isNotEmpty()) {
-            val today = AppClock.today()
+            val today = AppClock.todayIn(CN_ZONE)
             val tomorrow = today.plusDays(1).toString()
             // 收成非空串再判：判据在纯函数里，这里不再依赖编译器对 String? 的智能转换
             val next = adjustDates.firstOrNull { it >= today.toString() }.orEmpty()

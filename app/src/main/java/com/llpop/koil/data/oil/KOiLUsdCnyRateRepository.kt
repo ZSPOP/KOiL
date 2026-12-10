@@ -379,7 +379,7 @@ open class KOiLUsdCnyRateRepository(
      * 需要用上月均值回退，只取当月会让回退没有数据可用。
      */
     private suspend fun fetchSdmx(): List<Pair<String, Double>> {
-        val today = AppClock.today()
+        val today = AppClock.todayIn(CN_ZONE)
         val start = today.withDayOfMonth(1).minusMonths(1)
         val url = "$SDMX_URL?startPeriod=$start&endPeriod=$today&format=csvdata"
         return parseSdmx(client.get(url).bodyAsText())

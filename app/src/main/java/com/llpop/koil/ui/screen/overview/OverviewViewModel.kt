@@ -16,12 +16,15 @@ import com.llpop.koil.domain.logic.RecordValidator
 import com.llpop.koil.domain.logic.RecordWithDerived
 import com.llpop.koil.domain.logic.SummaryMath
 import com.llpop.koil.domain.logic.TrendSampler
+import android.util.Log
 import com.llpop.koil.domain.logic.inChronologicalOrder
 import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -175,6 +178,17 @@ class OverviewViewModel(
     /** 编辑/补录预检去抖信号：输入停顿 180ms 后才查库（参考价 + 偏差），输入抖动不反复打 DB */
     private val editPrecheckFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val backfillPrecheckFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * 删除失败事件（带记录 id，便于排查；UI 只关心"失败了一次"）。
+     *
+     * 删除是核心写入，而 UI 侧点确认时先关弹窗再调这里，失败后连重试入口都没有，
+     * 所以不能静默；同时 [deleteRecord] 里的异常会冒到没有装 CoroutineExceptionHandler 的
+     * viewModelScope（直接崩），所以也不能放它出去。兜住异常 + 发一次事件，由页面弹 Snackbar，
+     * 与 saveEdit / saveBackfill 的 saveError 是同一套思路。
+     */
+    private val deleteFailFlow = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val deleteFail: SharedFlow<Long> = deleteFailFlow.asSharedFlow()
 
     /**
      * 总览重算的合并触发信号（CONFLATED = 只保留最新一次）。
@@ -876,12 +890,16 @@ class OverviewViewModel(
         }
     }
 
-    /** 删除记录 */
+    /** 删除记录；失败兜住并发 [deleteFail]（UI 侧先关确认弹窗，失败必须给反馈） */
     fun deleteRecord(id: Long) {
         viewModelScope.launch {
             val record = recordDao.getById(id) ?: return@launch
             // 墓碑与「清撤销标记」都在 RecordStore.delete 里：两件事必须同一个动作
-            recordStore.delete(record)
+            runCatching { recordStore.delete(record) }
+                .onFailure {
+                    Log.w("KOiL", "delete record failed: ${it.javaClass.simpleName} ${it.message}")
+                    deleteFailFlow.tryEmit(id)
+                }
         }
     }
 

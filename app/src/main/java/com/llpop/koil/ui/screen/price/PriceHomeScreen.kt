@@ -81,6 +81,7 @@ import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.llpop.koil.ui.component.fontScaled
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -425,7 +426,7 @@ private fun OilPriceCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp),
+                .height(fontScaled(150.dp)),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HomeQuoteHero(
@@ -440,7 +441,7 @@ private fun OilPriceCard(
             )
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(fontScaled(8.dp)),
             ) {
                 FUEL_GRADES.filter { it != heroGrade }.forEach { grade ->
                     HomeQuoteRow(
@@ -518,7 +519,7 @@ private fun HomeQuoteHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(45.dp)
+                .height(fontScaled(45.dp))
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -528,7 +529,7 @@ private fun HomeQuoteHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
+                .height(fontScaled(60.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -558,7 +559,7 @@ private fun HomeQuoteHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(45.dp)
+                .height(fontScaled(45.dp))
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {

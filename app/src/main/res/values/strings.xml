@@ -707,5 +707,7 @@
     <string name="koil_sync_cloud_config_title">云端配置</string>
     <string name="koil_sync_cloud_config_sub">配置云端地址、账号及同步密码</string>
     <string name="koil_sync_badge_unverified">未验证</string>
+    <string name="koil_ov_delete_failed">删除失败，请重试</string>
+    <string name="koil_msg_import_failed">导入失败：%1$s</string>
 </resources>
 

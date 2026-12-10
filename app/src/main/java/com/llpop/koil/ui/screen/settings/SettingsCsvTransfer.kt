@@ -2,6 +2,7 @@ package com.llpop.koil.ui.screen.settings
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import com.llpop.koil.R
 import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLRecordDao
@@ -300,27 +301,42 @@ internal class SettingsCsvTransfer(
         }
     }
 
-    /** 确认导入：将 valid 组批量写入数据库（单事务 + IGNORE，避免逐条 insert 的逐条事务开销与吞异常） */
+    /**
+     * 确认导入：将 valid 组批量写入数据库（单事务 + IGNORE，避免逐条 insert 的逐条事务开销与吞异常）。
+     *
+     * 失败必须兜住：批量写的前提是"整批进不进得去"，约束冲突/库异常会覆盖整批；而 scope 是
+     * viewModelScope（没装 CoroutineExceptionHandler，异常会冒到默认处理器直接崩）。
+     * 清理放在 finally：失败时若留着 importPreview / PendingCsvImport.uri，用户回到列表还是那份
+     * 预览，容易反复点确认。口径与同文件的 exportRecords / parseCsv / restoreBackup 一致。
+     */
     fun confirmImport() {
         val preview = importPreview.value ?: return
         scope.launch {
-            val entities = preview.valid.map { r ->
-                KOiLRecordEntity(
-                    reoilDate = r.date, mileage = r.mileage, oilAmount = r.oilAmount,
-                    payableAmount = r.payableAmount, actualAmount = r.actualAmount,
-                    oilPrice = r.oilPrice, oilGrade = r.oilGrade, province = r.province,
-                    source = "csv_import", isFullTank = r.isFullTank,
-                )
+            try {
+                val entities = preview.valid.map { r ->
+                    KOiLRecordEntity(
+                        reoilDate = r.date, mileage = r.mileage, oilAmount = r.oilAmount,
+                        payableAmount = r.payableAmount, actualAmount = r.actualAmount,
+                        oilPrice = r.oilPrice, oilGrade = r.oilGrade, province = r.province,
+                        source = "csv_import", isFullTank = r.isFullTank,
+                    )
+                }
+                // 单事务批量插入；IGNORE 兜底唯一索引冲突（预览后数据被改动），rowId=-1 即跳过
+                val imported = if (entities.isEmpty()) 0
+                else withContext(Dispatchers.Default) {
+                    recordStore.insertAll(entities)
+                }
+                val skipped = preview.duplicates.size + preview.mileageConflicts.size + preview.errors.size
+                exportMessage.value = ExportNotice("import_done", listOf(imported, skipped))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("KOiL", "csv import failed: ${e.javaClass.simpleName} ${e.message}")
+                exportMessage.value = ExportNotice("import_failed", listOf(e.message ?: ""))
+            } finally {
+                importPreview.value = null
+                PendingCsvImport.uri = null
             }
-            // 单事务批量插入；IGNORE 兜底唯一索引冲突（预览后数据被改动），rowId=-1 即跳过
-            val imported = if (entities.isEmpty()) 0
-            else withContext(Dispatchers.Default) {
-                recordStore.insertAll(entities)
-            }
-            importPreview.value = null
-            PendingCsvImport.uri = null
-            val skipped = preview.duplicates.size + preview.mileageConflicts.size + preview.errors.size
-            exportMessage.value = ExportNotice("import_done", listOf(imported, skipped))
         }
     }
 

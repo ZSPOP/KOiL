@@ -16,9 +16,15 @@ data class ProvinceDateCount(
 @Dao
 interface KOiLPriceDao {
 
-    /** 最近一次【非搁浅调价】的生效日（各省窗口一致，全国统一调价；搁浅轮不重置估值基准） */
-    @Query("SELECT effectiveDate FROM koil_prices WHERE isStranded = 0 ORDER BY effectiveDate DESC LIMIT 1")
-    suspend fun getLatestNonStrandedEffectiveDates(): List<String>
+    /**
+     * 最近一次【非搁浅调价】的生效日（各省窗口一致，全国统一调价；搁浅轮不重置估值基准）。
+     *
+     * 用 MAX 而不是 `ORDER BY effectiveDate DESC LIMIT 1`：后者要把命中的行全排一遍再取头，
+     * 前者只是扫描求最大，省掉排序和列表分配。表的主键是 (province, grade, effectiveDate)，
+     * isStranded 又不是其中一列，两条路都要扫，但扫描的代价不一样。
+     */
+    @Query("SELECT MAX(effectiveDate) FROM koil_prices WHERE isStranded = 0")
+    suspend fun getLatestNonStrandedEffectiveDate(): String?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(prices: List<KOiLPriceEntity>)
 
