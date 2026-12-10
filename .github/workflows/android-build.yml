@@ -128,7 +128,13 @@ jobs:
           )
           hit = 0
           for path in reports:
-              root = ET.parse(path).getroot()
+              # 单个报告坏掉不能拖垮整体：test worker 被杀时 XML 可能写一半，
+              # 而那种场景恰恰最需要堆栈，这里跳过并告警，继续回显其余文件
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception as err:
+                  print('WARN: 跳过无法解析的报告 {}: {}'.format(path, err))
+                  continue
               for case in root.iter('testcase'):
                   for node in list(case.iter('failure')) + list(case.iter('error')):
                       hit += 1
