@@ -191,7 +191,7 @@ internal fun StatPillItem(
  * 万以下照原样精确显示，万以上 `1.0万 / 12万`，字符数恒定，格宽与行高都不用动。
  */
 @Composable
-internal fun countText(value: Int): String {
+private fun countText(value: Int): String {
     if (value < 10_000) return value.toString()
     val wrapper = stringResource(R.string.koil_pdb_count_wan)
     // 不足十万保留一位小数（1.2万），十万以上取整（12万）——再多一位就会顶到右内边。

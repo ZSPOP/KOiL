@@ -86,7 +86,7 @@ internal fun MainYearAdjustContent(status: PriceDbStatus) {
 
 /** 弹窗下半的一格：标签 11sp 在上、数值 16sp Bold 在下，三格等权居中。 */
 @Composable
-internal fun YearAdjustCell(
+private fun YearAdjustCell(
     modifier: Modifier = Modifier,
     label: String,
     value: String,
