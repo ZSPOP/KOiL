@@ -558,7 +558,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.koil_set_data_io_title),
             ) {
                 // 行内边距 24/12：横向 24 是文字缩进、行节点仍然铺满面板宽，
-                // 所以高亮满宽；纵向 12 撑出的行高让 5 条选项排满一屏又不互相黏住。
+                // 所以高亮满宽；纵向 12 撑出的行高让 4 条选项排满一屏又不互相黏住。
                 val rowMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                 // —— CSV 段：人可读、Excel 能开 ——
                 DataIoDialogItem(
@@ -578,16 +578,6 @@ fun SettingsScreen(
                     onClick = {
                         showDataIoDialog.value = false
                         importLauncher.launch(arrayOf("text/csv", "*/*"))
-                    },
-                )
-                DataIoDialogItem(
-                    dividerAbove = true,
-                    insideMargin = rowMargin,
-                    icon = KOiLIcons.Forward,
-                    title = stringResource(R.string.koil_set_export_price_history),
-                    onClick = {
-                        showDataIoDialog.value = false
-                        viewModel.exportOilPriceHistory()
                     },
                 )
 

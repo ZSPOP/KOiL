@@ -17,10 +17,6 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
         R.plurals.koil_msg_pdb_update_ok, args.intAt(0), args.getOrElse(0) { 0 },
     )
     "pdb_update_none" -> stringResource(R.string.koil_msg_pdb_update_none)
-    "price_db_empty" -> stringResource(R.string.koil_msg_price_db_empty)
-    "price_exported" -> pluralStringResource(
-        R.plurals.koil_msg_price_exported, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
-    )
     "export_failed" -> stringResource(R.string.koil_msg_export_failed, args.getOrElse(0) { "" })
     "no_records" -> stringResource(R.string.koil_msg_no_records)
     "records_exported" -> pluralStringResource(

@@ -749,50 +749,6 @@ class SettingsViewModel(
         }
     }
 
-    /** 导出油价历史库为 CSV */
-    fun exportOilPriceHistory() {
-        viewModelScope.launch {
-            // 全量油价库可达万级行：查询、拼 CSV 与写文件统一放 IO，避免导出时冻结界面
-            withContext(Dispatchers.IO) {
-                try {
-                    val all = priceDao.getAll()
-                    if (all.isEmpty()) {
-                        _exportMessage.value = ExportNotice("price_db_empty")
-                        return@withContext
-                    }
-                    val header = "省份,油号,生效日期,价格(元/升),来源"
-                    val lines = mutableListOf(header)
-                    for (p in all) {
-                        lines.add(
-                            listOf(
-                                p.province,
-                                p.grade,
-                                p.effectiveDate,
-                                NumberFormat.measure(p.price),
-                                p.source ?: "内置",
-                            ).joinToString(",") { csvEscape(it) }
-                        )
-                    }
-                    val timestamp = TimeFormats.fileStamp()
-                    val fileName = "KOiL-oil-price-history-$timestamp.csv"
-                    // 输出到用户可浏览的公共位置（Download/KOiL/，不写入私有 files 目录）
-                    val saved = ExportHelper.saveToDownloads(context, fileName, "\uFEFF" + lines.joinToString("\n"))
-                    if (saved == null) {
-                        _exportMessage.value = ExportNotice(
-                            "export_failed", listOf(context.getString(R.string.koil_ov_save_failed))
-                        )
-                        return@withContext
-                    }
-                    _exportMessage.value = ExportNotice("price_exported", listOf(all.size, saved))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    _exportMessage.value = ExportNotice("export_failed", listOf(e.message ?: ""))
-                }
-            }
-        }
-    }
-
     val uiState: StateFlow<SettingsUiState> = combine<Any, SettingsUiState>(
         settings.themeMode,
         settings.language,
