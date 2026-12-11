@@ -512,10 +512,7 @@
     <string name="koil_msg_import_done">匯入完成：成功 %1$d 筆（跳過重複/衝突/錯誤 %2$d 筆）</string>
     <string name="koil_msg_backup_no_records">備份檔案無記錄</string>
     <plurals name="koil_msg_restore_done">
-    <item quantity="other">還原完成：%1$d 筆記錄，跳過 %2$d 筆，設定已還原</item>
-    </plurals>
-    <plurals name="koil_msg_restore_done_prices">
-    <item quantity="other">還原完成：%1$d 筆記錄、%2$d 筆油價，設定已還原</item>
+    <item quantity="other">還原完成：%1$d 筆記錄、跳過 %2$d 筆、%3$d 筆油價，設定已還原</item>
     </plurals>
     <string name="koil_msg_restore_failed">還原失敗：%1$s</string>
     <string name="koil_msg_no_records_backup">暫無記錄可備份</string>

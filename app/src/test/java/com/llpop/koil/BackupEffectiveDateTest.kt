@@ -1,6 +1,7 @@
 package com.llpop.koil
 
 import com.llpop.koil.ui.screen.settings.isValidEffectiveDate
+import com.llpop.koil.ui.screen.settings.isValidPriceGrade
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,5 +28,31 @@ class BackupEffectiveDateTest {
         assertFalse(isValidEffectiveDate("20261210"))
         assertFalse(isValidEffectiveDate(""))
         assertFalse(isValidEffectiveDate("unknown"))
+    }
+}
+
+/** 备份里油价库的油号校验：库里存的是中文标签，不是 "92" 这种键。 */
+class BackupPriceGradeTest {
+
+    @Test
+    fun acceptsStoredLabels() {
+        listOf("92号汽油", "95号汽油", "98号汽油", "0号柴油").forEach {
+            assertTrue(it, isValidPriceGrade(it))
+        }
+    }
+
+    @Test
+    fun rejectsSettingsKeys() {
+        // 设置里的 defaultGrade 是键形式；这些值出现在油价行里说明文件被手改坏了
+        listOf("92", "95", "98", "0").forEach {
+            assertFalse(it, isValidPriceGrade(it))
+        }
+    }
+
+    @Test
+    fun rejectsJunk() {
+        assertFalse(isValidPriceGrade(""))
+        assertFalse(isValidPriceGrade("汽油"))
+        assertFalse(isValidPriceGrade("null"))
     }
 }

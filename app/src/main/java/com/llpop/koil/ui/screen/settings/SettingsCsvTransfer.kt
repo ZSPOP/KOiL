@@ -433,7 +433,7 @@ internal class SettingsCsvTransfer(
                         for (i in 0 until pricesArr.length()) {
                             val o = pricesArr.optJSONObject(i) ?: continue
                             val province = o.optString("province").takeIf { Provinces.isValid(it) } ?: continue
-                            val grade = o.optString("grade").takeIf { it in OilPriceNetwork.GRADE_LABELS } ?: continue
+                            val grade = o.optString("grade").takeIf { isValidPriceGrade(it) } ?: continue
                             val date = o.optString("effectiveDate").takeIf { isValidEffectiveDate(it) } ?: continue
                             val price = o.optDouble("price", Double.NaN)
                                 .takeIf { it.isFinite() && it > 0.0 && it <= 99.0 } ?: continue
@@ -463,12 +463,9 @@ internal class SettingsCsvTransfer(
                 }.getOrElse { BackupOutcome.Failure("restore_failed", it.message) }
             }
             exportMessage.value = when (outcome) {
-                // 带油价的备份单独报一句：否则「恢复完油价库回来多少」只能靠翻设置页猜
-                is BackupOutcome.Success -> if (outcome.prices > 0) {
-                    ExportNotice("restore_done_prices", listOf(outcome.imported, outcome.prices))
-                } else {
-                    ExportNotice("restore_done", listOf(outcome.imported, outcome.skipped))
-                }
+                // 三个数一起报：油价 0 也要露出来，否则「文件里没有」与「被校验挡掉」无从区分
+                is BackupOutcome.Success ->
+                    ExportNotice("restore_done", listOf(outcome.imported, outcome.skipped, outcome.prices))
                 is BackupOutcome.Failure -> ExportNotice(outcome.messageKey, listOf(outcome.detail ?: ""))
             }
         }
@@ -907,3 +904,12 @@ internal fun isValidEffectiveDate(raw: String): Boolean {
     if (raw.length != 10) return false
     return runCatching { LocalDate.parse(raw) }.isSuccess
 }
+
+/**
+ * 备份里油价库的油号白名单。
+ *
+ * 库里存的是**中文标签**（`92号汽油`），而 [OilPriceNetwork.GRADE_LABELS] 是 `key -> label` 的 Map，
+ * 直接 `grade in GRADE_LABELS` 判的是 key（`92`），会把备份里每一行油价全挡掉——
+ * 表现为「还原完成：N 条记录，0 条油价」，且文件其实完好。
+ */
+internal fun isValidPriceGrade(raw: String): Boolean = raw in OilPriceNetwork.GRADE_LABELS.values

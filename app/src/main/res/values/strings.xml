@@ -518,10 +518,7 @@
     <string name="koil_msg_import_done">导入完成：成功 %1$d 条（跳过重复/冲突/错误 %2$d 条）</string>
     <string name="koil_msg_backup_no_records">备份文件无记录</string>
     <plurals name="koil_msg_restore_done">
-    <item quantity="other">恢复完成：%1$d 条记录，跳过 %2$d 条，设置已恢复</item>
-    </plurals>
-    <plurals name="koil_msg_restore_done_prices">
-    <item quantity="other">恢复完成：%1$d 条记录、%2$d 条油价，设置已恢复</item>
+    <item quantity="other">恢复完成：%1$d 条记录、跳过 %2$d 条、%3$d 条油价，设置已恢复</item>
     </plurals>
     <string name="koil_msg_restore_failed">恢复失败：%1$s</string>
     <string name="koil_msg_no_records_backup">暂无记录可备份</string>
