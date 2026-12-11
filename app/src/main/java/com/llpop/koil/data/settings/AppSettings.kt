@@ -381,6 +381,13 @@ class AppSettings(private val context: Context) {
         priceAlert: Boolean? = null,
         locationEnabled: Boolean? = null,
         priceDbAutoUpdate: Boolean? = null,
+        notifyEnabled: Boolean? = null,
+        homeMonthSpend: Boolean? = null,
+        floatingBottomBarStyle: String? = null,
+        pagerGestureMode: String? = null,
+        blurEnabled: Boolean? = null,
+        predictiveBack: Boolean? = null,
+        swipeDismissEnabled: Boolean? = null,
     ) {
         context.KOiLDataStore.edit { p ->
             themeMode?.let { p[KEY_THEME_MODE] = it.toPrefValue() }
@@ -394,6 +401,13 @@ class AppSettings(private val context: Context) {
             priceAlert?.let { p[KEY_PRICE_ALERT] = it }
             locationEnabled?.let { p[KEY_LOCATION_ENABLED] = it }
             priceDbAutoUpdate?.let { p[KEY_PRICE_DB_AUTO_UPDATE] = it }
+            notifyEnabled?.let { p[KEY_NOTIFY] = it }
+            homeMonthSpend?.let { p[KEY_HOME_MONTH_SPEND] = it }
+            floatingBottomBarStyle?.let { p[KEY_FLOATING_BOTTOM_BAR_STYLE] = it }
+            pagerGestureMode?.let { p[KEY_PAGER_GESTURE_MODE] = it }
+            blurEnabled?.let { p[KEY_BLUR_ENABLED] = it }
+            predictiveBack?.let { p[KEY_PREDICTIVE_BACK] = it }
+            swipeDismissEnabled?.let { p[KEY_SWIPE_DISMISS] = it }
         }
     }
 

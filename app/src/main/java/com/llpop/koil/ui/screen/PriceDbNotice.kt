@@ -38,6 +38,10 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
     "restore_done" -> pluralStringResource(
         R.plurals.koil_msg_restore_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 },
     )
+    // 带油价库的备份单独报一句，否则用户无法确认「油价历史是否也回来了」
+    "restore_done_prices" -> pluralStringResource(
+        R.plurals.koil_msg_restore_done_prices, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 },
+    )
     "restore_failed" -> stringResource(R.string.koil_msg_restore_failed, args.getOrElse(0) { "" })
     "no_records_backup" -> stringResource(R.string.koil_msg_no_records_backup)
     "backup_done" -> pluralStringResource(

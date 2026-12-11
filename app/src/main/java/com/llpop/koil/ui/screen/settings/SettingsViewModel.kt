@@ -912,6 +912,7 @@ class SettingsViewModel(
     private val transfers = SettingsCsvTransfer(
         settings = settings,
         recordDao = recordDao,
+        priceDao = priceDao,
         recordStore = recordStore,
         context = context,
         scope = viewModelScope,

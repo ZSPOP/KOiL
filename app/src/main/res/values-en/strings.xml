@@ -526,6 +526,9 @@
     <item quantity="one">Restored %1$d record, skipped %2$d; settings restored</item>
     <item quantity="other">Restored %1$d records, skipped %2$d; settings restored</item>
     </plurals>
+    <plurals name="koil_msg_restore_done_prices">
+    <item quantity="other">Restored %1$d records and %2$d prices; settings applied</item>
+    </plurals>
     <string name="koil_msg_restore_failed">Restore failed: %1$s</string>
     <string name="koil_msg_no_records_backup">No records to back up</string>
     <plurals name="koil_msg_backup_done">

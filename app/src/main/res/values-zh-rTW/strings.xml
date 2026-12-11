@@ -514,6 +514,9 @@
     <plurals name="koil_msg_restore_done">
     <item quantity="other">還原完成：%1$d 筆記錄，跳過 %2$d 筆，設定已還原</item>
     </plurals>
+    <plurals name="koil_msg_restore_done_prices">
+    <item quantity="other">還原完成：%1$d 筆記錄、%2$d 筆油價，設定已還原</item>
+    </plurals>
     <string name="koil_msg_restore_failed">還原失敗：%1$s</string>
     <string name="koil_msg_no_records_backup">暫無記錄可備份</string>
     <plurals name="koil_msg_backup_done">
