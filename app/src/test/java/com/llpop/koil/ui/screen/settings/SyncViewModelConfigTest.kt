@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.data.sync.SyncConfig
 import com.llpop.koil.data.sync.SyncDraftWriter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -35,10 +36,10 @@ class SyncViewModelConfigTest {
     private val settings = AppSettings(ApplicationProvider.getApplicationContext<Context>())
 
     @Before
-    fun clearStore() = runBlocking { settings.clearSyncSecretForTest() }
+    fun clearStore() = runBlocking(Dispatchers.IO) { settings.clearSyncSecretForTest() }
 
     @Test
-    fun `三项默认值都传下去_存储里仍然没有值`() = runBlocking {
+    fun `三项默认值都传下去_存储里仍然没有值`() = runBlocking(Dispatchers.IO) {
         // 界面草稿的初值就是有效值（含默认兜底），原样传下去也不许落盘
         SyncDraftWriter.persist(
             settings,
@@ -55,7 +56,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `全新安装时三个键不存在`() = runBlocking {
+    fun `全新安装时三个键不存在`() = runBlocking(Dispatchers.IO) {
         val (rawUrl, rawUser, rawPwd) = settings.rawSyncConfig()
         assertNull(rawUrl)
         assertNull(rawUser)
@@ -66,7 +67,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `清空密码后的空草稿不会把默认密码写回去`() = runBlocking {
+    fun `清空密码后的空草稿不会把默认密码写回去`() = runBlocking(Dispatchers.IO) {
         // 模拟「设置过又清空」：everSet=true、存储为空
         settings.setSyncPasswordEverSet(true)
         settings.setSyncAppPassword("")
@@ -82,7 +83,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `用户自己填的值照常落盘并且记为设置过`() = runBlocking {
+    fun `用户自己填的值照常落盘并且记为设置过`() = runBlocking(Dispatchers.IO) {
         SyncDraftWriter.persist(settings, null, null, "my-own-pwd")
 
         assertEquals("my-own-pwd", settings.syncAppPassword.first())
@@ -90,7 +91,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `用户自建地址与账号照常落盘`() = runBlocking {
+    fun `用户自建地址与账号照常落盘`() = runBlocking(Dispatchers.IO) {
         SyncDraftWriter.persist(settings, "https://dav.example.com/dav/KOiL/", "me@example.com", null)
 
         assertEquals("https://dav.example.com/dav/KOiL/", settings.syncUrl.first())
@@ -98,7 +99,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `把地址账号改回内置默认_存储被清空而不是弹回旧值`() = runBlocking {
+    fun `把地址账号改回内置默认_存储被清空而不是弹回旧值`() = runBlocking(Dispatchers.IO) {
         // P3-2：先填自定义值，再改回默认
         SyncDraftWriter.persist(settings, "https://dav.example.com/dav/KOiL/", "me@example.com", null)
         SyncDraftWriter.persist(settings, SyncConfig.DEFAULT_URL, SyncConfig.DEFAULT_USERNAME, null)
@@ -111,7 +112,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `旧版存量用户_有密码但没有标记时读作已设置过`() = runBlocking {
+    fun `旧版存量用户_有密码但没有标记时读作已设置过`() = runBlocking(Dispatchers.IO) {
         // P2-6 升级路径：旧版没有 everSet 这个键，但存着非空密码
         settings.setSyncAppPassword("legacy-pwd")
         settings.setSyncPasswordEncrypted(false)
@@ -124,7 +125,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `存储为空且无标记时仍按从未设置`() = runBlocking {
+    fun `存储为空且无标记时仍按从未设置`() = runBlocking(Dispatchers.IO) {
         // 全新安装：可以回落内置默认密码，这是「打开开关就能连」的前提
         assertFalse(settings.syncPasswordEverSet.first())
         assertEquals(
@@ -134,7 +135,7 @@ class SyncViewModelConfigTest {
     }
 
     @Test
-    fun `清除之后把同一个内置密码填回来_必须真的落盘`() = runBlocking {
+    fun `清除之后把同一个内置密码填回来_必须真的落盘`() = runBlocking(Dispatchers.IO) {
         // 症状：点清除 → 重新输入密码（就是内置那个）→ 点保存并测试 → 报账号密码不对；
         // 再点一下账号框（走失焦自动保存，那条路径没有内置值守卫）却又通了。
         // 根因是这里：everSet 已被清除置为 true，有效密码口径变成「空」，不再回落默认，

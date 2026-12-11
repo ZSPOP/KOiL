@@ -322,8 +322,11 @@ class SettingsViewModel(
     /**
      * 状态刷新防重入：补灌期间页面每 3 秒触发一次，单次查询若超过间隔会堆叠并发、进一步压 DB。
      * 上一轮没跑完就直接跳过本轮（下一轮会补上）。
+     *
+     * 用 lazy 而不是立即构造：本属性声明在 init 的 `priceDao.observeCount()` 订阅之后，
+     * Room Flow 的首值可以同步回调，届时字段尚未初始化会抛 NPE（`MainScreenWideSwitchTest` 抓到过）。
      */
-    private val statusLoadInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val statusLoadInFlight by lazy { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     /**
      * 刷新被挡下时的"补跑"标记。
@@ -331,7 +334,7 @@ class SettingsViewModel(
      * 检测写库会先触发一次行数变化刷新（此时还在跑），检测结束后 finally 的那次刷新正好被这次
      * 顶掉 → 界面停在检测前的快照（典型症状：点了立即更新/重新校驗，同步流水还是空的）。
      */
-    private val statusReloadPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val statusReloadPending by lazy { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     /** 状态刷新的连续失败次数：用于区分"冷启动 DB 未就绪"这类瞬态失败和真失败（见 loadPriceDbStatus）。 */
     private var statusFailCount = 0

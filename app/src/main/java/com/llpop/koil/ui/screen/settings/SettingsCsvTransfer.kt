@@ -436,7 +436,7 @@ internal class SettingsCsvTransfer(
                             val grade = o.optString("grade").takeIf { isValidPriceGrade(it) } ?: continue
                             val date = o.optString("effectiveDate").takeIf { isValidEffectiveDate(it) } ?: continue
                             val price = o.optDouble("price", Double.NaN)
-                                .takeIf { it.isFinite() && it > 0.0 && it <= 99.0 } ?: continue
+                                .takeIf { isValidPriceValue(it) } ?: continue
                             priceEntities.add(
                                 KOiLPriceEntity(
                                     province = province,
@@ -913,3 +913,12 @@ internal fun isValidEffectiveDate(raw: String): Boolean {
  * 表现为「还原完成：N 条记录，0 条油价」，且文件其实完好。
  */
 internal fun isValidPriceGrade(raw: String): Boolean = raw in OilPriceNetwork.GRADE_LABELS.values
+
+/**
+ * 备份里油价库的价格合法区间。
+ *
+ * `0.0` 必须放行：源没给某档价时，同步器自己写进库的就是 `0.0`（并标 isStranded）。
+ * 库里本来合法的形态，还原时若判非法，就会出现「备份 2857 条、只回来 2847 条」这种对不上的账。
+ * 负值、超过 99 的异常值和 NaN 仍然拒收。
+ */
+internal fun isValidPriceValue(v: Double): Boolean = v.isFinite() && v >= 0.0 && v <= 99.0
