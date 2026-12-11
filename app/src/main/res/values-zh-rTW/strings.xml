@@ -255,7 +255,6 @@
     <string name="koil_pdb_main_label_year">%1$s 調價</string>
     <string name="koil_pdb_main_label_plain">收錄調價</string>
     <string name="koil_pdb_main_empty">尚未收錄任何調價</string>
-    <string name="koil_pdb_main_range">%1$s → %2$s</string>
     <string name="koil_pdb_main_span">%1$s 月 → %2$s 月 · 全年 %3$d 期</string>
     <string name="koil_pdb_main_span_cross">%1$s → %2$s · 全年 %3$d 期</string>
     <string name="koil_pdb_main_span_short">%1$s 月 → %2$s 月</string>
@@ -263,8 +262,6 @@
     <string name="koil_pdb_main_a11y_up">%1$d 期，本期上調</string>
     <string name="koil_pdb_main_a11y_down">%1$d 期，本期下調</string>
     <string name="koil_pdb_main_a11y_flat">%1$d 期，本期持平</string>
-    <string name="koil_pdb_main_count">已收 %1$d/%2$d 期</string>
-    <string name="koil_pdb_main_count_plain">已收 %1$d 期</string>
     <string name="koil_pdb_period_unit">期</string>
     <string name="koil_pdb_since">%1$s 至今</string>
     <string name="koil_pdb_update_now">立即更新</string>

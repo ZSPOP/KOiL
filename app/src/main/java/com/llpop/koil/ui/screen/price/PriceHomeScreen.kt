@@ -503,7 +503,9 @@ private fun HomeQuoteHero(
     stranded: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val deltaValue = delta?.takeIf { kotlin.math.abs(it) >= 0.005 }
+    // 涨跌是否可见按显示口径判（四舍五入到分后非零），不再用 abs >= 0.005 的魔数：
+    // 「半分」在这个口径下会显示成 ¥0.01，就不该被吞掉。
+    val deltaValue = delta?.takeIf { !NumberFormat.isZeroAtDisplay(it) }
     val priceText = price?.let { NumberFormat.measure(it) } ?: "--"
     // 三行槽高 = 右列三条的实际槽位：45 / 60 / 45（合计 150dp），右列是 44.7 / 44.7 / 44.7
     // 加两条 8dp 缝，中心 22.3 / 75 / 127.7。这样主格「92#」与右列「95#」同一条水平中心线，
@@ -568,7 +570,10 @@ private fun HomeQuoteHero(
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (priceDate != null && (stranded || deltaValue != null)) {
+            // 只要有窗口日就画这一行：有来历却一行不画，比文案不准更像「数据丢了」。
+            // 右侧文案三态：搁浅 → 不作调整；差值按显示口径可见 → 上调/下调；其余（无基准、
+            // 显示口径为零）→ 留空，只留左侧日期。
+            if (priceDate != null) {
                 val d = deltaValue
                 val tone = when {
                     stranded || d == null -> MiuixTheme.colorScheme.onBackgroundVariant
@@ -594,14 +599,16 @@ private fun HomeQuoteHero(
                         maxLines = 1,
                     )
                     Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        fontSize = KOiLType.CaptionXLarge,
-                        fontWeight = if (stranded) FontWeight.Normal else FontWeight.Medium,
-                        color = tone,
-                        maxLines = 1,
-                    )
+                    if (label.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            fontSize = KOiLType.CaptionXLarge,
+                            fontWeight = if (stranded) FontWeight.Normal else FontWeight.Medium,
+                            color = tone,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

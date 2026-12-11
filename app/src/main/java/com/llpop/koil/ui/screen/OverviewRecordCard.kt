@@ -93,7 +93,7 @@ internal fun RecordCard(
     } else null
     // 有无可展开内容——决定底部「展开暗示把手」是否显示
     val hasDetail = (recentAvg != null && record.oilConsumption != null) ||
-        (stationSaved != null && (stationSaved > 0.005 || stationSaved < -0.005))
+        (stationSaved != null && !NumberFormat.isZeroAtDisplay(stationSaved))
 
     Box(
         modifier = modifier
@@ -447,7 +447,7 @@ internal fun RecordCard(
                         }
                         // 优惠：实付低于油站（挂牌）单价的差额 × 加油量
                         val saved = stationSaved
-                        if (saved != null && (saved > 0.005 || saved < -0.005)) {
+                        if (saved != null && !NumberFormat.isZeroAtDisplay(saved)) {
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = if (saved > 0) {
