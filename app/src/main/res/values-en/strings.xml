@@ -532,8 +532,8 @@
     <string name="koil_msg_restore_failed">Restore failed: %1$s</string>
     <string name="koil_msg_no_records_backup">No records to back up</string>
     <plurals name="koil_msg_backup_done">
-    <item quantity="one">Backup: %1$d record → %2$s</item>
-    <item quantity="other">Backup: %1$d records → %2$s</item>
+    <item quantity="one">Backup: %1$d record, %2$d prices → %3$s</item>
+    <item quantity="other">Backup: %1$d records, %2$d prices → %3$s</item>
     </plurals>
     <string name="koil_msg_backup_failed">Backup failed: %1$s</string>
     <!-- Calendar -->

@@ -526,7 +526,7 @@
     <string name="koil_msg_restore_failed">恢复失败：%1$s</string>
     <string name="koil_msg_no_records_backup">暂无记录可备份</string>
     <plurals name="koil_msg_backup_done">
-    <item quantity="other">备份完成：%1$d 条记录 → %2$s</item>
+    <item quantity="other">备份完成：%1$d 条记录、%2$d 条油价 → %3$s</item>
     </plurals>
     <string name="koil_msg_backup_failed">备份失败：%1$s</string>
     <!-- 自研日历 -->

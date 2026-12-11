@@ -45,7 +45,8 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
     "restore_failed" -> stringResource(R.string.koil_msg_restore_failed, args.getOrElse(0) { "" })
     "no_records_backup" -> stringResource(R.string.koil_msg_no_records_backup)
     "backup_done" -> pluralStringResource(
-        R.plurals.koil_msg_backup_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
+        R.plurals.koil_msg_backup_done, args.intAt(0),
+        args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 }, args.getOrElse(2) { "" },
     )
     "backup_failed" -> stringResource(R.string.koil_msg_backup_failed, args.getOrElse(0) { "" })
     else -> key

@@ -689,7 +689,8 @@ internal class SettingsCsvTransfer(
                         exportMessage.value = ExportNotice("backup_failed", listOf(context.getString(R.string.koil_ov_save_failed)))
                         return@withContext
                     }
-                    exportMessage.value = ExportNotice("backup_done", listOf(records.size, saved))
+                    // 三个数字都要报：只报记录数时，用户没法确认油价是否真的打进了文件
+                    exportMessage.value = ExportNotice("backup_done", listOf(records.size, prices.size, saved))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

@@ -520,7 +520,7 @@
     <string name="koil_msg_restore_failed">還原失敗：%1$s</string>
     <string name="koil_msg_no_records_backup">暫無記錄可備份</string>
     <plurals name="koil_msg_backup_done">
-    <item quantity="other">備份完成：%1$d 筆記錄 → %2$s</item>
+    <item quantity="other">備份完成：%1$d 筆記錄、%2$d 筆油價 → %3$s</item>
     </plurals>
     <string name="koil_msg_backup_failed">備份失敗：%1$s</string>
     <!-- 自研日曆 -->
