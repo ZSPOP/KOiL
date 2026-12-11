@@ -270,7 +270,7 @@
     <string name="koil_pdb_since">since %1$s</string>
     <string name="koil_pdb_update_now">Update now</string>
     <string name="koil_set_data_io_title">Export &amp; backup</string>
-    <string name="koil_set_data_io_sub">Fuel records, price history &amp; full backup</string>
+    <string name="koil_set_data_io_sub">Fuel records &amp; full backup</string>
     <string name="koil_set_section_data">Data &amp; sync</string>
     <string name="koil_set_location">Auto location</string>
     <string name="koil_set_location_sub">Auto-detect province</string>
@@ -279,7 +279,6 @@
     <string name="koil_set_export_records">Export records</string>
     <string name="koil_set_import_records">Import records</string>
     <string name="koil_set_backup">Full backup</string>
-    <string name="koil_set_export_price_history">Export price history</string>
     <string name="koil_set_crash_log">Crash log</string>
     <string name="koil_set_crash_log_sub">Auto-recorded on crash · local only · keeps 10</string>
     <plurals name="koil_set_crash_count">
@@ -500,11 +499,6 @@
     <string name="koil_noti_title_window_today">New prices at midnight tonight</string>
     <string name="koil_noti_msg_window_today">Today (%1$s) is the adjustment window; new prices take effect after 24:00.</string>
     <string name="koil_pdb_updating">Updating…</string>
-    <string name="koil_msg_price_db_empty">Price DB is empty</string>
-    <plurals name="koil_msg_price_exported">
-    <item quantity="one">Exported %1$d price → %2$s</item>
-    <item quantity="other">Exported %1$d prices → %2$s</item>
-    </plurals>
     <string name="koil_msg_export_failed">Export failed: %1$s</string>
     <string name="koil_msg_no_records">No records to export</string>
     <plurals name="koil_msg_records_exported">
@@ -523,14 +517,14 @@
     <string name="koil_msg_import_done">Imported %1$d, skipped %2$d (dup / conflict / error)</string>
     <string name="koil_msg_backup_no_records">No records in backup file</string>
     <plurals name="koil_msg_restore_done">
-    <item quantity="one">Restored %1$d record, skipped %2$d; settings restored</item>
-    <item quantity="other">Restored %1$d records, skipped %2$d; settings restored</item>
+    <item quantity="one">Restored %1$d record, skipped %2$d, %3$d prices; settings applied</item>
+    <item quantity="other">Restored %1$d records, skipped %2$d, %3$d prices; settings applied</item>
     </plurals>
     <string name="koil_msg_restore_failed">Restore failed: %1$s</string>
     <string name="koil_msg_no_records_backup">No records to back up</string>
     <plurals name="koil_msg_backup_done">
-    <item quantity="one">Backup: %1$d record → %2$s</item>
-    <item quantity="other">Backup: %1$d records → %2$s</item>
+    <item quantity="one">Backup: %1$d record, %2$d prices → %3$s</item>
+    <item quantity="other">Backup: %1$d records, %2$d prices → %3$s</item>
     </plurals>
     <string name="koil_msg_backup_failed">Backup failed: %1$s</string>
     <!-- Calendar -->

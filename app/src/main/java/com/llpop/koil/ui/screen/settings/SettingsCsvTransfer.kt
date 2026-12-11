@@ -5,7 +5,9 @@ import android.net.Uri
 import android.util.Log
 import com.llpop.koil.R
 import com.llpop.koil.data.local.RecordStore
+import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.dao.KOiLRecordDao
+import com.llpop.koil.data.local.entity.KOiLPriceEntity
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
 import com.llpop.koil.data.oil.OilPriceNetwork
 import com.llpop.koil.data.oil.Provinces
@@ -27,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.time.LocalDate
+import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.TreeSet
 
@@ -43,6 +47,8 @@ import java.util.TreeSet
 internal class SettingsCsvTransfer(
     private val settings: AppSettings,
     private val recordDao: KOiLRecordDao,
+    /** 油价库：并入「完整备份」，恢复时按主键 REPLACE 写回。 */
+    private val priceDao: KOiLPriceDao,
     private val recordStore: RecordStore,
     private val context: Application,
     private val scope: CoroutineScope,
@@ -419,20 +425,77 @@ internal class SettingsCsvTransfer(
                     // 命中唯一索引被忽略的行也算跳过（并发/重复备份）
                     skipped += entities.size - inserted
 
+                    // 油价库：主键 (省, 油号, 生效日) 冲突就 REPLACE。旧备份没有这个数组，
+                    // 或者导出时库本来就是空的，这里自然跳过（v1/v2 全部兼容）。
+                    val pricesArr = json.optJSONArray("oilPrices")
+                    var pricesRestored = 0
+                    if (pricesArr != null && pricesArr.length() > 0) {
+                        val priceEntities = ArrayList<KOiLPriceEntity>(pricesArr.length())
+                        // 被挡的按原因计数：提示里只报「回来多少条」，不报「为什么少」，
+                        // 真出现条数对不上时日志里得有依据，否则等于把问题藏起来。
+                        val priceDropped = LinkedHashMap<String, Int>()
+                        fun drop(reason: String) {
+                            priceDropped[reason] = (priceDropped[reason] ?: 0) + 1
+                        }
+                        for (i in 0 until pricesArr.length()) {
+                            val o = pricesArr.optJSONObject(i)
+                            if (o == null) {
+                                drop("notObject")
+                                continue
+                            }
+                            val province = o.optString("province").takeIf { Provinces.isValid(it) }
+                                .also { if (it == null) drop("province") } ?: continue
+                            val grade = o.optString("grade").takeIf { isValidPriceGrade(it) }
+                                .also { if (it == null) drop("grade") } ?: continue
+                            val date = o.optString("effectiveDate").takeIf { isValidEffectiveDate(it) }
+                                .also { if (it == null) drop("date") } ?: continue
+                            val price = o.optDouble("price", Double.NaN)
+                                .takeIf { isValidPriceValue(it) }
+                                .also { if (it == null) drop("price") } ?: continue
+                            priceEntities.add(
+                                KOiLPriceEntity(
+                                    province = province,
+                                    grade = grade,
+                                    effectiveDate = date,
+                                    price = price,
+                                    source = o.optString("source")
+                                        .takeIf { it.isNotEmpty() && it != "null" }
+                                        ?.let { RecordValidator.sanitizeText(it) },
+                                    isVerified = o.optBoolean("isVerified", false),
+                                    isStranded = o.optBoolean("isStranded", false),
+                                )
+                            )
+                        }
+                        if (priceDropped.isNotEmpty()) {
+                            android.util.Log.w(
+                                "KOiL",
+                                "backup oil prices skipped: " +
+                                    priceDropped.entries.joinToString { "${it.key}=${it.value}" } +
+                                    " (kept=${priceEntities.size}/${pricesArr.length()})",
+                            )
+                        }
+                        if (priceEntities.isNotEmpty()) {
+                            priceDao.insertAll(priceEntities)
+                            pricesRestored = priceEntities.size
+                        }
+                    }
+
                     // 恢复设置（v2 云端备份无 settings 块，此处自然跳过）
                     json.optJSONObject("settings")?.let { applyBackupSettings(it) }
-                    BackupOutcome.Success(inserted, skipped)
+                    BackupOutcome.Success(inserted, skipped, pricesRestored)
                 }.getOrElse { BackupOutcome.Failure("restore_failed", it.message) }
             }
             exportMessage.value = when (outcome) {
-                is BackupOutcome.Success -> ExportNotice("restore_done", listOf(outcome.imported, outcome.skipped))
+                // 三个数一起报：油价 0 也要露出来，否则「文件里没有」与「被校验挡掉」无从区分
+                is BackupOutcome.Success ->
+                    ExportNotice("restore_done", listOf(outcome.imported, outcome.skipped, outcome.prices))
                 is BackupOutcome.Failure -> ExportNotice(outcome.messageKey, listOf(outcome.detail ?: ""))
             }
         }
     }
 
     private sealed interface BackupOutcome {
-        data class Success(val imported: Int, val skipped: Int) : BackupOutcome
+        data class Success(val imported: Int, val skipped: Int, val prices: Int = 0) : BackupOutcome
         data class Failure(val messageKey: String, val detail: String? = null) : BackupOutcome
     }
 
@@ -479,6 +542,19 @@ internal class SettingsCsvTransfer(
         val alert = if (!obj.isNull("priceAlert")) obj.optBoolean("priceAlert") else null
         val location = if (!obj.isNull("locationEnabled")) obj.optBoolean("locationEnabled") else null
         val autoUpdate = if (!obj.isNull("priceDbAutoUpdate")) obj.optBoolean("priceDbAutoUpdate") else null
+        // 新补的 7 项：旧备份里没有这些键，取不到就保持现状（不落盘、不报错）
+        val notify = if (!obj.isNull("notifyEnabled")) obj.optBoolean("notifyEnabled") else null
+        val monthSpend = if (!obj.isNull("homeMonthSpend")) obj.optBoolean("homeMonthSpend") else null
+        val blur = if (!obj.isNull("blurEnabled")) obj.optBoolean("blurEnabled") else null
+        val predictive = if (!obj.isNull("predictiveBack")) obj.optBoolean("predictiveBack") else null
+        val swipeDismiss = if (!obj.isNull("swipeDismissEnabled")) obj.optBoolean("swipeDismissEnabled") else null
+        // 两个样式键是字符串枚举：只认白名单，别的值写进去会让底栏/手势回落到默认值
+        val bottomBarStyle = obj.optString("floatingBottomBarStyle").takeIf { it.isNotEmpty() }?.let {
+            it.takeIf { v -> v in BOTTOM_BAR_STYLES } ?: run { dropped += "floatingBottomBarStyle=$it"; null }
+        }
+        val pagerMode = obj.optString("pagerGestureMode").takeIf { it.isNotEmpty() }?.let {
+            it.takeIf { v -> v in PAGER_GESTURE_MODES } ?: run { dropped += "pagerGestureMode=$it"; null }
+        }
 
         if (dropped.isNotEmpty()) {
             android.util.Log.w("KOiL", "backup settings skipped (invalid): ${dropped.joinToString()}")
@@ -495,6 +571,13 @@ internal class SettingsCsvTransfer(
             priceAlert = alert,
             locationEnabled = location,
             priceDbAutoUpdate = autoUpdate,
+            notifyEnabled = notify,
+            homeMonthSpend = monthSpend,
+            floatingBottomBarStyle = bottomBarStyle,
+            pagerGestureMode = pagerMode,
+            blurEnabled = blur,
+            predictiveBack = predictive,
+            swipeDismissEnabled = swipeDismiss,
         )
     }
 
@@ -565,7 +648,23 @@ internal class SettingsCsvTransfer(
                         )
                     }
 
-                    // 设置项
+                    // 油价库一并整包：只备份加油记录时，恢复后「最近同步」卡与价格偏差
+                    // 全靠重新灌库或云同步才回得来，那份文件撑不起「完整」这个名字。
+                    val prices = priceDao.getAll()
+                    val priceList = prices.map { p ->
+                        mapOf(
+                            "province" to p.province,
+                            "grade" to p.grade,
+                            "effectiveDate" to p.effectiveDate,
+                            "price" to p.price,
+                            "source" to p.source,
+                            "isVerified" to p.isVerified,
+                            "isStranded" to p.isStranded,
+                        )
+                    }
+
+                    // 设置项：与设置页可见开关一一对应，漏一项恢复后就会出现
+                    // 「主题回来了、通知却还关着」这种半个备份的状态。
                     val settingsMap = mapOf(
                         "themeMode" to settings.themeMode.first().name,
                         "language" to settings.language.first().name,
@@ -578,6 +677,13 @@ internal class SettingsCsvTransfer(
                         "priceAlert" to settings.priceAlert.first(),
                         "locationEnabled" to settings.locationEnabled.first(),
                         "priceDbAutoUpdate" to settings.priceDbAutoUpdate.first(),
+                        "notifyEnabled" to settings.notifyEnabled.first(),
+                        "homeMonthSpend" to settings.homeMonthSpend.first(),
+                        "floatingBottomBarStyle" to settings.floatingBottomBarStyle.first(),
+                        "pagerGestureMode" to settings.pagerGestureMode.first(),
+                        "blurEnabled" to settings.blurEnabled.first(),
+                        "predictiveBack" to settings.predictiveBack.first(),
+                        "swipeDismissEnabled" to settings.swipeDismissEnabled.first(),
                     )
 
                     val backup = mapOf(
@@ -587,7 +693,9 @@ internal class SettingsCsvTransfer(
                         "version" to BackupCodec.MANUAL_BACKUP_VERSION,
                         "exportTime" to TimeFormats.second(),
                         "recordCount" to records.size,
+                        "oilPriceCount" to prices.size,
                         "records" to recordList,
+                        "oilPrices" to priceList,
                         "settings" to settingsMap,
                     )
 
@@ -601,7 +709,8 @@ internal class SettingsCsvTransfer(
                         exportMessage.value = ExportNotice("backup_failed", listOf(context.getString(R.string.koil_ov_save_failed)))
                         return@withContext
                     }
-                    exportMessage.value = ExportNotice("backup_done", listOf(records.size, saved))
+                    // 三个数字都要报：只报记录数时，用户没法确认油价是否真的打进了文件
+                    exportMessage.value = ExportNotice("backup_done", listOf(records.size, prices.size, saved))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -803,3 +912,36 @@ internal fun parseFullTankColumn(raw: String?): Boolean =
         "否", "no", "false", "0" -> false
         else -> true
     }
+
+/** 底栏样式合法值（与 AppSettings.DEFAULT_FLOATING_BAR_STYLE / 设置页选择项一一对应）。 */
+private val BOTTOM_BAR_STYLES = setOf("miuix", "ios_like")
+
+/** 翻页手势合法值（与 miuix PagerInterceptionMode 映射一致）。 */
+private val PAGER_GESTURE_MODES = setOf("cross_axis", "native")
+
+/**
+ * 备份里的生效日必须是可解析的 `yyyy-MM-dd`。
+ * 脏日期一旦进库，「最近同步」卡的窗口推算与调价历史会整段错位，比丢一条更麻烦。
+ */
+internal fun isValidEffectiveDate(raw: String): Boolean {
+    if (raw.length != 10) return false
+    return runCatching { LocalDate.parse(raw) }.isSuccess
+}
+
+/**
+ * 备份里油价库的油号白名单。
+ *
+ * 库里存的是**中文标签**（`92号汽油`），而 [OilPriceNetwork.GRADE_LABELS] 是 `key -> label` 的 Map，
+ * 直接 `grade in GRADE_LABELS` 判的是 key（`92`），会把备份里每一行油价全挡掉——
+ * 表现为「还原完成：N 条记录，0 条油价」，且文件其实完好。
+ */
+internal fun isValidPriceGrade(raw: String): Boolean = raw in OilPriceNetwork.GRADE_LABELS.values
+
+/**
+ * 备份里油价库的价格合法区间。
+ *
+ * `0.0` 必须放行：源没给某档价时，同步器自己写进库的就是 `0.0`（并标 isStranded）。
+ * 库里本来合法的形态，还原时若判非法，就会出现「备份 2857 条、只回来 2847 条」这种对不上的账。
+ * 负值、超过 99 的异常值和 NaN 仍然拒收。
+ */
+internal fun isValidPriceValue(v: Double): Boolean = v.isFinite() && v >= 0.0 && v <= 99.0

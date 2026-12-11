@@ -17,10 +17,6 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
         R.plurals.koil_msg_pdb_update_ok, args.intAt(0), args.getOrElse(0) { 0 },
     )
     "pdb_update_none" -> stringResource(R.string.koil_msg_pdb_update_none)
-    "price_db_empty" -> stringResource(R.string.koil_msg_price_db_empty)
-    "price_exported" -> pluralStringResource(
-        R.plurals.koil_msg_price_exported, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
-    )
     "export_failed" -> stringResource(R.string.koil_msg_export_failed, args.getOrElse(0) { "" })
     "no_records" -> stringResource(R.string.koil_msg_no_records)
     "records_exported" -> pluralStringResource(
@@ -35,13 +31,17 @@ internal fun formatNotice(key: String, args: List<Any>): String = when (key) {
     "import_done" -> stringResource(R.string.koil_msg_import_done, args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 })
     "import_failed" -> stringResource(R.string.koil_msg_import_failed, args.getOrElse(0) { "" })
     "backup_no_records" -> stringResource(R.string.koil_msg_backup_no_records)
+    // 三个数一次说全：记录、跳过、油价。油价为 0 也照报，否则「文件里没有油价」
+    // 与「有但全被校验挡掉」在界面上完全一样，出问题了也看不出来。
     "restore_done" -> pluralStringResource(
-        R.plurals.koil_msg_restore_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 },
+        R.plurals.koil_msg_restore_done, args.intAt(0),
+        args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 }, args.getOrElse(2) { 0 },
     )
     "restore_failed" -> stringResource(R.string.koil_msg_restore_failed, args.getOrElse(0) { "" })
     "no_records_backup" -> stringResource(R.string.koil_msg_no_records_backup)
     "backup_done" -> pluralStringResource(
-        R.plurals.koil_msg_backup_done, args.intAt(0), args.getOrElse(0) { 0 }, args.getOrElse(1) { "" },
+        R.plurals.koil_msg_backup_done, args.intAt(0),
+        args.getOrElse(0) { 0 }, args.getOrElse(1) { 0 }, args.getOrElse(2) { "" },
     )
     "backup_failed" -> stringResource(R.string.koil_msg_backup_failed, args.getOrElse(0) { "" })
     else -> key

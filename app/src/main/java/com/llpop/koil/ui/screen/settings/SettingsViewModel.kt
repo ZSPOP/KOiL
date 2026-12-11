@@ -7,7 +7,6 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
-import com.llpop.koil.R
 import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.dao.KOiLRecordDao
@@ -19,10 +18,7 @@ import com.llpop.koil.data.oil.decodePriceDbOutcome
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.util.AppClock
-import com.llpop.koil.util.ExportHelper
-import com.llpop.koil.util.TimeFormats
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +30,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -322,8 +317,11 @@ class SettingsViewModel(
     /**
      * 状态刷新防重入：补灌期间页面每 3 秒触发一次，单次查询若超过间隔会堆叠并发、进一步压 DB。
      * 上一轮没跑完就直接跳过本轮（下一轮会补上）。
+     *
+     * 用 lazy 而不是立即构造：本属性声明在 init 的 `priceDao.observeCount()` 订阅之后，
+     * Room Flow 的首值可以同步回调，届时字段尚未初始化会抛 NPE（`MainScreenWideSwitchTest` 抓到过）。
      */
-    private val statusLoadInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val statusLoadInFlight by lazy { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     /**
      * 刷新被挡下时的"补跑"标记。
@@ -331,7 +329,7 @@ class SettingsViewModel(
      * 检测写库会先触发一次行数变化刷新（此时还在跑），检测结束后 finally 的那次刷新正好被这次
      * 顶掉 → 界面停在检测前的快照（典型症状：点了立即更新/重新校驗，同步流水还是空的）。
      */
-    private val statusReloadPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val statusReloadPending by lazy { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     /** 状态刷新的连续失败次数：用于区分"冷启动 DB 未就绪"这类瞬态失败和真失败（见 loadPriceDbStatus）。 */
     private var statusFailCount = 0
@@ -746,50 +744,6 @@ class SettingsViewModel(
         }
     }
 
-    /** 导出油价历史库为 CSV */
-    fun exportOilPriceHistory() {
-        viewModelScope.launch {
-            // 全量油价库可达万级行：查询、拼 CSV 与写文件统一放 IO，避免导出时冻结界面
-            withContext(Dispatchers.IO) {
-                try {
-                    val all = priceDao.getAll()
-                    if (all.isEmpty()) {
-                        _exportMessage.value = ExportNotice("price_db_empty")
-                        return@withContext
-                    }
-                    val header = "省份,油号,生效日期,价格(元/升),来源"
-                    val lines = mutableListOf(header)
-                    for (p in all) {
-                        lines.add(
-                            listOf(
-                                p.province,
-                                p.grade,
-                                p.effectiveDate,
-                                NumberFormat.measure(p.price),
-                                p.source ?: "内置",
-                            ).joinToString(",") { csvEscape(it) }
-                        )
-                    }
-                    val timestamp = TimeFormats.fileStamp()
-                    val fileName = "KOiL-oil-price-history-$timestamp.csv"
-                    // 输出到用户可浏览的公共位置（Download/KOiL/，不写入私有 files 目录）
-                    val saved = ExportHelper.saveToDownloads(context, fileName, "\uFEFF" + lines.joinToString("\n"))
-                    if (saved == null) {
-                        _exportMessage.value = ExportNotice(
-                            "export_failed", listOf(context.getString(R.string.koil_ov_save_failed))
-                        )
-                        return@withContext
-                    }
-                    _exportMessage.value = ExportNotice("price_exported", listOf(all.size, saved))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    _exportMessage.value = ExportNotice("export_failed", listOf(e.message ?: ""))
-                }
-            }
-        }
-    }
-
     val uiState: StateFlow<SettingsUiState> = combine<Any, SettingsUiState>(
         settings.themeMode,
         settings.language,
@@ -912,6 +866,7 @@ class SettingsViewModel(
     private val transfers = SettingsCsvTransfer(
         settings = settings,
         recordDao = recordDao,
+        priceDao = priceDao,
         recordStore = recordStore,
         context = context,
         scope = viewModelScope,
