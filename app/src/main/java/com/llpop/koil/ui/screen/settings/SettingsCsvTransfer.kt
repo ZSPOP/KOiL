@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.time.LocalDate
+import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.TreeSet
 
@@ -430,13 +431,27 @@ internal class SettingsCsvTransfer(
                     var pricesRestored = 0
                     if (pricesArr != null && pricesArr.length() > 0) {
                         val priceEntities = ArrayList<KOiLPriceEntity>(pricesArr.length())
+                        // 被挡的按原因计数：提示里只报「回来多少条」，不报「为什么少」，
+                        // 真出现条数对不上时日志里得有依据，否则等于把问题藏起来。
+                        val priceDropped = LinkedHashMap<String, Int>()
+                        fun drop(reason: String) {
+                            priceDropped[reason] = (priceDropped[reason] ?: 0) + 1
+                        }
                         for (i in 0 until pricesArr.length()) {
-                            val o = pricesArr.optJSONObject(i) ?: continue
-                            val province = o.optString("province").takeIf { Provinces.isValid(it) } ?: continue
-                            val grade = o.optString("grade").takeIf { isValidPriceGrade(it) } ?: continue
-                            val date = o.optString("effectiveDate").takeIf { isValidEffectiveDate(it) } ?: continue
+                            val o = pricesArr.optJSONObject(i)
+                            if (o == null) {
+                                drop("notObject")
+                                continue
+                            }
+                            val province = o.optString("province").takeIf { Provinces.isValid(it) }
+                                .also { if (it == null) drop("province") } ?: continue
+                            val grade = o.optString("grade").takeIf { isValidPriceGrade(it) }
+                                .also { if (it == null) drop("grade") } ?: continue
+                            val date = o.optString("effectiveDate").takeIf { isValidEffectiveDate(it) }
+                                .also { if (it == null) drop("date") } ?: continue
                             val price = o.optDouble("price", Double.NaN)
-                                .takeIf { isValidPriceValue(it) } ?: continue
+                                .takeIf { isValidPriceValue(it) }
+                                .also { if (it == null) drop("price") } ?: continue
                             priceEntities.add(
                                 KOiLPriceEntity(
                                     province = province,
@@ -449,6 +464,14 @@ internal class SettingsCsvTransfer(
                                     isVerified = o.optBoolean("isVerified", false),
                                     isStranded = o.optBoolean("isStranded", false),
                                 )
+                            )
+                        }
+                        if (priceDropped.isNotEmpty()) {
+                            android.util.Log.w(
+                                "KOiL",
+                                "backup oil prices skipped: " +
+                                    priceDropped.entries.joinToString { "${it.key}=${it.value}" } +
+                                    " (kept=${priceEntities.size}/${pricesArr.length()})",
                             )
                         }
                         if (priceEntities.isNotEmpty()) {
