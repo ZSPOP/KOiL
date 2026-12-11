@@ -29,12 +29,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -63,6 +69,12 @@ import com.llpop.koil.util.AppClock
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.component.icons.KOiLIcons
+
+/**
+ * 期数右肩角标的方向：纯视觉提示，不参与任何统计口径。
+ * 取值只来自当前窗口（[SettingsViewModel.PriceDbStatus.windowStranded] / adjustWindowDelta）。
+ */
+private enum class PdbTrend { UP, DOWN, FLAT }
 
 /**
  * 「历史油价数据库」卡片（M-07 拆分）：库状态、灌库/补灌进度、手动更新、自动更新开关。
@@ -289,24 +301,36 @@ internal fun PriceDbSection(
                     // 缝用 8dp，与三条横排之间那两条缝同值，整块只有一种缝。
                     val gridInteraction = remember { MutableInteractionSource() }
                     val gridPressFeedback = remember { SinkFeedback() }
-                    val rangeLabel = stringResource(
-                        R.string.koil_pdb_main_range,
-                        priceDbStatus.mainFirstMonth,
-                        // 同一年内只留月份（2026-01 → 11），跨年时才把年份写全
-                        if (priceDbStatus.mainFirstMonth.take(4) == priceDbStatus.mainLastMonth.take(4)) {
-                            priceDbStatus.mainLastMonth.takeLast(2)
-                        } else {
-                            priceDbStatus.mainLastMonth
-                        },
-                    )
-                    val countLabel = if (priceDbStatus.mainWindowTotal > 0) {
-                        stringResource(
-                            R.string.koil_pdb_main_count,
-                            priceDbStatus.mainPeriods,
+                    // 行 2：只讲「覆盖到哪几个月」+「全年共几期」。
+                    // 年份由行 1（2026 调价）承担、已收期数由右侧大字承担，
+                    // 这两项在这里再写一次会被读成两套数（2026 两次、24 两次）。
+                    val monthNum: (String) -> String = { it.takeLast(2).trimStart('0').ifBlank { "0" } }
+                    val sameYear = priceDbStatus.mainFirstMonth.take(4) == priceDbStatus.mainLastMonth.take(4)
+                    val spanLabel = when {
+                        // 同年：两端都只留月份（1 月 → 12 月）
+                        priceDbStatus.mainWindowTotal > 0 && sameYear -> stringResource(
+                            R.string.koil_pdb_main_span,
+                            monthNum(priceDbStatus.mainFirstMonth),
+                            monthNum(priceDbStatus.mainLastMonth),
                             priceDbStatus.mainWindowTotal,
                         )
-                    } else {
-                        stringResource(R.string.koil_pdb_main_count_plain, priceDbStatus.mainPeriods)
+                        // 跨年：两端都写全年份，绝不能裁成「12 月 → 1 月」把顺序反转过来
+                        priceDbStatus.mainWindowTotal > 0 -> stringResource(
+                            R.string.koil_pdb_main_span_cross,
+                            priceDbStatus.mainFirstMonth,
+                            priceDbStatus.mainLastMonth,
+                            priceDbStatus.mainWindowTotal,
+                        )
+                        sameYear -> stringResource(
+                            R.string.koil_pdb_main_span_short,
+                            monthNum(priceDbStatus.mainFirstMonth),
+                            monthNum(priceDbStatus.mainLastMonth),
+                        )
+                        else -> stringResource(
+                            R.string.koil_pdb_main_span_cross_short,
+                            priceDbStatus.mainFirstMonth,
+                            priceDbStatus.mainLastMonth,
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -373,7 +397,9 @@ internal fun PriceDbSection(
                                     fontSize = KOiLType.BodySmall,
                                     // 行高收到字号：行盒不再比字形高半行，行 1 的顶才是文字的顶。
                                     lineHeight = KOiLType.BodySmall,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                    // 行 1 是「年份口径」的标题位，用主文字色；行 2 是补充说明，
+                                    // 留在 onBackgroundVariant。两行同灰时只有字号差，看不出主次。
+                                    color = MiuixTheme.colorScheme.onBackground,
                                     maxLines = 1,
                                 )
                             }
@@ -381,7 +407,7 @@ internal fun PriceDbSection(
                                 text = if (priceDbStatus.mainPeriods <= 0) {
                                     stringResource(R.string.koil_pdb_main_empty)
                                 } else {
-                                    rangeLabel + " · " + countLabel
+                                    spanLabel
                                 },
                                 fontSize = KOiLType.CaptionLarge,
                                 // 同上一行：行高=字号，行 2 的底才是文字的底。
@@ -396,27 +422,103 @@ internal fun PriceDbSection(
                         val numberColor = MiuixTheme.colorScheme.onBackground
                         val unitColor = MiuixTheme.colorScheme.onBackgroundVariant
                         val unit = stringResource(R.string.koil_pdb_period_unit)
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(
-                                    SpanStyle(
-                                        fontSize = KOiLType.DisplayXXLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        // 46sp 数字的字距收紧 0.8sp：定宽块内要装下三位数期数
-                                        letterSpacing = (-0.8).sp,
-                                        color = numberColor,
-                                    ),
-                                ) { append(priceDbStatus.mainPeriods.toString()) }
-                                withStyle(SpanStyle(fontSize = KOiLType.Subtitle)) { append(" ") }
-                                withStyle(SpanStyle(fontSize = KOiLType.Subtitle, color = unitColor)) {
-                                    append(unit)
+                        // 角标只反映「这一轮窗口的实际方向」，口径与下方状态行同源：
+                        // stranded = 真搁浅（库里该窗口记录标了 isStranded）；
+                        // delta = 该窗口 92# 与上一期非搁浅记录的差。缺上期记录时宁可不画，也不显示成持平。
+                        val trend: PdbTrend? = when {
+                            priceDbStatus.windowRecordMissing -> null
+                            priceDbStatus.windowStranded -> PdbTrend.FLAT
+                            else -> {
+                                val d = priceDbStatus.adjustWindowDelta
+                                when {
+                                    d == null -> null
+                                    d > 1e-6 -> PdbTrend.UP
+                                    d < -1e-6 -> PdbTrend.DOWN
+                                    else -> PdbTrend.FLAT
                                 }
+                            }
+                        }
+                        val trendColor: androidx.compose.ui.graphics.Color? = when (trend) {
+                            PdbTrend.UP -> KOiLColors.PriceUp
+                            PdbTrend.DOWN -> KOiLColors.PriceDown
+                            PdbTrend.FLAT -> unitColor
+                            null -> null
+                        }
+                        // 三角是纯视觉，读屏要念出方向词，否则只剩「24 期」
+                        val trendA11y: String? = when (trend) {
+                            PdbTrend.UP -> stringResource(R.string.koil_pdb_main_a11y_up, priceDbStatus.mainPeriods)
+                            PdbTrend.DOWN -> stringResource(R.string.koil_pdb_main_a11y_down, priceDbStatus.mainPeriods)
+                            PdbTrend.FLAT -> stringResource(R.string.koil_pdb_main_a11y_flat, priceDbStatus.mainPeriods)
+                            null -> null
+                        }
+                        // 数字与「期」共用一条基线，但拆成两个 Text：角标要画在「期」的上方，
+                        // 若还跟上标字符一样挂在数字后面，会占掉横向位置，把 24 整块挤左 42px，
+                        // 横线看起来就悬在「期」头顶（而不是 24 的右肩）。
+                        Row(
+                            modifier = if (trendA11y != null) {
+                                Modifier.clearAndSetSemantics { contentDescription = trendA11y }
+                            } else {
+                                Modifier
                             },
-                            // 行高按字形实际高度给（46sp 的系统字体行高约 60sp），
-                            // 小于它时 Text 仍会按行高取高、把字形底裁掉。
-                            lineHeight = KOiLLineHeight.Line60,
-                            maxLines = 1,
-                        )
+                        ) {
+                            Text(
+                                text = priceDbStatus.mainPeriods.toString(),
+                                fontSize = KOiLType.DisplayXXLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                // 46sp 数字的字距收紧 0.8sp：定宽块内要装下三位数期数
+                                letterSpacing = (-0.8).sp,
+                                color = numberColor,
+                                // 行高按字形实际高度给（46sp 的系统字体行高约 60sp），
+                                // 小于它时 Text 仍会按行高取高、把字形底裁掉。
+                                lineHeight = KOiLLineHeight.Line60,
+                                maxLines = 1,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                            Text(
+                                text = unit,
+                                fontSize = KOiLType.Subtitle,
+                                // 行高收到字号：布局盒不再比字形高半行，角标的落点才好算
+                                lineHeight = KOiLType.Subtitle,
+                                color = unitColor,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .alignByBaseline()
+                                    .padding(start = 4.dp)
+                                    .then(
+                                        if (trendColor == null) Modifier else Modifier.drawWithContent {
+                                            drawContent()
+                                            val cx = size.width / 2f
+                                            // 24 字形高约 41dp、期字高约 14dp（3.5x 屏实测 123 / 48px），
+                                            // 两者差值的一半约 11dp —— 角标就落在「数字比期多出来那段」的中点。
+                                            val cy = -11.dp.toPx()
+                                            when (trend) {
+                                                PdbTrend.UP, PdbTrend.DOWN -> {
+                                                    val hw = 4.dp.toPx()
+                                                    val hh = 3.5.dp.toPx()
+                                                    val path = Path().apply {
+                                                        if (trend == PdbTrend.UP) {
+                                                            moveTo(cx, cy - hh)
+                                                            lineTo(cx + hw, cy + hh)
+                                                            lineTo(cx - hw, cy + hh)
+                                                        } else {
+                                                            moveTo(cx, cy + hh)
+                                                            lineTo(cx + hw, cy - hh)
+                                                            lineTo(cx - hw, cy - hh)
+                                                        }
+                                                        close()
+                                                    }
+                                                    drawPath(path, trendColor)
+                                                }
+                                                else -> drawRect(
+                                                    color = trendColor,
+                                                    topLeft = Offset(cx - 4.dp.toPx(), cy - 0.75.dp.toPx()),
+                                                    size = Size(8.dp.toPx(), 1.5.dp.toPx()),
+                                                )
+                                            }
+                                        },
+                                    ),
+                            )
+                        }
                     }
 
                     // 上块到三条的缝与三条之间那两条缝取同一个值（8dp）：

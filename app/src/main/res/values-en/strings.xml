@@ -254,11 +254,19 @@
     <!-- 首页最新油价主格底行：对比基准与涨跌 -->
     <string name="koil_home_price_up">Up ¥%1$s</string>
     <string name="koil_home_price_down">Down ¥%1$s</string>
+    <string name="koil_home_price_stranded">No change</string>
     <string name="koil_pdb_collected_adjustments">Collected changes</string>
     <string name="koil_pdb_main_label_year">%1$s adjustments</string>
     <string name="koil_pdb_main_label_plain">Collected changes</string>
     <string name="koil_pdb_main_empty">No adjustments captured yet</string>
     <string name="koil_pdb_main_range">%1$s → %2$s</string>
+    <string name="koil_pdb_main_span">%1$s–%2$s · %3$d per year</string>
+    <string name="koil_pdb_main_span_cross">%1$s → %2$s · %3$d per year</string>
+    <string name="koil_pdb_main_span_short">%1$s–%2$s</string>
+    <string name="koil_pdb_main_span_cross_short">%1$s → %2$s</string>
+    <string name="koil_pdb_main_a11y_up">%1$d periods, up this round</string>
+    <string name="koil_pdb_main_a11y_down">%1$d periods, down this round</string>
+    <string name="koil_pdb_main_a11y_flat">%1$d periods, unchanged this round</string>
     <string name="koil_pdb_main_count">%1$d/%2$d periods</string>
     <string name="koil_pdb_main_count_plain">%1$d periods</string>
     <string name="koil_pdb_period_unit">periods</string>

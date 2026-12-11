@@ -61,6 +61,12 @@ data class AddUiState(
      * 不再把上一条记录的日子写在首页上（那个日子隔着半个月，容易被读成过期数据）。
      */
     val viewDeltaPriceDates: Map<String, String> = emptyMap(),
+    /**
+     * 该档最新记录是搁浅窗口的档位。搁浅没有涨跌额（[viewDeltas] 无条目），但主格底行
+     * 仍要写「12-11 调价  搁浅·不作调整」——不然搁浅一出现，整行会空掉，
+     * 看起来像价格来历丢了。
+     */
+    val viewStranded: Set<String> = emptySet(),
     val precheck: PrecheckResult = PrecheckResult(),
     val isAdding: Boolean = false,
     val addSuccess: Boolean = false,
@@ -381,30 +387,51 @@ class AddViewModel(
                     // 四档涨跌额必须跟着 viewProvince 一起算：首页 2×2 的价格来源是这份
                     // priceMap（随切省重订阅），徽章若沿用「默认省」的库价差额就会切省后不动。
                     // 口径与「当前生效价」一致：最新记录非搁浅 → 与上一条非搁浅记录相减；
-                    // 最新记录是搁浅 → 不出徽章（搁浅没有涨跌）。
-                    // 涨跌额连同「对比的是哪一天的价」一起产出：首页主格底部要写成
-                    // 「較 12-08 下調 ¥0.35」——只给差额的话，用户不知道跟哪天比。
+                    // 最新记录是搁浅 → 涨跌额本身为空（搁浅没有涨跌），但日期仍要留下：
+                    // 主格底行在搁浅时写「12-11 调价  搁浅·不作调整」，靠的正是这份日期 + 搁浅标记。
+                    val gradeOf: (com.llpop.koil.data.local.entity.KOiLPriceEntity) -> String? = { entry ->
+                        when (entry.grade) {
+                            "92号汽油" -> "92"
+                            "95号汽油" -> "95"
+                            "98号汽油" -> "98"
+                            "0号柴油" -> "0"
+                            else -> null
+                        }
+                    }
+                    // 一律换成「窗口日」而不是记录的生效日：生效日 = 窗口日 + 1，
+                    // 而主格底行要写的是这一轮调价是哪个窗口执行的（12-10 调价），
+                    // 写生效日会整体晚一天，看着像还没执行。
+                    val windowDayOf: (String) -> String = { eff ->
+                        runCatching {
+                            LocalDate.parse(eff).minusDays(1).toString().takeLast(5)
+                        }.getOrDefault(eff.takeLast(5))
+                    }
                     val deltas = prices
                         .filter { it.price > 0 && !it.isStranded }
                         .mapNotNull { entry ->
-                            val grade = when (entry.grade) {
-                                "92号汽油" -> "92"
-                                "95号汽油" -> "95"
-                                "98号汽油" -> "98"
-                                else -> "0"
-                            }
+                            val grade = gradeOf(entry) ?: return@mapNotNull null
                             val prevDate = runCatching {
                                 LocalDate.parse(entry.effectiveDate).minusDays(1).toString()
                             }.getOrNull() ?: return@mapNotNull null
                             val prev = priceDao.getLatestNonStranded(entry.province, entry.grade, prevDate)
                                 ?: return@mapNotNull null
-                            grade to ((entry.price - prev.price) to entry.effectiveDate.takeLast(5))
+                            grade to ((entry.price - prev.price) to windowDayOf(entry.effectiveDate))
                         }
+                    // 日期与搁浅标记覆盖全部档位（含搁浅窗口），供主格底行两个分支共用
+                    val priceDates = prices
+                        .filter { it.price > 0 }
+                        .mapNotNull { entry -> gradeOf(entry)?.let { it to windowDayOf(entry.effectiveDate) } }
+                        .toMap()
+                    val strandedGrades = prices
+                        .filter { it.price > 0 && it.isStranded }
+                        .mapNotNull { entry -> gradeOf(entry) }
+                        .toSet()
                     _uiState.update {
                         it.copy(
                             priceMap = map,
                             viewDeltas = deltas.associate { e -> e.first to e.second.first },
-                            viewDeltaPriceDates = deltas.associate { e -> e.first to e.second.second },
+                            viewDeltaPriceDates = priceDates,
+                            viewStranded = strandedGrades,
                         )
                     }
                     // 查看省份/价格变化后立即重算四宫格趋势，而不是只依赖库行数变化

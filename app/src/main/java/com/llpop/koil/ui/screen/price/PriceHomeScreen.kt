@@ -438,6 +438,7 @@ private fun OilPriceCard(
                 price = uiState.priceMap[heroGrade],
                 delta = uiState.viewDeltas[heroGrade],
                 priceDate = uiState.viewDeltaPriceDates[heroGrade],
+                stranded = heroGrade in uiState.viewStranded,
             )
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -499,6 +500,7 @@ private fun HomeQuoteHero(
     price: Double?,
     delta: Double?,
     priceDate: String?,
+    stranded: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val deltaValue = delta?.takeIf { kotlin.math.abs(it) >= 0.005 }
@@ -555,7 +557,10 @@ private fun HomeQuoteHero(
                 )
             }
         }
-        // 行 3：左「11-27 調價」右「下調 ¥0.35」（中心对齐右列第 3 条）
+        // 行 3：左「12-10 調價」右「下調 ¥0.35」/「搁浅·不作调整」（中心对齐右列第 3 条）。
+        // 左端日期是**窗口日**（这一轮调价是哪个窗口执行的），生效日 = 窗口日 + 1，已在数据层换好。
+        // 搁浅窗口没有涨跌额，但这一行不能空着：写「搁浅·不作调整」，
+        // 否则搁浅一出现整行消失，看起来像价格来历丢了。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -563,8 +568,21 @@ private fun HomeQuoteHero(
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (deltaValue != null && priceDate != null) {
-                val tone = if (deltaValue > 0) KOiLColors.PriceUp else KOiLColors.PriceDown
+            if (priceDate != null && (stranded || deltaValue != null)) {
+                val d = deltaValue
+                val tone = when {
+                    stranded || d == null -> MiuixTheme.colorScheme.onBackgroundVariant
+                    d > 0 -> KOiLColors.PriceUp
+                    else -> KOiLColors.PriceDown
+                }
+                val label = when {
+                    stranded -> stringResource(R.string.koil_home_price_stranded)
+                    d != null && d > 0 ->
+                        stringResource(R.string.koil_home_price_up, NumberFormat.measure(kotlin.math.abs(d)))
+                    d != null ->
+                        stringResource(R.string.koil_home_price_down, NumberFormat.measure(kotlin.math.abs(d)))
+                    else -> ""
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -578,12 +596,9 @@ private fun HomeQuoteHero(
                     Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = stringResource(
-                            if (deltaValue > 0) R.string.koil_home_price_up else R.string.koil_home_price_down,
-                            NumberFormat.measure(kotlin.math.abs(deltaValue)),
-                        ),
+                        text = label,
                         fontSize = KOiLType.CaptionXLarge,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (stranded) FontWeight.Normal else FontWeight.Medium,
                         color = tone,
                         maxLines = 1,
                     )

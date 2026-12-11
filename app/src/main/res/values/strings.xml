@@ -253,11 +253,21 @@
     <!-- 首页最新油价主格底行：对比基准与涨跌 -->
     <string name="koil_home_price_up">上调 ¥%1$s</string>
     <string name="koil_home_price_down">下调 ¥%1$s</string>
+    <string name="koil_home_price_stranded">不作调整</string>
     <string name="koil_pdb_collected_adjustments">收录调价</string>
     <string name="koil_pdb_main_label_year">%1$s 调价</string>
     <string name="koil_pdb_main_label_plain">收录调价</string>
     <string name="koil_pdb_main_empty">尚未收录任何调价</string>
     <string name="koil_pdb_main_range">%1$s → %2$s</string>
+    <!-- 上块行 2：覆盖月份 + 全年窗口数（同年）/ 跨年两端写全年份 / 无分母时只报月份 -->
+    <string name="koil_pdb_main_span">%1$s 月 → %2$s 月 · 全年 %3$d 期</string>
+    <string name="koil_pdb_main_span_cross">%1$s → %2$s · 全年 %3$d 期</string>
+    <string name="koil_pdb_main_span_short">%1$s 月 → %2$s 月</string>
+    <string name="koil_pdb_main_span_cross_short">%1$s → %2$s</string>
+    <!-- 期数块的读屏文案：三角是纯视觉，不让读屏念出 ▲▼ -->
+    <string name="koil_pdb_main_a11y_up">%1$d 期，本期上调</string>
+    <string name="koil_pdb_main_a11y_down">%1$d 期，本期下调</string>
+    <string name="koil_pdb_main_a11y_flat">%1$d 期，本期持平</string>
     <string name="koil_pdb_main_count">已收 %1$d/%2$d 期</string>
     <string name="koil_pdb_main_count_plain">已收 %1$d 期</string>
     <string name="koil_pdb_period_unit">期</string>
