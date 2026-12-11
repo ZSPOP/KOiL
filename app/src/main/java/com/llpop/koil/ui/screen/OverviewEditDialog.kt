@@ -513,9 +513,11 @@ internal fun PaymentSummaryCard(
     if (hasPayable && hasActual) {
         val diff = payable - actual
         val pct = if (payable > 0) diff / payable * 100 else 0.0
+        // 符号按显示口径判（钱显示到分），避免出现「¥0.00」却标绿/标黄
+        val sign = NumberFormat.signumAtDisplay(diff)
         when {
-            diff > 0.005 -> { savingsText = stringResource(R.string.koil_ps_savings, abs(diff), abs(pct)); savingsColor = green }
-            diff < -0.005 -> { savingsText = stringResource(R.string.koil_ps_overpay, abs(diff)); savingsColor = amber }
+            sign > 0 -> { savingsText = stringResource(R.string.koil_ps_savings, abs(diff), abs(pct)); savingsColor = green }
+            sign < 0 -> { savingsText = stringResource(R.string.koil_ps_overpay, abs(diff)); savingsColor = amber }
             else -> { savingsText = stringResource(R.string.koil_ps_no_savings); savingsColor = gray }
         }
     }
@@ -527,9 +529,10 @@ internal fun PaymentSummaryCard(
     if (actualUnitPrice != null && actualUnitPrice > 0 && hasReference) {
         val diff = referencePrice - actualUnitPrice
         val pct = if (referencePrice > 0) diff / referencePrice * 100 else 0.0
+        val sign = NumberFormat.signumAtDisplay(diff)
         when {
-            diff > 0.005 -> { unitDiffText = stringResource(R.string.koil_ps_save_per_l, abs(diff), abs(pct)); unitDiffColor = green }
-            diff < -0.005 -> { unitDiffText = stringResource(R.string.koil_ps_dear_per_l, abs(diff), abs(pct)); unitDiffColor = amber }
+            sign > 0 -> { unitDiffText = stringResource(R.string.koil_ps_save_per_l, abs(diff), abs(pct)); unitDiffColor = green }
+            sign < 0 -> { unitDiffText = stringResource(R.string.koil_ps_dear_per_l, abs(diff), abs(pct)); unitDiffColor = amber }
             else -> { unitDiffText = stringResource(R.string.koil_ps_match_ref); unitDiffColor = gray }
         }
     }

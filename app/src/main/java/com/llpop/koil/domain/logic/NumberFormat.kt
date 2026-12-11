@@ -50,6 +50,18 @@ object NumberFormat {
     /** 度量值：最多 2 位小数，剪尾零，整数不带小数点（7.00 → 7，7.50 → 7.5，7.856 → 7.86） */
     fun measure(v: Double): String = trimmed(v, 2)
 
+    /**
+     * 按**显示口径**（四舍五入到分，HALF_UP）规整后的符号：>0 涨、<0 跌、0 视为没变。
+     *
+     * 「该不该显示涨跌」这类判断必须走这里，不要在各处写 `abs(x) >= 0.005`：
+     * 前者与用户眼睛看到的数字是同一套舍入（半分 → 0.01，而非消失），
+     * 后者在多处各写一份，口径迟早分叉。非有限值按 0 处理，与 [PLACEHOLDER] 同源。
+     */
+    fun signumAtDisplay(v: Double): Int = scaled(v, 2)?.signum() ?: 0
+
+    /** 显示口径下是否为零（= 不该显示涨跌/省多花）。 */
+    fun isZeroAtDisplay(v: Double): Boolean = signumAtDisplay(v) == 0
+
     /** 固定 2 位小数（不剪尾零）：用于卡片内需要位数对齐的度量（油耗 5.80、油价 8.10） */
     fun fixed2(v: Double): String = fixed(v, 2)
 

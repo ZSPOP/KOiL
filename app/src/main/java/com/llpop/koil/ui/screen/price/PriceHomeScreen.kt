@@ -438,6 +438,7 @@ private fun OilPriceCard(
                 price = uiState.priceMap[heroGrade],
                 delta = uiState.viewDeltas[heroGrade],
                 priceDate = uiState.viewDeltaPriceDates[heroGrade],
+                stranded = heroGrade in uiState.viewStranded,
             )
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -499,9 +500,12 @@ private fun HomeQuoteHero(
     price: Double?,
     delta: Double?,
     priceDate: String?,
+    stranded: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val deltaValue = delta?.takeIf { kotlin.math.abs(it) >= 0.005 }
+    // 涨跌是否可见按显示口径判（四舍五入到分后非零），不再用 abs >= 0.005 的魔数：
+    // 「半分」在这个口径下会显示成 ¥0.01，就不该被吞掉。
+    val deltaValue = delta?.takeIf { !NumberFormat.isZeroAtDisplay(it) }
     val priceText = price?.let { NumberFormat.measure(it) } ?: "--"
     // 三行槽高 = 右列三条的实际槽位：45 / 60 / 45（合计 150dp），右列是 44.7 / 44.7 / 44.7
     // 加两条 8dp 缝，中心 22.3 / 75 / 127.7。这样主格「92#」与右列「95#」同一条水平中心线，
@@ -555,7 +559,10 @@ private fun HomeQuoteHero(
                 )
             }
         }
-        // 行 3：左「11-27 調價」右「下調 ¥0.35」（中心对齐右列第 3 条）
+        // 行 3：左「12-10 調價」右「下調 ¥0.35」/「搁浅·不作调整」（中心对齐右列第 3 条）。
+        // 左端日期是**窗口日**（这一轮调价是哪个窗口执行的），生效日 = 窗口日 + 1，已在数据层换好。
+        // 搁浅窗口没有涨跌额，但这一行不能空着：写「搁浅·不作调整」，
+        // 否则搁浅一出现整行消失，看起来像价格来历丢了。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -563,8 +570,24 @@ private fun HomeQuoteHero(
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (deltaValue != null && priceDate != null) {
-                val tone = if (deltaValue > 0) KOiLColors.PriceUp else KOiLColors.PriceDown
+            // 只要有窗口日就画这一行：有来历却一行不画，比文案不准更像「数据丢了」。
+            // 右侧文案三态：搁浅 → 不作调整；差值按显示口径可见 → 上调/下调；其余（无基准、
+            // 显示口径为零）→ 留空，只留左侧日期。
+            if (priceDate != null) {
+                val d = deltaValue
+                val tone = when {
+                    stranded || d == null -> MiuixTheme.colorScheme.onBackgroundVariant
+                    d > 0 -> KOiLColors.PriceUp
+                    else -> KOiLColors.PriceDown
+                }
+                val label = when {
+                    stranded -> stringResource(R.string.koil_home_price_stranded)
+                    d != null && d > 0 ->
+                        stringResource(R.string.koil_home_price_up, NumberFormat.measure(kotlin.math.abs(d)))
+                    d != null ->
+                        stringResource(R.string.koil_home_price_down, NumberFormat.measure(kotlin.math.abs(d)))
+                    else -> ""
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -576,17 +599,16 @@ private fun HomeQuoteHero(
                         maxLines = 1,
                     )
                     Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (deltaValue > 0) R.string.koil_home_price_up else R.string.koil_home_price_down,
-                            NumberFormat.measure(kotlin.math.abs(deltaValue)),
-                        ),
-                        fontSize = KOiLType.CaptionXLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = tone,
-                        maxLines = 1,
-                    )
+                    if (label.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            fontSize = KOiLType.CaptionXLarge,
+                            fontWeight = if (stranded) FontWeight.Normal else FontWeight.Medium,
+                            color = tone,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
