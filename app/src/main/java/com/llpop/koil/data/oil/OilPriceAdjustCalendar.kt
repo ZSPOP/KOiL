@@ -15,24 +15,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
-/** 相邻两个窗口日的最大合理跨度：正常约 14 天，长假最多 24 天左右，超过即视为节假日集合异常 */
+/** Maximum sensible span between two adjacent window days: normally about 14 days, at most about 24 around long holidays; beyond that the holiday set counts as broken */
 private const val MAX_WINDOW_SPAN_DAYS = 30L
 
-/** 一个调价窗口的间隔：10 个工作日 */
+/** Spacing of one adjustment window: 10 workdays */
 private const val WORKDAYS_PER_WINDOW = 10
 
 /**
- * 从锚点推算指定年份的全年窗口日（升序，含历史与未来）。
+ * Projects the whole year's window days from an anchor (ascending, including past and future).
  *
- * 规则：每 10 个工作日一个窗口、24 时生效、遇节假日顺延、调休补班算工作日。
- * 纯函数，不碰网络/存储/时钟（年份由调用方传入），因此可以直接单测——
- * 这是本项目唯一完全没有测试覆盖的核心算法，而它算错会污染「调价次数」与
- * `purgeIllegalEffectiveDates` 的合法生效日白名单。
+ * Rule: one window every 10 workdays, effective at 24:00, postponed at holidays, make-up workdays count as workdays.
+ * Pure function, never touches network/storage/clock (the year is passed in), so it can be unit-tested directly —
+ * this is the project's only core algorithm with no test coverage at all, and a wrong result pollutes the "adjustment count" and
+ * `purgeIllegalEffectiveDates`' whitelist of legal effective dates.
  *
- * @param anchor 已知的一个窗口日（来自数据源）
- * @param year 目标年份：只输出该年范围内的窗口日
- * @return 升序窗口日；锚点非法或节假日集合不可信（推进上界用尽）时返回 emptyList，
- *   调用方按「日历未就绪」降级到数据源原日期，**不要**用兜底值冒充窗口日
+ * @param anchor A known window day (from a data source)
+ * @param year Target year: only window days inside that year are emitted
+ * @return Ascending window days; an empty list when the anchor is invalid or the holiday set is untrustworthy (the guard bound is exhausted),
+ *   and the caller degrades to the data source's original date as "calendar not ready", **never** substituting a fallback value for a window day
  */
 internal fun calculateAdjustWindowDates(
     anchor: String,
@@ -49,21 +49,21 @@ internal fun calculateAdjustWindowDates(
         if (d.dayOfWeek.value >= 6) return false
         return s !in holidaySet
     }
-    // 走到 guard 上界说明节假日集合已经不可信（某年整年被标成假期，或 workdaySet 为空
-    // 且 holidaySet 覆盖全年）。此时**不能**用 ±14 天之类的东西充当窗口日：
-    // 返回值会被写进 DataStore 缓存、又当作 purgeIllegalEffectiveDates 的合法日白名单，
-    // 于是整年日历退化成"每 14 天一个窗口"，调价次数与合法生效日集合一起错。
-    // 返回 null 让整份日历作废，上层按"日历未就绪"降级到数据源原日期。
+    // Reaching the guard bound means the holiday set is no longer trustworthy (a whole year marked as holiday, or workdaySet empty
+    // and holidaySet covering the whole year). Here **no** ±14-day style value may stand in for a window day:
+    // the returned value would be written into the DataStore cache and used as the legal-date whitelist of purgeIllegalEffectiveDates,
+    // so the whole year's calendar degrades into "one window every 14 days" and both the adjustment count and the legal effective-date set go wrong.
+    // Returning null voids the whole calendar and the upper layer degrades to the data source's original date as "calendar not ready".
     fun nextWindowDate(from: LocalDate): LocalDate? {
         var d = from.plusDays(1); var n = 0; var guard = 0
         while (guard++ < 400) {
             if (isWorkday(d)) n++
             if (n == WORKDAYS_PER_WINDOW) {
-                // 跨度闸：正常窗口间隔约 14 天，长假最多 24 天左右。
-                // 若"第 10 个工作日"要跑过 30 天才到，说明这段区间的工作日被异常吃掉了
-                // （典型：上游把某年整年标成假期，于是要跳出这一年才凑够 10 天）。
-                // 只靠 guard 上界挡不住这种情况——跨年后日期不再落在 holidaySet 里，
-                // 第 10 个工作日会在 400 天内凑齐，结果就是"中间整段窗口凭空消失"。
+                // Span gate: a normal window interval is about 14 days, at most about 24 around long holidays.
+                // If "the 10th workday" needs more than 30 days to arrive, workdays in this stretch were abnormally consumed
+                // (typically: upstream marks a whole year as holiday, so it has to jump out of the year to reach 10 days).
+                // The guard bound alone cannot stop this — after crossing the year the dates no longer fall in holidaySet,
+                // and the 10th workday arrives within 400 days, so "the whole stretch of windows in between vanishes".
                 return if (java.time.temporal.ChronoUnit.DAYS.between(from, d) <= MAX_WINDOW_SPAN_DAYS) d else null
             }
             d = d.plusDays(1)
@@ -82,7 +82,7 @@ internal fun calculateAdjustWindowDates(
         return null
     }
     val result = sortedSetOf<String>()
-    // 向后顺推（含锚点本身若在本年）
+    // Forward projection (including the anchor itself when it is in this year)
     var cur = anchorDate
     if (!cur.isBefore(yearStart) && !cur.isAfter(yearEnd)) result.add(cur.toString())
     while (true) {
@@ -90,7 +90,7 @@ internal fun calculateAdjustWindowDates(
         if (cur.isAfter(yearEnd)) break
         result.add(cur.toString())
     }
-    // 向前倒推
+    // Backward projection
     cur = anchorDate
     while (true) {
         cur = previousWindowDate(cur) ?: return emptyList()
@@ -101,14 +101,14 @@ internal fun calculateAdjustWindowDates(
 }
 
 /**
- * 油价库窗口日历引擎（从 OilPriceDbSyncer 拆出，M-09，行为不变）：
- * - 锚点链（apizero 接口已不可用，4 级）：
- *   ① xxapi date−1 → ② ruseo date−1（同源互备，xxapi 优先）→
- *   ③ abapi 全年曲线最近调价日（生效日−3）→ ④ calculateAdjustDates 本地推算全年窗口日历
- * - 内存 + 持久化缓存复用（重启不空降级）；缓存命中照常清假日期
- * - 幂等清理假生效日（purgeIllegalEffectiveDates）
+ * Fuel-price database window-calendar engine (split out of OilPriceDbSyncer, M-09, behaviour unchanged):
+ * - anchor chain (the apizero API is gone, 4 levels):
+ *   ① xxapi date−1 → ② ruseo date−1 (same-source backup, xxapi first) →
+ *   ③ the abapi yearly curve's latest adjustment date (effective date − 3) → ④ calculateAdjustDates locally projecting the yearly window calendar
+ * - in-memory + persisted cache reuse (a restart never degrades to empty); a cache hit still purges fake dates as usual
+ * - idempotent purge of fake effective dates (purgeIllegalEffectiveDates)
  *
- * 机制细节见 docs/KOiL油价数据库机制.md。
+ * Mechanism details in docs/KOiL油价数据库机制.md.
  */
 internal class OilPriceAdjustCalendar(
     private val network: OilPriceNetwork,
@@ -118,28 +118,28 @@ internal class OilPriceAdjustCalendar(
 ) {
 
     companion object {
-        /** 窗口日历整条链路的总预算：NDRC 分页 + 节假日 CDN 即使并行也可能叠加，超时即降级 */
+        /** Total budget for the whole window-calendar chain: NDRC pagination + holiday CDN may stack even in parallel, and a timeout degrades */
         private const val ADJUST_DATES_TOTAL_TIMEOUT_MS = 20_000L
 
         /**
-         * 自动清理假生效日（只删“同价孤立日”）。
+         * Automatically purges fake effective dates (deletes only "same-price isolated days").
          *
-         * 安全闸门：删除前逐条确认该行 isStranded=false 且价格与同省同油号上一条
-         * 非搁浅记录完全相同；真实调价必然变价，同价调价属于搁浅、不会以非搁浅写入。
-         * 任一日历偏移只会让可疑日期变多，不会让“变价记录”被误判删除；
-         * 删除前把日期/省份数/行数/保留行数写入日志，便于核对。
+         * Safety gate: before deleting, confirm row by row that isStranded=false and the price is exactly equal to the previous non-stranded
+         * record of the same province and grade; a real adjustment always changes the price, and a same-price adjustment is stranded and never written as non-stranded.
+         * Any calendar offset only makes more dates suspicious; it never misjudges a "price-changing record" as deletable;
+         * before deletion the dates / province count / row count / kept row count go to the log for verification.
          */
         private const val AUTO_PURGE_ENABLED = true
     }
 
-    /** 推算的当年权威窗口日缓存（锚点=次源 next_adjust_date + chinese-days 节假日推算；失败为空则降级） */
+    /** Cache of the projected authoritative window days for the year (anchor = the secondary source's next_adjust_date + chinese-days holiday projection; empty on failure → degrade) */
     @Volatile
     private var cachedAdjustDates: List<String>? = null
 
     /**
-     * 主源 abapi 全年曲线 → 最近价格变化日（生效日）− 3 天 = 真实调价窗口日。
-     * 实测（2026）：18 次价格变化全部与发改委公告窗口吻合（偏移 1~4 天，最近 4 次均 3 天）；
-     * 曲线失败/无变化返回 null（由调用方继续降级）。
+     * Primary source abapi yearly curve → latest price-change day (effective date) − 3 days = the real adjustment window day.
+     * Measured (2026): all 18 price changes matched an NDRC announcement window (offset 1–4 days, the latest 4 all 3 days);
+     * returns null when the curve fails / has no change (the caller keeps degrading).
      */
     private suspend fun abapiAnchor(): String? {
         val points = network.fetchYoujiaHistory(settings.koilDefaultProvince())
@@ -156,71 +156,71 @@ internal class OilPriceAdjustCalendar(
     }
 
     /**
-     * 获取当年权威窗口日（升序，含历史与未来）。
-     * 锚点 = 次源 next_adjust_date；节假日 = chinese-days（放假日 + 调休补班日）；
-     * 规则：每 10 个工作日一个窗口、24 时生效、遇节假日顺延、调休补班算工作日。
-     * 从锚点向前倒推回溯当年首调、向后顺推至当年末。缓存复用；失败返回 emptyList（降级用 abapi 原日期）。
+     * Returns the year's authoritative window days (ascending, past and future).
+     * Anchor = the secondary source's next_adjust_date; holidays = chinese-days (holidays + make-up workdays);
+     * rule: one window every 10 workdays, effective at 24:00, postponed at holidays, make-up workdays count as workdays.
+     * It back-projects from the anchor to the year's first adjustment and forward-projects to the year's end. Cache reuse; emptyList on failure (degrade to abapi's original date).
      */
     suspend fun getAdjustDates(): List<String> =
-        // 总预算 20s：超时返回空，调用方按"日历未就绪"降级（abapi 原日期 / WAITING 重试），
-        // 不让首屏在弱网下无限等。缓存命中路径几乎瞬时，不受影响。
+        // Total budget 20s: a timeout returns empty and the caller degrades as "calendar not ready" (abapi's original date / WAITING retry),
+        // never letting the first screen wait forever on a weak network. A cache hit is near-instant and unaffected.
         withTimeoutOrNull(ADJUST_DATES_TOTAL_TIMEOUT_MS) { getAdjustDatesInner() } ?: emptyList()
 
     private suspend fun getAdjustDatesInner(): List<String> {
-        // 1) 内存缓存优先（跨年时内存缓存同样失效——App 跨年不重启的场景——清掉走持久化/重算）
+        // 1) In-memory cache first (also invalidated across a year boundary — an app that does not restart across New Year — cleared to go to persistence/recompute)
         cachedAdjustDates?.let { dates ->
             if (dates.firstOrNull()?.take(4) == AppClock.todayIn(CN_ZONE).year.toString()) return dates
             cachedAdjustDates = null
         }
-        // 2) 持久化缓存（App 重启后复用上次已推算的窗口日，杜绝次源临时失败导致空降级 → 假生效日）
+        // 2) Persisted cache (reuse the last projected window days after a restart, ruling out an empty degrade from a temporary secondary-source failure → fake effective dates)
         val persisted = settings.priceDbAdjustDates.first().let { s ->
             if (s.isBlank()) emptyList() else s.split(",").map { it.trim() }.filter { it.isNotBlank() }
         }
-        // 跨年时暂存的旧年日历：只在本次推算失败时兜底返回，绝不写进缓存、绝不用于清理
+        // Calendar of the previous year kept across a year boundary: used only as a fallback when this projection fails, never written into the cache, never used for purging
         var staleFromLastYear: List<String>? = null
         if (persisted.isNotEmpty()) {
-            // 跨年检测：缓存窗口日历的年份 ≠ 今年 → 作废重算（跨年后自动滚动到新年日历，
-            // 调价次数当年口径从零重计、新窗口正常增量入库，无需清库重装）
+            // Year-boundary check: the cached calendar's year ≠ this year → void and recompute (after New Year it rolls to the new calendar automatically,
+            // the yearly adjustment count restarts from zero and new windows are stored incrementally, no clearing or reinstall needed)
             val yearOfCache = persisted.firstOrNull()?.take(4)
             val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
             if (yearOfCache != currentYear) {
-                // 只作废内存缓存，**不删持久化**：1 月 1 日弱网首启时若先清空，
-                // 一旦当年推算失败就彻底没日历可依——设置页「距下轮调价日」整行消失、
-                // 调价次数回退到会被假生效日污染的 DISTINCT 口径。
-                // 新年日历算出并写入时会自然覆盖旧值，清理不需要提前做。
+                // Only the in-memory cache is voided, **the persisted one is not deleted**: if it were cleared first on a weak-network first launch on 1 January,
+                // a failed projection for that year would leave no calendar at all — the settings page's "next adjustment" row disappears
+                // and the adjustment count falls back to a DISTINCT count polluted by fake effective dates.
+                // The new calendar overwrites the old value when computed and written, so no up-front cleanup is needed.
                 cachedAdjustDates = null
                 staleFromLastYear = persisted
             } else {
                 cachedAdjustDates = persisted
-                // 读缓存不做全表 DISTINCT / 删除：getAdjustDates 在同步、补灌判定、
-                // 设置页状态刷新里被高频调用，读路径带写操作既拖慢也难推理。
-                // 清理改由设置页进入时的维护入口触发；只删同价孤立日（见 AUTO_PURGE_ENABLED）。
+                // Cache reads do no full-table DISTINCT / delete: getAdjustDates is called frequently by sync, seed decisions and
+                // settings status refreshes, and a read path that writes is both slower and harder to reason about.
+                // Cleanup moved to the maintenance entry triggered when the settings page opens; only same-price isolated days are deleted (see AUTO_PURGE_ENABLED).
                 return persisted
             }
         }
-        // 3) 拉取推算（仅当无任何缓存时）
-        // 锚点回退链（apizero 接口已不可用；同源互备 xxapi 优先）：
-        // ① xxapi date−1 → ② ruseo date−1 → ③ 主源 abapi 全年曲线最近调价日（生效日 − 3 天，
-        // 实测 18/18 与发改委公告吻合）→ ④ 发改委公告（公告标题年份+月日=权威窗口日，
-        // 含搁浅窗口；但它是网页抓取，公告格式一旦变化即抓取为空 → 自动跳过，不影响主链锚点）
-        // 锚点命中来源记录（多源一致性展示）——来源跟随实际命中的链路节点
+        // 3) Fetch and project (only when there is no cache at all)
+        // Anchor fallback chain (the apizero API is gone; same-source backup with xxapi first):
+        // ① xxapi date−1 → ② ruseo date−1 → ③ the primary abapi yearly curve's latest adjustment date (effective date − 3 days,
+        // measured 18/18 matching NDRC announcements) → ④ NDRC announcements (title year + month/day = authoritative window day,
+        // including stranded windows; but it is a web scrape, and any change in the announcement format yields an empty fetch → skipped automatically, never affecting the main anchor)
+        // Anchor-hit source recording (multi-source consistency display) — the source follows the node actually hit
         var anchorSource = ""
         val anchor = network.fetchAnchorWindowDate()?.also { anchorSource = it.source }?.date
             ?: abapiAnchor().also { if (it != null) anchorSource = "abapi" }
             ?: runCatching { network.fetchNdrcAdjustDates() }.getOrNull()
                 ?.lastOrNull()?.also { anchorSource = "ndrc" }
         if (anchor == null) {
-            // 从未成功推算且次源失败 → 降级（seedProvince 用 abapi 原日期）。
-            // 跨年场景下旧年日历仍可用于「最近窗口」判定，比彻底空手强，但不参与清理。
+            // Never projected successfully and the secondary source failed → degrade (seedProvince uses abapi's original date).
+            // Across a year boundary the previous-year calendar can still decide "the latest window", better than coming away empty-handed, but it is not used for purging.
             settings.setPriceDbLastAnchorSource("无")
             return staleFromLastYear ?: emptyList()
         }
         settings.setPriceDbLastAnchorSource(anchorSource)
         val todayYear = AppClock.todayIn(CN_ZONE).year
-        // 拉当年 + 前后各一年节假日（向前倒推/向后顺推可能跨年；缺失年份为空 → 该年按纯工作日推）
+        // Fetch holidays for this year plus one either side (back/forward projection may cross a year; a missing year is empty → that year is projected on plain workdays)
         val holidaySet = mutableSetOf<String>()
         val workdaySet = mutableSetOf<String>()
-        // 三年并行拉取：逐年串行时，弱网 3 年 × 3 CDN 逐级超时会把首屏拖到分钟级
+        // Three years fetched in parallel: serially on a weak network, 3 years × 3 CDNs timing out level by level drags the first screen to minutes
         coroutineScope {
             val results = listOf(todayYear - 1, todayYear, todayYear + 1)
                 .map { y -> async { network.fetchChinaHolidays(y) } }
@@ -233,25 +233,25 @@ internal class OilPriceAdjustCalendar(
         val dates = calculateAdjustWindowDates(anchor, AppClock.todayIn(CN_ZONE).year, holidaySet, workdaySet)
         if (dates.isNotEmpty()) {
             cachedAdjustDates = dates
-            // 这一句同时完成「跨年旧缓存的清理」：写新年日历即覆盖，无需先清空
+            // This single write also completes "cleanup of the previous year's cache": writing the new calendar overwrites it, so nothing is cleared first
             settings.setPriceDbAdjustDates(dates)
             purgeIllegalEffectiveDates(dates)
             return dates
         }
-        // 推算失败（锚点异常 / 节假日集合不可信）：旧年日历只读兜底，不写缓存也不参与清理
+        // Projection failed (bad anchor / untrustworthy holiday set): the previous-year calendar is a read-only fallback, neither cached nor used for purging
         return staleFromLastYear ?: emptyList()
     }
 
     /**
-     * 幂等清理假生效日：删除 effectiveDate 不属于任何"窗口日+1"的孤立记录。
-     * 来源：窗口日历为空时的降级路径会把"数据源原日期+1"当生效日写入
-     *（如 abapi 点 09-26 → 09-27），若不清除，库内最新生效日与 DISTINCT 日期数都会被污染。
+     * Idempotently purges fake effective dates: deletes isolated records whose effectiveDate is not any "window day + 1".
+     * Origin: the degraded path when the window calendar is empty writes "data source's original date + 1" as the effective date
+     * (e.g. abapi 09-26 → 09-27); left alone it pollutes both the latest effective date and the DISTINCT date count.
      */
     suspend fun purgeIllegalEffectiveDates(dates: List<String>) {
         val legal = dates.map { addOneDay(it) }.toSet()
-        // 只清「当年窗口日历范围内的假日期」：生效日在当年 1-1 ~ 12-31 且不在合法窗口+1 集合
-        // （如降级灌入的 09-27）；往年日期一律保留 —— 灌库是一次性起点 + 持续增量模型，
-        // 2026 起点灌库后跨年（2027）不重灌、不清库，历史记录持续累加。
+        // Only "fake dates inside the current year's window-calendar range" are purged: effective dates from 1-1 to 12-31 of this year outside the legal window+1 set
+        // (e.g. 09-27 written by a degraded seed); dates of past years are all kept — seeding is a one-off start plus an incremental model,
+        // and after the 2026 start no reseed or clear happens in 2027, history keeps accumulating.
         val yearStart = "${AppClock.todayIn(CN_ZONE).year}-01-01"
         val yearEnd = "${AppClock.todayIn(CN_ZONE).year}-12-31"
         val badDates = priceDao.distinctEffectiveDates().filter {
@@ -259,7 +259,7 @@ internal class OilPriceAdjustCalendar(
         }
         if (badDates.isEmpty()) return
 
-        // 先取可疑日期全部行；查询失败只记录，不删库（取消必须继续向上抛）。
+        // Fetch all rows of the suspicious dates first; a query failure is only logged and nothing is deleted (cancellation must keep propagating)
         val rows = try {
             priceDao.getByEffectiveDates(badDates)
         } catch (e: CancellationException) {
@@ -270,9 +270,9 @@ internal class OilPriceAdjustCalendar(
         }
         if (rows.isEmpty()) return
 
-        // 安全闸门：只删「非搁浅 + 与同省同油号上一条非搁浅记录同价」的孤立假点。
-        // 真实调价必然变价；同价调价是搁浅（isStranded=true），不会被这里删除。
-        // 日历偏移只会让可疑日期变多，不会把“变价记录”误判成同价假点。
+        // Safety gate: delete only "non-stranded + same price as the previous non-stranded record of the same province and grade" isolated fake points.
+        // A real adjustment always changes the price; a same-price adjustment is stranded (isStranded=true) and is never deleted here.
+        // A calendar offset only makes more dates suspicious; it never misjudges a "price-changing record" as a same-price fake point.
         val suspicious = mutableListOf<KOiLPriceEntity>()
         for (row in rows) {
             if (row.isStranded) continue
@@ -292,7 +292,7 @@ internal class OilPriceAdjustCalendar(
         val detail = badDates.sorted().map { date ->
             val dayRows = rows.filter { it.effectiveDate == date }
             val daySuspicious = suspicious.count { it.effectiveDate == date }
-            "$date=${dayRows.map { it.province }.distinct().size}省/${dayRows.size}行(可删$daySuspicious)"
+            "$date=${dayRows.map { it.province }.distinct().size} provinces/${dayRows.size} rows (purgeable $daySuspicious)"
         }.joinToString(", ")
 
         if (!AUTO_PURGE_ENABLED) {
@@ -323,14 +323,14 @@ internal class OilPriceAdjustCalendar(
         )
     }
 
-    /** 公开入口：按已缓存的权威窗口日历清理库内孤立假生效日（幂等；窗口日历为空时跳过）。
-     *  供设置页打开/刷新状态时即时调用，避免假日期残留影响"价格维持日"与记录数展示。 */
+    /** Public entry: purge isolated fake effective dates using the cached authoritative window calendar (idempotent; skipped when the calendar is empty).
+     *  Called immediately when the settings page opens or refreshes its status, so leftover fake dates do not skew the "price-held days" and record counts. */
     suspend fun purgeIllegalEffectiveDatesIfReady() {
         val dates = settings.priceDbAdjustDates.first()
             .split(",").map { it.trim() }.filter { it.isNotBlank() }
-        // 跨年闸：持久化里还是去年的日历时，它的"合法生效日"全落在去年，
-        // 拿它当白名单会把今年的每一条生效日都判成非法（只差安全闸门没删干净）。
-        // 新年日历写入后这里自然放行。
+        // Year-boundary gate: when the persisted calendar is still last year's, all its "legal effective dates" fall in last year,
+        // and using it as the whitelist would judge every effective date of this year illegal (only the safety gate kept it from deleting everything).
+        // Once the new calendar is written this passes naturally.
         if (dates.isNotEmpty() && dates.first().take(4) == AppClock.todayIn(CN_ZONE).year.toString()) {
             purgeIllegalEffectiveDates(dates)
         }
