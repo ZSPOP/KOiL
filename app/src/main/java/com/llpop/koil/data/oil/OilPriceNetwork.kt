@@ -18,21 +18,21 @@ import java.util.Locale
 import com.llpop.koil.data.net.KOiLHttpClient
 
 /**
- * 油价数据抓取（apizero 接口已不可用，单源）：主源 youjia.abapi.cn（GET chart-data.php，
- * 含完整历史曲线 + 今日价），超时 8s，失败返回 success=false（调用方有兜底链）。
+ * Fuel-price fetching (the apizero API is gone, single source): primary youjia.abapi.cn (GET chart-data.php,
+ * full historical curve + today's price), 8s timeout, success=false on failure (the caller has a fallback chain).
  *
- * 来源清单 / 实测返回 / 依赖关系见工程根 API_SOURCES.md —— 改网络层或换源前必须同步更新它；
- * 用户要求不在 App 设置页展示数据源。分工：价格历史曲线与今日价走 abapi；窗口日走
- * xxapi/ruseo 锚点 → abapi 曲线 → 本地推算（见 OilPriceDbSyncer）；预测幅度走 EIA 官方估算
- * + 腾讯实时降级（见 CrudeOilEstimator）；节假日走 chinese-days CDN。
+ * Source inventory / measured responses / dependencies live in API_SOURCES.md at the repo root — update it whenever the network layer or a source changes;
+ * per user requirement the source is never shown on the settings page. Division of labour: the historical price curve and today's price go through abapi; window days go through
+ * xxapi/ruseo anchors → abapi curve → local projection (see OilPriceDbSyncer); the predicted magnitude goes through the official EIA estimate
+ * plus a Tencent live fallback (see CrudeOilEstimator); holidays come from the chinese-days CDN.
  */
 /**
- * EIA 布伦特现货日度序列 + 官方发布日。
+ * EIA Brent spot daily series + official release date.
  *
- * [points] 已按日期升序、同日以增量为准合并；[releaseDate] 是增量链路的 `release_date`
- * （`yyyy-MM-dd`），拿不到增量时为 null——只降级这个字段，[points] 照常返回 v2 那部分。
- * 两个字段刻意分开：`points.last()` 是「数据截至哪天」，[releaseDate] 是「源端哪天发的」，
- * 实测相差 3 天（11-06 的数据由 11-09 那批发布），混成一个数就没法向用户解释滞后。
+ * [points] is sorted ascending by date and merged by date with the increment winning; [releaseDate] is the increment chain's `release_date`
+ * (`yyyy-MM-dd`), null when the increment is unavailable — only that field degrades, [points] still returns the v2 part.
+ * The two fields are deliberately separate: `points.last()` is "data through which day", [releaseDate] is "when the source published it";
+ * measured 3 days apart (11-06 data published in the 11-09 batch), and merging them leaves no way to explain the lag to users.
  */
 data class KOiLEiaBrentSeries(
     val points: List<Pair<String, Double>>,
@@ -40,11 +40,11 @@ data class KOiLEiaBrentSeries(
 )
 
 /**
- * 源端行政区名 → App 省份主键（[Provinces.ALL]）。
+ * Source administrative name → app province key ([Provinces.ALL]).
  *
- * xxapi 返回「广东省 / 北京市 / 内蒙古自治区 / 广西壮族自治区 / 新疆维吾尔自治区 …」，
- * 而库主键是简称。**映射错了不会报错，只会让该省永远查不到价格**（四宫格全空），
- * 所以这里统一按后缀剥离 + 用 [Provinces.isValid] 兜底校验：不在 31 省的表（港澳台）一律返回 null。
+ * xxapi returns full administrative names (province / municipality / autonomous-region suffixes) while the database key is the short name.
+ * **A wrong mapping raises no error, it just makes that province's price permanently unfindable** (all four cells empty),
+ * so suffixes are stripped uniformly and [Provinces.isValid] validates the result: anything outside the 31-province table (HK/Macao/Taiwan) returns null.
  */
 internal fun normalizeRegionName(raw: String?): String? {
     val name = raw?.trim().orEmpty()
@@ -60,20 +60,20 @@ internal fun normalizeRegionName(raw: String?): String? {
     return stripped.takeIf { Provinces.isValid(it) }
 }
 
-// open：单测需要 override fetchYoujiaHistory 注入假曲线（补灌空数据省回归）
+// open: unit tests need to override fetchYoujiaHistory to inject a fake curve (regression for back-filling an empty province)
 open class OilPriceNetwork {
 
     companion object {
         const val TIMEOUT_MS = 8000L
-        /** 实时价源（xxapi 主）——一次返回全国 31 省，含本轮 change */
+        /** Live price source (xxapi primary) — one response covers all 31 provinces, including this round's change */
         private const val XXAPI_URL = "https://v2.xxapi.cn/api/oilPrice"
-        /** 实时价源备份（ruseo，与 xxapi 同源镜像，字段名不同） */
+        /** Live source backup (ruseo, a same-source mirror of xxapi with different field names) */
         private const val RUSEO_URL = "https://api.ruseo.cn/api/oilprice"
-        /** 实测：不带该 UA 时部分节点返回空数组，省份编码错误也一样会静默空返回 */
+        /** Measured: without this UA some nodes return an empty array, and a wrong province code silently returns empty too */
         private const val LIVE_SOURCE_UA = "KOiL"
-        /** 节假日 CDN 单次上限：单次 8s 在弱网下会让首屏明显等待，故压到 4s */
+        /** Per-call limit for the holiday CDN: a single 8s call makes the first screen visibly wait on a weak network, so it is 4s */
         private const val CDN_TIMEOUT_MS = 4_000L
-        /** 发改委公告单页上限：分页抓取最多 11 页，8s/页在弱网下不可接受 */
+        /** Per-page limit for NDRC announcements: pagination fetches at most 11 pages, and 8s per page is unacceptable on a weak network */
         private const val NDRC_PAGE_TIMEOUT_MS = 6_000L
         val GRADE_LABELS = mapOf(
             "92" to "92号汽油",
@@ -92,7 +92,7 @@ open class OilPriceNetwork {
         KOiLHttpClient.create(TIMEOUT_MS, json = json)
     }
 
-    // ===== 主源：youjia.abapi.cn =====
+    // ===== Primary source: youjia.abapi.cn =====
 
     @Serializable
     private data class YoujiaChartResponse(
@@ -112,7 +112,7 @@ open class OilPriceNetwork {
                 OilPriceResponse(success = false, error = "接口返回数据不完整")
             } else {
                 val lastIdx = resp.dates.size - 1
-                // 主源曲线最后日期（可能是历史滞后日期）：规范化后返回，由 syncer 校验是否为今日
+                // The primary curve's last date (may be a stale historical date): normalized before returning, and the syncer checks whether it is today
                 val updateDate = OilPriceDateUtil.normalize(resp.dates[lastIdx])
                 val data = YOUJIA_GRADE_MAP.mapNotNull { (key, grade) ->
                     val prices = when (key) {
@@ -121,8 +121,8 @@ open class OilPriceNetwork {
                         "p98" -> resp.p98
                         else -> resp.p0
                     }
-                    // dates 与各油号数组不保证等长（98/0 号常短一截）。越界时只跳过该油号，
-                    // 不能让一个短数组把整次请求打成 success=false —— 那会连 92/95 一起丢。
+                    // dates and the per-grade arrays are not guaranteed to be the same length (98 and 0 are usually shorter). Out of bounds skips only that grade;
+                    // a short array must not turn the whole request into success=false — that would lose 92/95 as well.
                     val px = prices.getOrNull(lastIdx) ?: return@mapNotNull null
                     OilPriceInfo(
                         grade = grade,
@@ -147,7 +147,7 @@ open class OilPriceNetwork {
         }
     }
 
-    /** 主源一整年历史曲线点（range=year 实测 2026-10-24：约 220~222 点，覆盖近一年，含调价窗口跳跃） */
+    /** A whole year of history points from the primary source (range=year measured 2026-10-24: about 220–222 points covering nearly a year, including adjustment-window jumps) */
     data class YoujiaHistoryPoint(
         val date: String,
         val p92: Double?,
@@ -157,8 +157,8 @@ open class OilPriceNetwork {
     )
 
     /**
-     * 拉取主源一整年历史曲线：chart-data.php?province=X&range=year。
-     * 返回曲线点列表（date + 4 油号），失败/空返回 emptyList（由调用方决定是否重试/跳过）。
+     * Fetches a whole year of the primary curve: chart-data.php?province=X&range=year.
+     * Returns the curve points (date + 4 grades); emptyList on failure/empty (the caller decides whether to retry or skip).
      */
     open suspend fun fetchYoujiaHistory(province: String): List<YoujiaHistoryPoint> {
         val url = "https://youjia.abapi.cn/api/chart-data.php?province=${java.net.URLEncoder.encode(province, "UTF-8")}&range=year"
@@ -183,15 +183,15 @@ open class OilPriceNetwork {
         }
     }
 
-    // ===== 权威调价窗口日：国家发改委官网 xwfb 列表（当年 1-1 至今，含调价与搁浅） =====
-    // 实测（2026-10-24）：https://www.ndrc.gov.cn/xwdt/xwfb/ 列表页 + index_N.html 分页可回溯任意年份；
-    // 公告标题格式 "2026年10月15日国内成品油价格不作调整" / "2026年9月24日国家继续实施调控，成品油价格适当调整"，
-    // 年份+月日即权威调价窗口日。抓取失败返回 emptyList（由调用方降级为 abapi 原日期）。
+    // ===== Authoritative adjustment window days: NDRC website xwfb list (1 January this year to today, adjustments and stranded) =====
+    // Measured (2026-10-24): the https://www.ndrc.gov.cn/xwdt/xwfb/ list page plus index_N.html pagination reaches any past year;
+    // announcement titles read "<date> domestic refined-oil prices not adjusted" / "<date> the state continues regulation, refined-oil prices adjusted appropriately";
+    // year + month/day is the authoritative adjustment window day. A failed fetch returns emptyList (the caller degrades to abapi's original date).
     private val ndrcDateRegex = Regex("""title="(\d{4})年(\d{1,2})月(\d{1,2})日[^"]*成品油[^"]*""")
 
     /**
-     * 抓取发改委当年（1 月 1 日至今）的全部调价窗口日（yyyy-MM-dd 升序、去重，含搁浅窗口）。
-     * 翻页从首页到 index_N，直到某页无当年公告（已到上一年）即停；单页解析失败跳过继续，全部失败返回 emptyList。
+     * Fetches all of this year's (1 January to today) adjustment window days from NDRC (yyyy-MM-dd, ascending, de-duplicated, including stranded windows).
+     * Paginates from the first page through index_N until a page has no current-year announcement (previous year reached); a page parse failure is skipped and all failing returns emptyList.
      */
     suspend fun fetchNdrcAdjustDates(): List<String> {
         val today = AppClock.todayIn(CN_ZONE)
@@ -202,7 +202,7 @@ open class OilPriceNetwork {
             val url = if (page == 0) "https://www.ndrc.gov.cn/xwdt/xwfb/"
             else "https://www.ndrc.gov.cn/xwdt/xwfb/index_$page.html"
             val html = try {
-                // 单页 6s 上限：整条链路最坏情况曾到 11 页 × 8s，弱网首装首屏长时间空白
+                // 6s per page: the whole chain once reached 11 pages × 8s in the worst case, leaving the first screen blank for a long time on a weak network
                 withTimeoutOrNull(NDRC_PAGE_TIMEOUT_MS) { client.get(url).bodyAsText() } ?: break
             } catch (e: CancellationException) {
                 throw e
@@ -222,10 +222,10 @@ open class OilPriceNetwork {
                         dates.add(date)
                     }
                 } else if (y > year) {
-                    // 罕见：未来年份公告，忽略
+                    // Rare: an announcement for a future year, ignored
                 }
             }
-            // 当前页已无当年公告 → 已回溯到上一年，停止
+            // No current-year announcement left on this page → the previous year was reached, stop
             if (!anyCurrentYear) break
             page++
             delay(150)
@@ -233,27 +233,27 @@ open class OilPriceNetwork {
         return dates.toList()
     }
 
-    // ===== 节假日来源：chinese-days（jsDelivr CDN + npm，含调休补班） =====
-    // 实测（2026-10-24）：https://cdn.jsdelivr.net/npm/chinese-days/dist/years/{年}.json
-    // 返回 {"holidays":{日期:信息}, "workdays":{日期:信息}, "inLieuDays":{...}}；
-    // holidays=放假日，workdays=调休补班日（周末上班）。据此可按《石油价格管理办法》
-    // （每 10 个工作日、遇节假日顺延、调休补班算工作日）推算全年调价窗口日。
-    // jsDelivr CDN + npm 分发、GitHub Action 自动抓取国务院通知 → 稳定、长期维护、免 key。
+    // ===== Holiday source: chinese-days (jsDelivr CDN + npm, including make-up workdays) =====
+    // Measured (2026-10-24): https://cdn.jsdelivr.net/npm/chinese-days/dist/years/{year}.json
+    // Returns {"holidays":{date:info}, "workdays":{date:info}, "inLieuDays":{...}};
+    // holidays = days off, workdays = make-up workdays (weekend shifts). This supports projecting the yearly adjustment windows per the
+    // Measures for Petroleum Price Management (one window every 10 workdays, postponed at holidays, make-up workdays counted as workdays).
+    // jsDelivr CDN + npm distribution, a GitHub Action scraping State Council notices → stable, long maintained, key-free.
     @Serializable
     private data class ChineseDaysPayload(
         val holidays: Map<String, String> = emptyMap(),
         val workdays: Map<String, String> = emptyMap(),
     )
 
-    /** 当年节假日数据：放假日 + 调休补班日（日期集合 yyyy-MM-dd）。抓取失败返回空（调用方降级）。 */
+    /** This year's holiday data: days off + make-up workdays (date sets, yyyy-MM-dd). Empty on failure (the caller degrades). */
     data class ChinaHolidays(val holidayDates: Set<String>, val workdayDates: Set<String>) {
         companion object { val EMPTY = ChinaHolidays(emptySet(), emptySet()) }
     }
 
-    /** 拉取指定年份节假日+调休（chinese-days）；失败/无数据返回空（调用方降级用 abapi 原日期）。 */
+    /** Fetches holidays + make-up days for the given year (chinese-days); empty on failure/no data (the caller degrades to abapi's original date). */
     suspend fun fetchChinaHolidays(year: Int): ChinaHolidays {
-        // 多 CDN 回退：jsDelivr（实测部分网络 502）→ 国内 npmmirror → unpkg 兜底。
-        // 每个 CDN 单独 4s 上限：共用 8s 全局超时的话，弱网 3 年 × 3 源串行最坏 72s。
+        // Multi-CDN fallback: jsDelivr (measured 502 on some networks) → the domestic npmmirror → unpkg as last resort.
+        // 4s per CDN: with one shared 8s global timeout, 3 years × 3 sources serially could take 72s in the worst case on a weak network.
         val urls = listOf(
             "https://cdn.jsdelivr.net/npm/chinese-days/dist/years/$year.json",
             "https://registry.npmmirror.com/chinese-days/latest/files/dist/years/$year.json",
@@ -266,7 +266,7 @@ open class OilPriceNetwork {
                 if (payload.holidays.isEmpty() && payload.workdays.isEmpty()) continue
                 return ChinaHolidays(payload.holidays.keys, payload.workdays.keys)
             } catch (e: CancellationException) {
-                // 外层取消（离开页面/进程回收）必须上抛；超时由 withTimeoutOrNull 返回 null，不走这里
+                // An outer cancellation (page left / process reclaimed) must propagate; a timeout returns null from withTimeoutOrNull and does not come here
                 throw e
             } catch (e: Exception) {
                 continue
@@ -276,16 +276,16 @@ open class OilPriceNetwork {
     }
 
     /**
-     * 今日价抓取：实时源优先，历史曲线源兜底。两源角色不同（依据见 API_SOURCES.md）：
-     * - 今日价：xxapi（主）→ ruseo（同源镜像备）→ youjia（兜底，滞后 1~2 天）
-     * - 历史曲线 / 灌库：youjia `range=year`（唯一给全年曲线的源，延时已被窗口归并消化）
+     * Today's price fetch: live source first, historical curve source as fallback. The two roles differ (see API_SOURCES.md):
+     * - today's price: xxapi (primary) → ruseo (same-source mirror) → youjia (fallback, lags 1–2 days)
+     * - historical curve / seeding: youjia `range=year` (the only source with a full-year curve; its lag is absorbed by window normalization)
      *
-     * 今日价必须走实时源：youjia 滞后时会把日期推到当天却仍是旧价，核验就成了
-     * 「库内 = 采样 → 无变化 → 窗口次日 → 搁浅」（2026-11-13 实例：官方前一日 24 时降
-     * 645 元/吨，youjia 仍 8.91、xxapi 已 8.39 / change -0.52）。
+     * Today's price must come from a live source: when youjia lags it pushes the date to today but keeps the old price, and the check becomes
+     * "database = sample → no change → day after the window → stranded" (2026-11-13 case: the official price dropped 645 CNY/tonne at 24:00 the day before,
+     * youjia still showed 8.91 while xxapi already had 8.39 / change −0.52).
      *
-     * 返回 (primary, secondary)：primary 是能代表今日价的那个源；实时源全失败时降级为 youjia，
-     * 此时 [OilPriceInfo.change] 为 null，核验侧据此不下「搁浅」结论（见 OilPriceDbSyncer）。
+     * Returns (primary, secondary): primary is the source that can represent today's price; when every live source fails it degrades to youjia,
+     * where [OilPriceInfo.change] is null so the check never concludes "stranded" from it (see OilPriceDbSyncer).
      */
     suspend fun fetchBothSources(province: String): Pair<OilPriceResponse, OilPriceResponse> =
         coroutineScope {
@@ -298,7 +298,7 @@ open class OilPriceNetwork {
             if (live.success) live to history else history to live
         }
 
-    /** 实时价源 xxapi：一次返回全国 31 省 × 89/92/95/98/0，并带本轮 change */
+    /** Live source xxapi: one response covers 31 provinces × 89/92/95/98/0 with this round's change */
     open suspend fun fetchFromXxapi(province: String): OilPriceResponse = try {
         val body = client.get(XXAPI_URL) {
             header("User-Agent", LIVE_SOURCE_UA)
@@ -327,7 +327,7 @@ open class OilPriceNetwork {
         OilPriceResponse(success = false, province = province, error = e.message ?: "xxapi 源请求失败")
     }
 
-    /** 实时价源 ruseo（与 xxapi 同源镜像，字段名不同）：xxapi 失败时的备份 */
+    /** Live source ruseo (same-source mirror of xxapi, different field names): the backup when xxapi fails */
     open suspend fun fetchFromRuseo(province: String): OilPriceResponse = try {
         val body = client.get(RUSEO_URL) {
             header("User-Agent", LIVE_SOURCE_UA)
@@ -356,18 +356,18 @@ open class OilPriceNetwork {
         OilPriceResponse(success = false, province = province, error = e.message ?: "ruseo 源请求失败")
     }
 
-    /** 实时源单省原始行（装配前的中间形态） */
+    /** Raw row of one province from a live source (intermediate form before assembly) */
     private data class LiveRow(
         val date: String?,
         val rows: List<Pair<String, Pair<Double, Double?>>>,
     )
 
     /**
-     * 把一次全国响应装配成「该省 [OilPriceResponse] + 全部省份数据（[OilPriceResponse.siblings]）」。
+     * Assembles one nationwide response into "this province's [OilPriceResponse] + all provinces' data ([OilPriceResponse.siblings])".
      *
-     * [OilPriceResponse.siblings] 供 `OilPriceDbSyncer.reconcileLatestWindow` 做全国纠错：
-     * V1.1.13 的补搁浅把 31 省当天都写错了，只修默认省不够；而一次响应本来就含全国，
-     * 扩到全量不增加任何网络请求。
+     * [OilPriceResponse.siblings] feeds `OilPriceDbSyncer.reconcileLatestWindow` for the nationwide correction:
+     * the V1.1.13 stranded back-fill wrote all 31 provinces wrong for the day and fixing only the default province was not enough; one response already
+     * carries the whole country, so expanding to all of it costs no extra network requests.
      */
     private fun liveNationwide(
         province: String,
@@ -400,7 +400,7 @@ open class OilPriceNetwork {
         )
     }
 
-    /** 单省 4 个油号的 [OilPriceInfo] 装配（xxapi / ruseo 共用） */
+    /** Assembles [OilPriceInfo] for one province's 4 grades (shared by xxapi / ruseo) */
     private fun buildLiveRow(
         date: String?,
         source: String,
@@ -420,10 +420,10 @@ open class OilPriceNetwork {
         }
     }
 
-    // ===== 锚点备用源：ruseo / xxapi =====
-    // 实测（2026-10-26）：两源同源镜像（价格一致），date 均为最近窗口生效日
-    // （如 10-16 = 10-15 窗口 24 时生效）；故 date − 1 = 真实窗口日（含搁浅窗口）。
-    // 两源仅用于取锚点窗口日，历史曲线由 abapi（fetchYoujiaHistory）提供。
+    // ===== Anchor backup sources: ruseo / xxapi =====
+    // Measured (2026-10-26): both are mirrors of the same source (identical prices) and both dates are the latest window's effective date
+    // (e.g. 10-16 = the 10-15 window effective at 24:00); so date − 1 = the real window day (including stranded windows).
+    // Both are used only for the anchor window day; the historical curve comes from abapi (fetchYoujiaHistory).
 
     @Serializable
     private data class RuseoPriceItem(
@@ -474,9 +474,9 @@ open class OilPriceNetwork {
         val data: List<XxapiPriceItem> = emptyList(),
     )
 
-    /** 锚点窗口日：xxapi → ruseo（xxapi 优先，同源互备），
-     *  取最近窗口生效日（date）− 1 天；两者皆失败返回 null。
-     *  返回带来源标签（xxapi/ruseo），供设置页"多源一致性"展示。 */
+    /** Anchor window day: xxapi → ruseo (xxapi first, same-source backup),
+     *  taking the latest window effective date (date) − 1 day; null when both fail.
+     *  The result carries a source tag (xxapi/ruseo) for the settings page's "multi-source consistency" display. */
     suspend fun fetchAnchorWindowDate(): AnchorWindow? {
         val xxapiDate = runCatching {
             val body = client.get(XXAPI_URL) {
@@ -485,8 +485,8 @@ open class OilPriceNetwork {
             json.decodeFromString<XxapiResponse>(body).data
                 .firstOrNull { !it.date.isNullOrBlank() }?.date
         }.getOrNull()
-        // 日期格式无法解析时 toAnchorWindow 返回 null。此处不能直接 return，
-        // 否则会把「拿到日期但格式不认识」误当成「已得结果」，跳过 ruseo 备源白降一级。
+        // toAnchorWindow returns null when the date format cannot be parsed. It must not return directly here,
+        // otherwise "got a date but cannot read the format" would be mistaken for "already have a result" and ruseo skipped, degrading a level for nothing.
         if (xxapiDate != null) {
             xxapiDate.toAnchorWindow("xxapi")?.let { return it }
         }
@@ -503,13 +503,13 @@ open class OilPriceNetwork {
         return null
     }
 
-    /** 锚点窗口日 + 命中来源（功能3 多源一致性展示用） */
+    /** Anchor window day + hit source (used by feature 3's multi-source consistency display) */
     data class AnchorWindow(val date: String, val source: String)
 
     private fun String.toAnchorWindow(source: String): AnchorWindow? =
         runCatching { AnchorWindow(LocalDate.parse(this).minusDays(1).toString(), source) }.getOrNull()
 
-    // ================= 原油估算数据源（预测幅度兜底，apizero forecast 收费/不可用）=================
+    // ================= Crude-estimate data sources (fallback for the predicted magnitude; apizero forecast is paid/unavailable) =================
 
     @Serializable
     private data class EiaSeriesResponse(
@@ -532,17 +532,17 @@ open class OilPriceNetwork {
     private data class EiaError(val code: String? = null, val message: String? = null)
 
     /**
-     * EIA 官方布伦特现货日度价（RBRTE，美元/桶，交易日数据，含完整历史）。
-     * 返回 [KOiLEiaBrentSeries]：按日期升序（v2 的 `length` 条 + WPSR 增量最多 6 条按日期合并，
-     * 重叠以增量为准，故条数可能超过 `length`），外加源端发布日。
-     * 不做 `takeLast(length)` 截断：截掉的正是最老那几天，而基准窗口就落在最老端，
-     * 截一刀会让基准样本不足、整块预测消失。Key 无效/接口失败返回空点集。
+     * EIA official Brent spot daily price (RBRTE, USD/bbl, trading-day data, full history).
+     * Returns [KOiLEiaBrentSeries]: ascending by date (v2's `length` points + at most 6 WPSR incremental points merged by date,
+     * overlaps resolved by the increment, so the count may exceed `length`), plus the source's release date.
+     * No `takeLast(length)` truncation: that would cut exactly the oldest days, and the base window sits at the oldest end,
+     * so cutting once leaves too few base samples and the whole estimate disappears. An invalid key / failed call returns an empty point set.
      *
-     * 两条同源链路取并集：v2 API 拿历史（比 WPSR 价格表慢约 3 天），WPSR 价格表 JSON 补最近
-     * 6 个交易日（见 [KOiLEiaSpotTableParser]）。增量失败静默降级为纯 v2——功能不挂，
-     * 只是数据旧几天、没有发布日可显示。
+     * Two same-source channels are unioned: the v2 API provides history (about 3 days behind the WPSR price table) and the WPSR table JSON adds the latest
+     * 6 trading days (see [KOiLEiaSpotTableParser]). A failed increment degrades silently to pure v2 — nothing breaks,
+     * only the data is a few days old and there is no release date to show.
      */
-    // open：单测需要注入假 EIA 曲线（验证「EIA 汇率失败后腾讯路径不再重复同步取数」）
+    // open: unit tests inject a fake EIA curve (verifying "after an EIA FX failure the Tencent path does not fetch FX again")
     open suspend fun fetchEiaBrentDaily(apiKey: String, length: Int = 30): KOiLEiaBrentSeries {
         if (apiKey.isBlank()) return KOiLEiaBrentSeries(emptyList())
         val url = "https://api.eia.gov/v2/petroleum/pri/spt/data/" +
@@ -570,8 +570,8 @@ open class OilPriceNetwork {
         } catch (_: Exception) {
             emptyList()
         }
-        // v2 没拿到任何点就不补增量：只有 6 个点也过不了 MIN_EIA_POINTS，
-        // 反而会把「主源失败」伪装成「拿到了数据」
+        // If v2 returned no point at all the increment is not added: 6 points alone would not pass MIN_EIA_POINTS
+        // and would disguise "the primary source failed" as "data obtained"
         if (base.isEmpty()) return KOiLEiaBrentSeries(emptyList())
         val table = try {
             KOiLEiaSpotTableParser.parseWithMeta(client.get(KOiLEiaSpotTableParser.URL).bodyAsText())
@@ -580,10 +580,10 @@ open class OilPriceNetwork {
         } catch (_: Exception) {
             KOiLEiaSpotTableParser.EiaSpotTable(emptyList())
         }
-        // 发布日按**合并后**的最终点集再校验一次：增量自查只保证「发布日 ≥ 增量最后一天」，
-        // 若 v2 反而更新（增量到 11-06、v2 到 11-10、release_date 11-09），合并后会显示
-        // 「截至 11-10 · 源端 11-09 发布」——发布日早于数据日，正是本 PR 第三条不变量要挡的情况。
-        // 只丢 releaseDate，points 保留 v2 数据。
+        // The release date is validated again against the **merged** final point set: the increment's self-check only guarantees "release ≥ increment's last day",
+        // and if v2 is newer (increment to 11-06, v2 to 11-10, release_date 11-09) the merge would show
+        // "through 11-10 · source published 11-09" — a release earlier than the data, exactly what this PR's third invariant blocks.
+        // Only releaseDate is dropped, points keep the v2 data.
         val merged = KOiLEiaSpotTableParser.merge(base, table.points)
         return KOiLEiaBrentSeries(
             points = merged,
@@ -592,10 +592,10 @@ open class OilPriceNetwork {
     }
 
     /**
-     * 腾讯财经布伦特原油期货实时行情（qt.gtimg.cn，公开免 Key）：
-     * 返回 (现价, 昨收) 美元/桶；失败返回 null。
-     * 实测返回示例：v_hf_OIL="110.45,-1.12,110.39,110.40,110.98,109.22,15:46:57,111.70,110.85,0,3,4,2026-10-26,布伦特原油"
-     * 字段：index0=现价、index7=昨收（验证：现价110.45/涨跌幅-1.12% → 昨收=110.45/(1-0.0112)=111.70 ✓）
+     * Tencent Finance Brent crude futures live quote (qt.gtimg.cn, public, key-free):
+     * returns (last price, previous close) in USD/bbl; null on failure.
+     * Measured response example: v_hf_OIL="110.45,-1.12,110.39,110.40,110.98,109.22,15:46:57,111.70,110.85,0,3,4,2026-10-26,<product name>"
+     * Fields: index0 = last price, index7 = previous close (check: 110.45 / change −1.12% → previous close = 110.45/(1−0.0112) = 111.70 ✓)
      */
     open suspend fun fetchTencentBrent(): Pair<Double, Double>? {
         return try {
