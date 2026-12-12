@@ -400,7 +400,7 @@ private fun MonthSummaryBar(
         // 右列：共 X L / X km
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = stringResource(R.string.koil_md_oil_total, NumberFormat.fixed2(totalOil)),
+                text = stringResource(R.string.koil_md_oil_total, NumberFormat.fixedAtHundredth(totalOil)),
                 fontSize = KOiLType.Title,
                 fontWeight = FontWeight.SemiBold,
                 color = scheme.onSurface,

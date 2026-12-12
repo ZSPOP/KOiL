@@ -987,5 +987,5 @@ class AddViewModel(
  */
 internal fun perLiterPerTon(amountPerTon: Double, oilGrade: String): Double {
     val litersPerTon = if (oilGrade == "0") 1205.0 else 1316.0
-    return NumberFormat.round2(amountPerTon / litersPerTon)
+    return NumberFormat.roundToHundredth(amountPerTon / litersPerTon)
 }

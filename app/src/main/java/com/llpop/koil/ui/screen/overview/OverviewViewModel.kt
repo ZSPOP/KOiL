@@ -962,14 +962,14 @@ class OverviewViewModel(
         val abnormalCount = derived.count { it.consumptionStatus == ConsumptionStatus.HIGH || it.consumptionStatus == ConsumptionStatus.LOW }
         return SummaryStats(
             longTermAvg = longTermAvg,            totalCount = totalCount,
-            totalOilAmount = NumberFormat.round2(totalOilAmount),
-            totalActual = NumberFormat.round2(totalActual),
-            totalPayable = NumberFormat.round2(totalPayable),
-            totalDistance = NumberFormat.round2(totalDistance),
-            avgOilConsumption = avgOilConsumption?.let(NumberFormat::round2),
-            avgCostPerKm = avgCostPerKm?.let(NumberFormat::round2),
-            avgUnitPriceActual = avgUnitPriceActual?.let(NumberFormat::round2),
-            avgDistancePerReoil = avgDistancePerReoil?.let(NumberFormat::round2),
+            totalOilAmount = NumberFormat.roundToHundredth(totalOilAmount),
+            totalActual = NumberFormat.roundToHundredth(totalActual),
+            totalPayable = NumberFormat.roundToHundredth(totalPayable),
+            totalDistance = NumberFormat.roundToHundredth(totalDistance),
+            avgOilConsumption = avgOilConsumption?.let(NumberFormat::roundToHundredth),
+            avgCostPerKm = avgCostPerKm?.let(NumberFormat::roundToHundredth),
+            avgUnitPriceActual = avgUnitPriceActual?.let(NumberFormat::roundToHundredth),
+            avgDistancePerReoil = avgDistancePerReoil?.let(NumberFormat::roundToHundredth),
             abnormalCount = abnormalCount,
         )
     }

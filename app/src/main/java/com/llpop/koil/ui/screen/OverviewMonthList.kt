@@ -232,7 +232,7 @@ internal fun monthSummaryText(records: List<RecordWithDerived>): String {
         records.size,
         records.size,
         NumberFormat.moneyGrouped(totalAmount),
-        NumberFormat.fixed2(totalOil),
+        NumberFormat.fixedAtHundredth(totalOil),
     )
 }
 

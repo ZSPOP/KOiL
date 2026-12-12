@@ -62,13 +62,13 @@ object NumberFormat {
     /** 显示口径下是否为零（= 不该显示涨跌/省多花）。 */
     fun isZeroAtDisplay(v: Double): Boolean = signumAtDisplay(v) == 0
 
-    /** 固定 2 位小数（不剪尾零）：用于卡片内需要位数对齐的度量（油耗 5.80、油价 8.10） */
-    fun fixed2(v: Double): String = fixed(v, 2)
+    /** 固定在百分位（两位小数、不剪尾零）：用于卡片内需要位数对齐的度量（油耗 5.80、油价 8.10） */
+    fun fixedAtHundredth(v: Double): String = fixed(v, 2)
 
     /**
-     * 十进制四舍五入到 2 位，**返回值**：计算层派生值（油耗、每公里成本、单价等）落库/落结构前用。
+     * 十进制四舍五入到百分位（两位小数），**返回值**：计算层派生值（油耗、每公里成本、单价等）落库/落结构前用。
      *
-     * 与 [fixed2] / [money] 共用同一套舍入（`BigDecimal.valueOf` 的十进制语义 + HALF_UP），
+     * 与 [fixedAtHundredth] / [money] 共用同一套舍入（`BigDecimal.valueOf` 的十进制语义 + HALF_UP），
      * 而不是先按浮点 `floor(x+0.5)` 舍一遍、显示层再按 HALF_UP 舍第二遍——两套口径在
      * 半分边界上会分叉：`1.005` 浮点式得 1.00（`1.005*100 = 100.4999…`，半分被吞），
      * `-0.005` 浮点式得 0.00（朝零舍），而用户心算与涨跌判定都按 1.01 / -0.01 走。
@@ -76,7 +76,7 @@ object NumberFormat {
      *
      * 非有限值原样透传（上游 NaN 不该静默变 0）；零值统一正零，避免 -0.00 流到下游。
      */
-    fun round2(v: Double): Double = scaled(v, 2)?.toDouble() ?: v
+    fun roundToHundredth(v: Double): Double = scaled(v, 2)?.toDouble() ?: v
 
     /** 百分比：最多 1 位小数，剪尾零，整数不带小数点（20.0 → 20，20.55 → 20.6） */
     fun pct(v: Double): String = trimmed(v, 1)

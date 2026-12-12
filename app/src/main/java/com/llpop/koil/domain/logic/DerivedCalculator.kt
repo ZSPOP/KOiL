@@ -173,18 +173,18 @@ object DerivedCalculator {
                     record = r,
                     distance = distance,
                     oilDays = oilDays,
-                    unitPricePayable = unitPricePayable?.let(NumberFormat::round2),
-                    unitPriceActual = unitPriceActual?.let(NumberFormat::round2),
-                    oilConsumption = oilConsumption?.let(NumberFormat::round2),
-                    costPerKm = costPerKm?.let(NumberFormat::round2),
+                    unitPricePayable = unitPricePayable?.let(NumberFormat::roundToHundredth),
+                    unitPriceActual = unitPriceActual?.let(NumberFormat::roundToHundredth),
+                    oilConsumption = oilConsumption?.let(NumberFormat::roundToHundredth),
+                    costPerKm = costPerKm?.let(NumberFormat::roundToHundredth),
                     consumptionStatus = status,
                     spanDistance = spanDistance,
                     spanOil = spanOilOut,
                     spanActual = spanActualOut,
                     shortInterval = shortInterval,
                     pendingCount = pendingCount,
-                    pendingOil = pendingOil?.let(NumberFormat::round2),
-                    pendingActual = pendingActual?.let(NumberFormat::round2),
+                    pendingOil = pendingOil?.let(NumberFormat::roundToHundredth),
+                    pendingActual = pendingActual?.let(NumberFormat::roundToHundredth),
                     distanceAnomaly = anomaly,
                 )
             )
@@ -233,7 +233,7 @@ object DerivedCalculator {
         return result
     }
 
-    // 派生值的 2 位舍入统一走 NumberFormat.round2（与显示口径同一套 HALF_UP），不再本地实现。
+    // 派生值的 2 位舍入统一走 NumberFormat.roundToHundredth（与显示口径同一套 HALF_UP），不再本地实现。
 
     /** 供 UI/导出复用的日期差（天）；非法日期返回 null */
     fun daysBetween(from: String, to: String): Long? = runCatching {
