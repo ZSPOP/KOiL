@@ -6,14 +6,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
- * 派生油耗状态（不落库，查询时计算）。
- * - HIGH/NORMAL/LOW：已闭合满箱区间，按区间均值上下浮动判定；
- * - PENDING：已有满箱锚点、待下次加满后结算（半箱记录 / 区间里程非正的满箱记录）；
- * - NO_BASE：尚无满箱锚点（锚点之前的半箱记录 / 首个满箱记录本身）。
+ * Derived fuel-consumption state (not persisted, computed at query time).
+ * - HIGH/NORMAL/LOW: a closed full-tank interval, judged by how far the interval average swings up or down;
+ * - PENDING: a full-tank anchor exists and settlement waits for the next fill-up (half-tank records / full-tank records with a non-positive interval distance);
+ * - NO_BASE: no full-tank anchor yet (half-tank records before the anchor / the first full-tank record itself).
  */
 enum class ConsumptionStatus { HIGH, NORMAL, LOW, PENDING, NO_BASE }
 
-/** 单条记录的派生字段（不落库，查询时计算） */
+/** Derived fields of a single record (not persisted, computed at query time) */
 data class RecordWithDerived(
     val record: KOiLRecordEntity,
     val distance: Double? = null,
@@ -24,74 +24,74 @@ data class RecordWithDerived(
     val costPerKm: Double? = null,
     val consumptionStatus: ConsumptionStatus = ConsumptionStatus.NORMAL,
     val deviationPct: Double = 0.0,
-    /** 里程段为负（里程表回拨/录错）——这是数据异常，不等于"短途不走油耗" */
+    /** The mileage segment is negative (odometer rollback / typo) — this is a data anomaly, not "short trip, no consumption" */
     val distanceAnomaly: Boolean = false,
-    /** 本条满箱结算的满箱区间里程（锚点里程 → 本条里程）；与 [spanOil]/[spanActual] 成对出现 */
+    /** Mileage of the full-tank interval settled by this record (anchor mileage → this record's mileage); always paired with [spanOil]/[spanActual] */
     val spanDistance: Double? = null,
-    /** 满箱区间内累计加油量（含本条，L）；供总账加权与展开明细 */
+    /** Fuel added across the full-tank interval (including this record, L); feeds the ledger weighting and the expanded detail */
     val spanOil: Double? = null,
-    /** 满箱区间内累计实付金额（含本条，元）；供总账加权 */
+    /** Amount actually paid across the full-tank interval (including this record, CNY); feeds the ledger weighting */
     val spanActual: Double? = null,
-    /** 满箱区间 < [MIN_DISTANCE]（短途）：单条数字失真风险大，标"短途参考"并隐藏出趋势；总账仍计入 */
+    /** The full-tank interval is < [MIN_DISTANCE] (short trip): a single figure is easy to distort, so it is marked "short-trip reference" and hidden from trends; the ledger still counts it */
     val shortInterval: Boolean = false,
-    /** 待结算累计：自锚点以来记录条数（含本条）；与 [pendingOil]/[pendingActual] 成对出现（无锚点时为 0/null） */
+    /** Pending totals: number of records since the anchor (including this one); paired with [pendingOil]/[pendingActual] (0/null when there is no anchor) */
     val pendingCount: Int = 0,
-    /** 待结算累计加油量（L）；无锚点的半箱记录不累计（上次满油时间未知），保持 null */
+    /** Pending accumulated fuel (L); a half-tank record without an anchor does not accumulate (the last full-up time is unknown), so it stays null */
     val pendingOil: Double? = null,
-    /** 待结算累计实付金额（元） */
+    /** Pending accumulated amount paid (CNY) */
     val pendingActual: Double? = null,
     /**
-     * 本条待结算记录最终被哪条满箱结算吸收（该满箱记录的日期，ISO）；null = 后面还没有满箱，
-     * 仍在等待。它与 [settledConsumption] 成对出现，用途只是说明「它去了哪里」——
-     * 那一段的油量与里程不属于本条单独所有，所以本条始终不产出自己的油耗数字。
+     * Which full-tank settlement finally absorbs this pending record (that settlement's date, ISO); null = no full tank afterwards yet,
+     * still waiting. It is paired with [settledConsumption] and serves one purpose: to say "where it went" —
+     * the fuel and mileage of that interval are not this record's alone, so this record never produces a consumption figure of its own.
      */
     val settledByDate: String? = null,
-    /** 吸收它的那段满箱区间的油耗（L/100km），即该满箱记录结算出的数字 */
+    /** Consumption of the full-tank interval that absorbs it (L/100km), i.e. the figure that full-tank record settled */
     val settledConsumption: Double? = null,
     /**
-     * 吸收它的那段是短途（< [MIN_DISTANCE]）：数字仍成立但单条失真风险大，满箱那条卡片会标
-     * 「短途参考」，这里同样要标——否则并入文案会让人以为这是个可信的段值。
+     * The absorbing interval is a short trip (< [MIN_DISTANCE]): the figure still holds but a single record distorts easily, and the full-tank
+     * card carries the "short-trip reference" label — it must be labelled here too, otherwise the merged copy makes it look like a trustworthy interval value.
      */
     val settledShortInterval: Boolean = false,
 )
 
 /**
- * 加油记录派生数据统一计算器：总览页 / CSV 导出 / 备份派生共用同一口径，避免三处漂移。
- * 入参允许任意顺序，内部统一归一到 (reoilDate, id) 升序（否则同日多条会被算成负里程，
- * 见 [inChronologicalOrder]）。
+ * Unified derived-data calculator for fuel records: the overview page / CSV export / backup derivation share one policy so the three never drift.
+ * Input may arrive in any order; internally everything is normalized to ascending (reoilDate, id) (otherwise several records on the same day
+ * are computed as negative mileage, see [inChronologicalOrder]).
  *
- * 满箱锚点算法：油耗只在「满箱 → 满箱」区间结算。锚点 = 最近一次加满（跳枪，与加油量无关），
- * 锚点自身油量属上一区间、不参与累计；本条加满时闭合：里程 = 本条 − 锚点，油量 = 锚点之后
- * 所有记录加油量之和（含本条）。两端都满箱 ⇒ 区间内加的油必然烧掉，与中间半箱比例无关。
- * 半箱只累计油量/金额、不产出（PENDING）。满箱且区间 > 0 闭合结算 —— 短途（< [MIN_DISTANCE]）
- * 同样产出并计入总账（所以 Σ油/Σ里程 严格等于总油/总里程），只是标
- * [RecordWithDerived.shortInterval] 让 UI 标「短途参考」、隐藏趋势。满箱但区间 ≤ 0（同点加油/
- * 里程表回拨）不产出、锚点不动、累计保留 —— 保留累计是唯一能保持总账精确的选项。
- * 历史数据 isFullTank 缺省 true ⇒ 全部记录都是锚点 ⇒ 退化为「逐段结算」，与升级前口径一致。
+ * Full-tank anchor algorithm: consumption is settled only over "full tank → full tank" intervals. The anchor is the latest fill-up (nozzle click-off, independent of the amount);
+ * the anchor's own fuel belongs to the previous interval and is not accumulated. Filling up closes the interval: mileage = this record − anchor, fuel = the sum of
+ * all records after the anchor, including this one. Both ends full ⇒ the fuel added inside the interval must have been burned, regardless of the half-tank ratios in between.
+ * A half tank only accumulates fuel/amount and produces nothing (PENDING). A full tank with interval > 0 closes and settles — a short trip (< [MIN_DISTANCE])
+ * produces and counts toward the ledger as well (so Σfuel/Σmileage strictly equals total fuel/total mileage); it is only flagged
+ * [RecordWithDerived.shortInterval] so the UI marks it "short-trip reference" and hides it from trends. A full tank with interval ≤ 0 (refuel at the same point /
+ * odometer rollback) produces nothing, keeps the anchor and keeps the pending totals — keeping them is the only option that keeps the ledger exact.
+ * Historical data defaults isFullTank to true ⇒ every record is an anchor ⇒ degrades to "segment-by-segment settlement", the same policy as before the upgrade.
  *
- * 实现要点：负里程段单独标 [RecordWithDerived.distanceAnomaly]，与待结算/短途区分；
- * 同日多条记录的日期解析做记忆化，避免大表重复 parse 同一日期。
+ * Implementation notes: a negative mileage segment is flagged separately via [RecordWithDerived.distanceAnomaly] and kept apart from pending/short-trip;
+ * date parsing for several records on the same day is memoized so a large table does not re-parse the same date over and over.
  */
 object DerivedCalculator {
-    /** 满箱区间里程低于该值（km）时，单条数字标"短途参考"（总账仍计入，见 shortInterval） */
+    /** When a full-tank interval is shorter than this (km), the single figure is marked "short-trip reference" (the ledger still counts it, see shortInterval) */
     const val MIN_DISTANCE = 100.0
 
-    // 用 ISO_LOCAL_DATE（严格解析）——ofPattern 默认 SMART 会把 2026-02-30 静默纠正成 02-28，
-    // 脏日期本该被识别为异常，不该被"猜"成一个合法日期。
+    // ISO_LOCAL_DATE (strict parsing) — ofPattern defaults to SMART, which silently corrects 2026-02-30 to 02-28;
+    // a dirty date should be recognized as an anomaly, not "guessed" into a legal date.
     private val dateFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
     fun compute(sorted: List<KOiLRecordEntity>, abnormalPct: Double): List<RecordWithDerived> {
-        // 防御性归一：DAO 的 observeAll 是 DESC、getRange 只按日期排，导入顺序更是任意；
-        // 里程段由相邻记录决定，顺序错了就是错的油耗，所以在这里兜最后一次。
+        // Defensive normalization: the DAO's observeAll is DESC, getRange sorts by date only, and import order is arbitrary;
+        // the mileage segment depends on neighbouring records, so a wrong order is a wrong consumption figure — this is the last guard for it.
         val ordered = sorted.inChronologicalOrder()
         val result = ArrayList<RecordWithDerived>(ordered.size)
         val epochDays = HashMap<String, Long>(minOf(ordered.size, 1024))
-        // 非法日期用哨兵值缓存，避免同一脏日期反复走异常分支
+        // Illegal dates are cached behind a sentinel so the same dirty date does not re-enter the exception branch
         fun epochDay(date: String): Long = epochDays.getOrPut(date) {
             runCatching { LocalDate.parse(date, dateFormatter).toEpochDay() }.getOrDefault(Long.MIN_VALUE)
         }
 
-        // 满箱锚点状态：anchorMileage 为 null 表示还没有可用锚点（首条之前 / 从未加满）
+        // Full-tank anchor state: a null anchorMileage means no usable anchor yet (before the first record / never filled up)
         var anchorMileage: Double? = null
         var spanOilAcc = 0.0
         var spanActualAcc = 0.0
@@ -122,8 +122,8 @@ object DerivedCalculator {
             var pendingActual: Double? = null
 
             if (anchorMileage == null) {
-                // 尚无锚点：首个满箱记录成为锚点（UI 提示"已建立满油基准"）；
-                // 半箱记录不累计——上次满箱时间未知，区间基线不存在（UI 提示"暂无满油基准"）。
+                // No anchor yet: the first full-tank record becomes the anchor (the UI says "full-tank baseline established");
+                // half-tank records do not accumulate — the last full-up time is unknown, so no interval baseline exists (the UI says "no full-tank baseline yet").
                 if (r.isFullTank) {
                     anchorMileage = r.mileage
                     spanOilAcc = 0.0
@@ -136,7 +136,7 @@ object DerivedCalculator {
                 spanActualAcc += r.actualAmount
                 anchorCount++
                 if (!r.isFullTank) {
-                    // 半箱：不产出，锚点不动，油量/金额继续累计到下次满箱
+                    // Half tank: produces nothing, the anchor stays, fuel/amount keep accumulating until the next full tank
                     status = ConsumptionStatus.PENDING
                     pendingCount = anchorCount
                     pendingOil = spanOilAcc
@@ -144,7 +144,7 @@ object DerivedCalculator {
                 } else {
                     val span = r.mileage - anchorMileage
                     when {
-                        // 满箱 + 区间有里程 → 闭合结算（短途也结算，标 shortInterval），本条成为新锚点
+                        // Full tank with a positive interval distance → close and settle (short trips settle as well, flagged shortInterval); this record becomes the new anchor
                         span > 0.0 -> {
                             oilConsumption = spanOilAcc / span * 100
                             costPerKm = spanActualAcc / span
@@ -157,8 +157,8 @@ object DerivedCalculator {
                             spanActualAcc = 0.0
                             anchorCount = 0
                         }
-                        // 满箱 + 零/负区间（同点加油/里程表回拨）：数据异常，
-                        // 锚点不动、累计保留，等下一条正常里程的满箱记录对整个区间结算
+                        // Full tank with a zero/negative interval (refuel at the same point / odometer rollback): a data anomaly,
+                        // the anchor stays, the pending totals are kept, and settlement waits for the next full-tank record with a normal distance
                         else -> {
                             status = ConsumptionStatus.PENDING
                             pendingCount = anchorCount
@@ -191,9 +191,9 @@ object DerivedCalculator {
             )
             prev = r
         }
-        // 异常判定只取正常闭合区间（!shortInterval）：短途单条数字失真大，
-        // 不参与均值/HIGH/LOW/异常计数/着色，保持 NORMAL + deviationPct=0（"短途参考"仅作展示）；
-        // 总账不受影响——总账由 span* 字段按 Σ油/Σ里程 加权，短途照常计入。
+        // Anomaly detection only uses normally closed intervals (!shortInterval): a short trip's single figure distorts easily,
+        // so it stays out of the average/HIGH/LOW/anomaly counts/colouring and keeps NORMAL + deviationPct=0 ("short-trip reference" is display-only);
+        // the ledger is unaffected — it weights the span* fields as Σfuel/Σmileage, and short trips count as usual.
         val validConsumptions = result.filter { !it.shortInterval }.mapNotNull { it.oilConsumption }
         if (validConsumptions.isNotEmpty()) {
             val avg = validConsumptions.average()
@@ -201,7 +201,7 @@ object DerivedCalculator {
             val low = avg * (1 - abnormalPct / 100.0)
             for (i in result.indices) {
                 val d = result[i]
-                if (d.oilConsumption == null || d.shortInterval) continue // PENDING/NO_BASE/短途保持默认
+                if (d.oilConsumption == null || d.shortInterval) continue // PENDING/NO_BASE/short trip keep the defaults
                 val status = when {
                     d.oilConsumption > high -> ConsumptionStatus.HIGH
                     d.oilConsumption < low -> ConsumptionStatus.LOW
@@ -211,9 +211,9 @@ object DerivedCalculator {
                 result[i] = d.copy(consumptionStatus = status, deviationPct = dev)
             }
         }
-        // 回填待结算的「去向」：反向扫一遍，给每条 PENDING 记录找它后面第一条真正闭合结算的
-        // 满箱，记下那条的日期与它算出的段油耗。半箱的油量是并进那一段结算的，本条自己始终不
-        // 出数字——列表要说的是「已并入哪天哪段」，而不是把同一段油耗在两条记录上各挂一次。
+        // Backfill the "destination" of pending records: sweep backwards and, for every PENDING record, find the first full tank
+        // after it that actually closed and settled, recording that date and the interval consumption it produced. A half tank's fuel is merged into that
+        // settlement, so this record never shows a figure itself — the list should say "merged into which day and interval", not attach the same interval consumption to two rows.
         var settleDate: String? = null
         var settleConsumption: Double? = null
         var settleShort = false
@@ -234,9 +234,9 @@ object DerivedCalculator {
         return result
     }
 
-    // 派生值的 2 位舍入统一走 NumberFormat.roundToHundredth（与显示口径同一套 HALF_UP），不再本地实现。
+    // Derived values round to 2 places through NumberFormat.roundToHundredth (the same HALF_UP policy as display); no local implementation.
 
-    /** 供 UI/导出复用的日期差（天）；非法日期返回 null */
+    /** Day difference between dates for UI/export reuse; an illegal date returns null */
     fun daysBetween(from: String, to: String): Long? = runCatching {
         ChronoUnit.DAYS.between(LocalDate.parse(from, dateFormatter), LocalDate.parse(to, dateFormatter))
     }.getOrNull()

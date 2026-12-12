@@ -1,14 +1,14 @@
 package com.llpop.koil.domain.logic
 
 /**
- * 构建「每条记录 → 它正序上一条」的映射，供环比与相邻区间使用。
+ * Builds the map "each record → its previous record in chronological order" for month-over-month and neighbouring-interval use.
  *
- * 数据页与月度明细页都要这份口径，之前各写一遍；
- * 两处唯一差别是月度明细截的是整表的一段，本月第一条的「上一条」落在上月最后一条，
- * 所以留一个 [previousBeforeFirst] 显式传进来，其余逻辑共用。
+ * The data page and the monthly detail page both need this policy and used to implement it separately;
+ * their only difference is that the monthly detail cuts one slice out of the full table, so the first record of the month has its previous record in last month's last record,
+ * hence [previousBeforeFirst] is passed in explicitly while the rest of the logic is shared.
  *
- * @param recordsDesc 倒序（新 → 旧）记录，与两个页面拿到的列表顺序一致。
- * @param previousBeforeFirst 首条记录的前一条；整表重建时传 null（首条没有前值）。
+ * @param recordsDesc Records in descending order (new → old), matching the list order both pages receive.
+ * @param previousBeforeFirst The record before the first one; pass null when rebuilding the full table (the first record has no previous value).
  */
 fun buildPrevRecordMap(
     recordsDesc: List<RecordWithDerived>,
