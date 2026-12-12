@@ -62,11 +62,11 @@ class BackupCodecV2Test {
     @Test
     fun `v1 快照没有 deleted 时读作空集`() {
         // 手写 v1：只有 records，没有 deleted 键
-        val v1 = """
+        val legacySnapshotJson = """
             {"version":1,"records":[{"date":"2026-10-01","mileage":900,"oilAmount":40,
             "payableAmount":300,"actualAmount":300}]}
         """.trimIndent()
-        val parsed = BackupCodec.parse(v1)
+        val parsed = BackupCodec.parse(legacySnapshotJson)
 
         assertEquals(1, parsed.version)
         assertTrue(parsed.deleted.isEmpty())

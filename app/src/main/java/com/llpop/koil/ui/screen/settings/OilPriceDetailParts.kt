@@ -288,10 +288,10 @@ internal fun PriceTrendCanvas(items: List<PriceAdjustItem>, modifier: Modifier =
                     }
 
                     val hairline = 1.dp.toPx()
-                    val dot3 = 3.dp.toPx()
-                    val dot4 = 4.dp.toPx()
-                    val dot5 = 5.dp.toPx()
-                    val dot2 = 2.dp.toPx()
+                    val startEndpointRadius = 3.dp.toPx()
+                    val endEndpointRadius = 4.dp.toPx()
+                    val selectedPointRadius = 5.dp.toPx()
+                    val innerPointRadius = 2.dp.toPx()
 
                     onDrawBehind {
                         for ((y, text) in gridYs) {
@@ -309,8 +309,8 @@ internal fun PriceTrendCanvas(items: List<PriceAdjustItem>, modifier: Modifier =
                         // 折线
                         drawPath(path = linePath, color = lineColor, style = lineStroke)
                         // 端点圆点
-                        drawCircle(color = lineColor, radius = dot3, center = Offset(xAt(0), yAt(prices.first())))
-                        drawCircle(color = lineColor, radius = dot4, center = Offset(xAt(n - 1), yAt(prices.last())))
+                        drawCircle(color = lineColor, radius = startEndpointRadius, center = Offset(xAt(0), yAt(prices.first())))
+                        drawCircle(color = lineColor, radius = endEndpointRadius, center = Offset(xAt(n - 1), yAt(prices.last())))
 
                         // 选中点：竖虚线 + 放大圆点 + 气泡（日期 + 价格）
                         val sel = selectedIndex
@@ -323,8 +323,8 @@ internal fun PriceTrendCanvas(items: List<PriceAdjustItem>, modifier: Modifier =
                                 end = Offset(sx, size.height - padB),
                                 strokeWidth = hairline,
                             )
-                            drawCircle(color = lineColor, radius = dot5, center = Offset(sx, sy))
-                            drawCircle(color = dotInnerColor, radius = dot2, center = Offset(sx, sy))
+                            drawCircle(color = lineColor, radius = selectedPointRadius, center = Offset(sx, sy))
+                            drawCircle(color = dotInnerColor, radius = innerPointRadius, center = Offset(sx, sy))
 
                             val bubbleText = "${items[sel].label}  ¥${NumberFormat.measure(items[sel].price)}"
                             val textW = bubblePaint.measureText(bubbleText)

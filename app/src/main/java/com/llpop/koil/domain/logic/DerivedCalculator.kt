@@ -101,9 +101,10 @@ object DerivedCalculator {
         for (r in ordered) {
             val distance = prev?.let { r.mileage - it.mileage }
             val oilDays = prev?.let { p ->
-                val d1 = epochDay(r.reoilDate)
-                val d0 = epochDay(p.reoilDate)
-                if (d1 == Long.MIN_VALUE || d0 == Long.MIN_VALUE) null else d1 - d0
+                val currentEpochDay = epochDay(r.reoilDate)
+                val previousEpochDay = epochDay(p.reoilDate)
+                if (currentEpochDay == Long.MIN_VALUE || previousEpochDay == Long.MIN_VALUE) null
+                else currentEpochDay - previousEpochDay
             }
             val unitPricePayable = if (r.oilAmount > 0) r.payableAmount / r.oilAmount else null
             val unitPriceActual = if (r.oilAmount > 0) r.actualAmount / r.oilAmount else null

@@ -53,7 +53,7 @@ fun BgEffectBackground(
 
         LaunchedEffect(dynamicBackground, preset) {
             if (!dynamicBackground) return@LaunchedEffect
-            val animatesColors = preset.colors1 !== preset.colors2 || preset.colors2 !== preset.colors3
+            val animatesColors = preset.colorsStart !== preset.colorsMiddle || preset.colorsMiddle !== preset.colorsEnd
             if (!animatesColors) return@LaunchedEffect
 
             var targetStage = floor(colorStage.value) + 1f

@@ -311,10 +311,8 @@ internal class OilPriceSeeder(
             // 幂等键：省|油号|生效日（重灌/补灌重复触发时不重复插入）；mutable：变化点覆盖搁浅时移除键
             val existing = priceDao.keysForProvince(province).toMutableSet()
             val entities = mutableListOf<KOiLPriceEntity>()
-            var last92: Double? = null
-            var last95: Double? = null
-            var last98: Double? = null
-            var last0: Double? = null
+            // 每个油号上一次见到的价格：键是油号（92/95/98/0），首次见到也要写一条
+            val lastPriceByGrade = mutableMapOf<String, Double>()
             points.forEach { pt ->
                 if (pt.date.isBlank()) return@forEach
                 // 只保留当年 1-1 至今（用户口径：首拉当年调价记录）
@@ -323,7 +321,7 @@ internal class OilPriceSeeder(
                 // 写入闸：生效日 > 今天（窗口日当天数据源若提前放次日新价）一律跳过，
                 // 等次日归并自然写入——库里永不出现"未来生效"记录
                 if (eff > today) return@forEach
-                pt.p92?.let { v -> if (last92 == null || kotlin.math.abs(v - last92!!) > 1e-9) {
+                pt.p92?.let { v -> if (lastPriceByGrade["92"] == null || kotlin.math.abs(v - lastPriceByGrade["92"]!!) > 1e-9) {
                     val key = "$province|92号汽油|$eff"
                     if (key !in existing) entities.add(KOiLPriceEntity(province, "92号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false))
                     else {
@@ -332,34 +330,34 @@ internal class OilPriceSeeder(
                         val row = priceDao.getPrice(province, "92号汽油", eff)
                         if (row != null && row.isStranded) { priceDao.deleteByKey(province, "92号汽油", eff); existing.remove(key); entities.add(KOiLPriceEntity(province, "92号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false)) }
                     }
-                    last92 = v
+                    lastPriceByGrade["92"] = v
                 } }
-                pt.p95?.let { v -> if (last95 == null || kotlin.math.abs(v - last95!!) > 1e-9) {
+                pt.p95?.let { v -> if (lastPriceByGrade["95"] == null || kotlin.math.abs(v - lastPriceByGrade["95"]!!) > 1e-9) {
                     val key = "$province|95号汽油|$eff"
                     if (key !in existing) entities.add(KOiLPriceEntity(province, "95号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false))
                     else {
                         val row = priceDao.getPrice(province, "95号汽油", eff)
                         if (row != null && row.isStranded) { priceDao.deleteByKey(province, "95号汽油", eff); existing.remove(key); entities.add(KOiLPriceEntity(province, "95号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false)) }
                     }
-                    last95 = v
+                    lastPriceByGrade["95"] = v
                 } }
-                pt.p98?.let { v -> if (last98 == null || kotlin.math.abs(v - last98!!) > 1e-9) {
+                pt.p98?.let { v -> if (lastPriceByGrade["98"] == null || kotlin.math.abs(v - lastPriceByGrade["98"]!!) > 1e-9) {
                     val key = "$province|98号汽油|$eff"
                     if (key !in existing) entities.add(KOiLPriceEntity(province, "98号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false))
                     else {
                         val row = priceDao.getPrice(province, "98号汽油", eff)
                         if (row != null && row.isStranded) { priceDao.deleteByKey(province, "98号汽油", eff); existing.remove(key); entities.add(KOiLPriceEntity(province, "98号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false)) }
                     }
-                    last98 = v
+                    lastPriceByGrade["98"] = v
                 } }
-                pt.p0?.let { v -> if (last0 == null || kotlin.math.abs(v - last0!!) > 1e-9) {
+                pt.p0?.let { v -> if (lastPriceByGrade["0"] == null || kotlin.math.abs(v - lastPriceByGrade["0"]!!) > 1e-9) {
                     val key = "$province|0号柴油|$eff"
                     if (key !in existing) entities.add(KOiLPriceEntity(province, "0号柴油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false))
                     else {
                         val row = priceDao.getPrice(province, "0号柴油", eff)
                         if (row != null && row.isStranded) { priceDao.deleteByKey(province, "0号柴油", eff); existing.remove(key); entities.add(KOiLPriceEntity(province, "0号柴油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false)) }
                     }
-                    last0 = v
+                    lastPriceByGrade["0"] = v
                 } }
             }
             // —— 补搁浅窗口（搁浅入库）——

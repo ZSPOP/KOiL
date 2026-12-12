@@ -77,9 +77,9 @@ class PerfBenchmarkTest {
     }
 
     private fun ms(block: () -> Unit): Double {
-        val t0 = System.nanoTime()
+        val startNanos = System.nanoTime()
         block()
-        return (System.nanoTime() - t0) / 1_000_000.0
+        return (System.nanoTime() - startNanos) / 1_000_000.0
     }
 
     private fun report(line: String) {
