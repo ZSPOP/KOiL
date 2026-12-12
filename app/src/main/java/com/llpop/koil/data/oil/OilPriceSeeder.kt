@@ -18,16 +18,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 油价库灌库器（从 OilPriceDbSyncer 拆出，行为不变）：`initPriceDb` 首拉当前省一整年曲线
- * （仅库空时）、`seedRemainingProvinces` 31 省幂等补灌（4 路并行 + 失败省单独记账）、
- * `runSeedRetryLoop` / `resumeSeedingIfNeeded` 启动与回前台的兜底重试。
+ * Price-database seeder (split out of OilPriceDbSyncer, behaviour unchanged): `initPriceDb` first-fetches the current province's whole-year curve
+ * (only when the database is empty), `seedRemainingProvinces` idempotently back-fills 31 provinces (4 in parallel + failures recorded per province),
+ * and `runSeedRetryLoop` / `resumeSeedingIfNeeded` provide the launch and foreground-fallback retries.
  *
- * 灌库（seedProvince）规则：幂等（省|油号|生效日键）；只存价格变化点（abapi 滞后日期归并到
- * 窗口日+1）；补搁浅 —— 已过窗口无生效记录就插 isStranded=true 的维持价记录，维持价取 abapi ≤
- * 窗口日的最后价格（首窗口搁浅回退上年末价、不设当年下界）；同价假记录清理 —— isStranded=false
- * 且价格与上一条相同的历史假点先删（放行搁浅幂等）。
+ * Seeding rules (seedProvince): idempotent (province|grade|effective-date key); only price change points are stored (abapi's lagging date is merged to
+ * window day + 1); stranded back-fill — when a past window has no effective record, insert a holding-price record with isStranded=true, the holding price being
+ * abapi's last price ≤ the window day (the first stranded window falls back to last year's year-end price with no current-year lower bound); equal-price fake-record purge — a historical
+ * fake point with isStranded=false and the same price as the previous one is deleted first (letting the stranded idempotency key through).
  *
- * 补灌状态由 OilPriceDbSyncer 门面透出给设置页；机制细节见 docs/KOiL油价数据库机制.md。
+ * Back-fill state is exposed to the settings page by the OilPriceDbSyncer facade; mechanics: docs/KOiL油价数据库机制.md.md.
  */
 internal class OilPriceSeeder(
     private val db: AppDatabase,
@@ -40,33 +40,33 @@ internal class OilPriceSeeder(
     companion object {
         private val PROVINCES = Provinces.ALL
 
-        /** 启动补灌重试退避（累计约 6.7 分钟）：若用固定 30s×6≈3 分钟，弱网首装常在拿到日历前就耗尽预算 */
+        /** Launch back-fill retry backoff (about 6.7 minutes total): a fixed 30s × 6 ≈ 3 minutes spent the budget on a weak-network first install before the calendar arrived */
         internal val DEFAULT_SEED_RETRY_MS = listOf(3_000L, 10_000L, 30_000L, 60_000L, 120_000L, 180_000L)
-        /** 回前台兜底的短重试（切回 App 时用户在场，不必再等分钟级） */
+        /** Short foreground-fallback retry (the user is present when switching back, so no minute-scale wait) */
         private val FOREGROUND_SEED_RETRY_MS = listOf(5_000L, 20_000L, 60_000L)
     }
 
     private val seedLock = AtomicBoolean(false)
-    /** 重试循环互斥：启动兜底与回前台兜底可能同时触发，只允许一路在跑 */
+    /** Retry-loop mutex: the launch and foreground fallbacks can fire at the same time, and only one may run */
     private val seedLoopLock = AtomicBoolean(false)
 
     /**
-     * 全国补灌状态。
-     * 设置页据此区分「真的在动」与「已经放弃」——若只有一句恒定的「后台补灌中，完成后自动刷新」，
-     * 而重试预算用尽后其实什么都没在跑，等于误导用户干等。
+     * Nationwide back-fill state.
+     * The settings page uses it to tell "actually running" from "already gave up" — with only a constant "back-filling in the background, refreshes when done",
+     * a spent retry budget that runs nothing would mislead users into waiting.
      */
     @Volatile
     var seedState: SeedState = SeedState.IDLE
         private set
 
-    /** 本轮已成功处理的省份数（含"已覆盖直接跳过"的省），驱动设置页 N/31 进度 */
+    /** Provinces handled successfully this round (including those already covered and skipped), driving the settings page's N/31 progress */
     private val seedDoneCounter = AtomicInteger(0)
     val seedDone: Int get() = seedDoneCounter.get()
 
     /**
-     * 本轮补灌失败的省份。弱网首装最容易被吞成"31/31 完成"：单省 catch 只写日志、
-     * 计数照加、状态照 IDLE，重试循环以为完成而退出，缺口再也不会自动补。
-     * 失败省必须单独可见，并让 [seedRemainingProvinces] 返回 false 让重试继续。
+     * Provinces that failed this round. A weak-network first install is easily swallowed as "31/31 complete": a per-province catch only logs,
+     * the counter still increments, the state still goes IDLE, the retry loop thinks it finished and exits, and the gap is never auto-filled again.
+     * Failed provinces must be separately visible, and [seedRemainingProvinces] must return false so the retry continues.
      */
     private val seedFailedProvinces: MutableSet<String> =
         java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -77,70 +77,70 @@ internal class OilPriceSeeder(
     var seedTotal: Int = 0
         private set
 
-    /** 上次发起补灌的墙钟时间（回前台兜底用，防止频繁切前台反复打网络） */
+    /** Wall-clock time of the last initiated back-fill (for the foreground fallback, preventing frequent foreground switches from hammering the network) */
     @Volatile
     private var lastSeedAttemptAt: Long = 0L
 
     /**
-     * 首拉当前省一整年曲线灌库（仅 koil_prices 为空时执行，不覆盖老用户已有数据）。
-     * 其余省份由 [seedRemainingProvinces] 在后台补全。无网或接口失败时静默跳过。
+     * First fetch of the current province's whole-year curve into the database (runs only when koil_prices is empty, never overwriting an existing user's data).
+     * The remaining provinces are completed in the background by [seedRemainingProvinces]. Silently skipped when offline or when the API fails.
      */
     suspend fun initPriceDb() {
         if (priceDao.count() > 0) return
         val home = settings.koilDefaultProvince()
-        // 抓发改委当年权威窗口日（失败为空 → seedProvince 降级用 abapi 原日期）
+        // Fetches NDRC's current-year authoritative window days (empty on failure → seedProvince degrades to abapi's original date)
         val adjustDates = calendar.getAdjustDates()
         seedProvince(home, adjustDates)
     }
 
     /**
-     * 补全各省窗口日覆盖（幂等，REPLACE）。
-     * 判定标准：**窗口日覆盖数 < 应有量则重灌该省**，而非"省是否已在库"——
-     * 假生效日被清理后各省可能只剩零星记录却仍被判"已覆盖"，导致缺口永不补全。
-     * 窗口日历未就绪时跳过（避免降级用 abapi 原日期再产生假日期）；单省失败只留缺口，不阻塞其他省。
+     * Completes window-day coverage for every province (idempotent, REPLACE).
+     * Criterion: **re-seed a province when its covered window-day count < the expected count**, not "is the province already in the database" —
+     * after fake effective dates are purged a province may keep only scattered records yet still be judged "covered", leaving the gap permanently unfilled.
+     * Skipped while the window calendar is not ready (avoiding degraded abapi dates that create fake dates); a single province failing only leaves a gap without blocking others.
      *
-     * @return 是否真的执行了补灌。空库、日历未就绪、已有另一路在跑都返回 false——
-     *         调用方的重试循环靠这个决定是"已完成"还是"继续等"，不能笼统当成成功。
+     * @return whether a back-fill actually ran. An empty database, an unready calendar or another running path all return false —
+     *         the caller's retry loop uses this to decide "done" vs "keep waiting" and must not treat it as blanket success.
      */
     suspend fun seedRemainingProvinces(): Boolean {
         if (priceDao.count() == 0) return false
-        // 互斥：启动兜底与 checkAndUpdate 尾部可能同时触发，只允许一路执行
+        // Mutex: the launch fallback and the tail of checkAndUpdate may fire together, and only one may run
         if (!seedLock.compareAndSet(false, true)) return false
         try {
             val adjustDates = calendar.getAdjustDates()
             if (adjustDates.isEmpty()) {
-                // 日历未就绪不灌（防假生效日），但必须把状态说出来——
-                // 否则重试循环和用户都以为"补灌已完成"，而这正是首装/弱网最常见的卡点。
+                // No seeding while the calendar is not ready (fake effective dates), but the state must be reported —
+                // otherwise both the retry loop and the user think "back-fill is done", which is exactly the most common first-install / weak-network blocker.
                 seedState = SeedState.WAITING
                 return false
             }
-            // 期望覆盖已过窗口日数（含搁浅窗口，搁浅入库后各省应含维持记录）；
-            // 每省独立拉取，失败不影响其他省
-            // 窗口日 24 点前不算已过 → 严格 < today（今天窗口日不计入期望覆盖）
+            // Expected coverage = the number of past window days (including stranded windows, which should have holding records after seeding);
+            // each province is fetched independently and a failure does not affect the others
+            // A window day is not past before 24:00 → strictly < today (a window day that is today is not counted in the expected coverage)
             val threshold = adjustDates.count { it < AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT) }
             lastSeedAttemptAt = AppClock.millis()
             seedState = SeedState.RUNNING
             seedTotal = PROVINCES.size
             seedDoneCounter.set(0)
             seedFailedProvinces.clear()
-            // 并发补灌：4 路并行（避免 31 省串行等待；组间 200ms 缓解 abapi 限速）
+            // Concurrent back-fill: 4 in parallel (no serial wait across 31 provinces; 200ms between groups eases abapi rate limiting)
             coroutineScope {
                 PROVINCES.chunked(4).forEach { chunk ->
                     chunk.map { province ->
                         async {
-                            // 单省整段包 try/catch。若只给 countDatesForProvince 包，
-                            // 注释写着"单省失败只留缺口"，但 seedProvince 抛异常会让 awaitAll 连坐整轮、
-                            // 再把异常上抛终止启动重试循环——弱网首装时这里一炸，后面 30 个省全部跳过。
-                            // 但取消不能吞：吞掉会让整个补灌在用户退出后继续跑（async 拿不到取消信号）。
+                            // The whole per-province block is wrapped in try/catch. Wrapping only countDatesForProvince would contradict the
+                            // comment "a single province failing only leaves a gap", because seedProvince throwing would make awaitAll fail the whole round
+                            // and rethrow to terminate the launch retry loop — one blow-up here on a weak-network first install skips the other 30 provinces.
+                            // Cancellation must not be swallowed: swallowing would keep the whole back-fill running after the user leaves (async gets no cancellation signal).
                             try {
                                 val covered = priceDao.countDatesForProvince(province)
-                                // covered < threshold（窗口数不够）或存在搁浅缺口（窗口日+1 无记录/同价假记录占位）
-                                // 都触发补灌——防止 verifyProvince 抢插的同价假记录让 covered 达标后搁浅永远缺失
+                                // covered < threshold (too few windows) or a stranded gap exists (no record / a same-price fake record occupying window day + 1)
+                                // both trigger the back-fill — preventing a same-price fake record inserted by verifyProvince from reaching covered and losing the stranding forever
                                 if (covered < threshold || hasStrandedGap(province, adjustDates)) {
-                                    // seedProvince 在「网络成功但没数据」时返回 0 且**不抛异常**
-                                    // （fetchYoujiaHistory 空 → return 0），不看返回值就会把空数据省
-                                    // increment 成功 → seedState 走 IDLE、seedRemainingProvinces 恒 true，
-                                    // 缺口永远不会被重试补上。返回 0 一律记失败省。
+                                    // seedProvince returns 0 and **throws nothing** when "the network works but there is no data"
+                                    // (an empty fetchYoujiaHistory → return 0); ignoring the return value would let an empty-data province
+                                    // increment successfully → seedState goes IDLE, seedRemainingProvinces stays true forever,
+                                    // and the gap is never retried. A return of 0 is always recorded as a failed province.
                                     val inserted = seedProvince(province, adjustDates)
                                     if (inserted > 0) {
                                         seedDoneCounter.incrementAndGet()
@@ -153,13 +153,13 @@ internal class OilPriceSeeder(
                                         )
                                     }
                                 } else {
-                                    // 该省已覆盖、直接跳过：仍计成功
+                                    // The province is already covered and skipped: still counted as success
                                     seedDoneCounter.incrementAndGet()
                                 }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                // 失败省单独记账：不计入进度，也不并入"完成"
+                                // Failed provinces are recorded separately: not counted in the progress and not merged into "done"
                                 seedFailedProvinces.add(province)
                                 Log.w("KOiL", "seedProvince($province) failed: ${e.javaClass.simpleName} ${e.message}")
                             }
@@ -168,8 +168,8 @@ internal class OilPriceSeeder(
                     delay(200)
                 }
             }
-            // 有失败省就不算完成：返回 false 让 runSeedRetryLoop 继续下一轮，
-            // seedState 转 GAVE_UP 让设置页从"补灌中"变成"失败 N 省，点立即更新重试"。
+            // Any failed province means not done: return false so runSeedRetryLoop runs another round,
+            // and seedState turns GAVE_UP so the settings page moves from "back-filling" to "N provinces failed, tap update now to retry".
             if (seedFailedProvinces.isNotEmpty()) {
                 seedState = SeedState.GAVE_UP
                 Log.w("KOiL", "seed finished with ${seedFailedProvinces.size} failed: ${seedFailed}")
@@ -178,20 +178,20 @@ internal class OilPriceSeeder(
             seedState = SeedState.IDLE
             return true
         } finally {
-            // 异常路径别把状态永久卡在 RUNNING（否则设置页显示"正在补灌"却什么都没跑）
+            // The exception path must not leave the state stuck in RUNNING forever (otherwise the settings page says "back-filling" while nothing runs)
             if (seedState == SeedState.RUNNING) seedState = SeedState.IDLE
             seedLock.set(false)
         }
     }
 
     /**
-     * 窗口日历就绪则执行全国补灌，返回是否已执行。
-     * 用于启动兜底的重试循环——重装/弱网下锚点链（xxapi→ruseo→abapi→发改委）启动瞬间失败时，
-     * getAdjustDates() 为空 → seedRemainingProvinces 静默跳过，补灌永久等待，只有点「立即更新」(force) 才能绕过。
-     * 本方法把"日历未就绪"变成可观测状态，让启动任务 30s 轮询重试直到就绪（保留防假日期纪律：就绪前不灌）。
+     * Runs the nationwide back-fill when the window calendar is ready, returning whether it ran.
+     * Used by the launch-fallback retry loop — on a reinstall / weak network the anchor chain (xxapi→ruseo→abapi→NDRC) fails at launch, so
+     * getAdjustDates() is empty → seedRemainingProvinces silently skips, the back-fill waits forever and only "update now" (force) bypasses it.
+     * This method turns "calendar not ready" into an observable state so the launch task can poll and retry every 30s until ready (keeping the no-fake-date discipline: no seeding before ready).
      *
-     * 返回值必须透传 [seedRemainingProvinces] 的实际执行结果：空库时它直接返回，
-     * 若此处仍硬编码 true，重试循环会认为"已执行"提前退出，补灌永久停在等待态。
+     * The return value must pass through [seedRemainingProvinces]'s actual result: with an empty database it returns immediately,
+     * and hardcoding true here would make the retry loop think "already ran" and exit early, parking the back-fill in the waiting state forever.
      */
     suspend fun fillRemainingProvincesIfCalendarReady(): Boolean {
         if (calendar.getAdjustDates().isEmpty()) {
@@ -202,10 +202,10 @@ internal class OilPriceSeeder(
     }
 
     /**
-     * 补灌重试循环（启动兜底 / 回前台兜底共用）。
-     * 退避递增：固定 30s×6 的总预算约 3 分钟太短，弱网首装经常还没拿到窗口日历就耗尽，
-     * 之后就再没有任何触发点，表现为"杀进程冷启动才继续灌"。
-     * 每轮独立 try/catch —— 任何一轮抛异常不终止后面的重试。
+     * Back-fill retry loop (shared by the launch and foreground fallbacks).
+     * Increasing backoff: a fixed 30s × 6 budget of about 3 minutes is too short, and a weak-network first install often spends it before the window calendar arrives,
+     * leaving no further trigger point, which shows up as "seeding only continues after a cold start of the app".
+     * Each round has its own try/catch — an exception in any round does not stop later retries.
      */
     suspend fun runSeedRetryLoop(scheduleMs: List<Long> = DEFAULT_SEED_RETRY_MS) {
         if (!seedLoopLock.compareAndSet(false, true)) return
@@ -223,14 +223,14 @@ internal class OilPriceSeeder(
         }
     }
 
-    /** 预算用尽：转 GAVE_UP，让设置页从"补灌中"改成"点立即更新重试" */
+    /** Budget spent: switch to GAVE_UP so the settings page moves from "back-filling" to "tap update now to retry" */
     fun markSeedGaveUp() {
         if (seedState != SeedState.RUNNING) seedState = SeedState.GAVE_UP
     }
 
     /**
-     * 回前台兜底——GAVE_UP / WAITING 时用户切回 App 再试一轮。
-     * 有节流（默认 60s），避免快速切前后台反复打网络；31 省 COUNT 查询是纯本地，开销可忽略。
+     * Foreground fallback — retry one round when the user returns to the app in GAVE_UP / WAITING.
+     * Throttled (60s by default) to prevent rapid foreground/background switches from hammering the network; the 31-province COUNT query is purely local and negligible.
      */
     suspend fun resumeSeedingIfNeeded(minIntervalMs: Long = 60_000L) {
         if (seedState == SeedState.RUNNING) return
@@ -242,21 +242,21 @@ internal class OilPriceSeeder(
     }
 
     /**
-     * 该省是否存在「搁浅缺口」：已过窗口日+1 无生效记录，或存在同价假记录
-     * （isStranded=false 且价格与**上一窗口**相同——真实调价必然变价，同价且非搁浅 = 假记录）。
-     * 用于补灌触发判定，避免 covered 达标后搁浅被假记录挡住而永久缺失。
+     * Whether the province has a "stranded gap": a past window day + 1 with no effective record, or a same-price fake record
+     * (isStranded=false with the same price as **the previous window** — a real adjustment must change the price, so equal price and not stranded = a fake record).
+     * Used by the back-fill trigger so a stranded window is not permanently lost behind a fake record once covered reaches the threshold.
      */
     private suspend fun hasStrandedGap(province: String, adjustDates: List<String>): Boolean {
         val today = AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT)
         val grades = OilPriceNetwork.GRADE_LABELS.values.toList()
-        // 一次取本省全部价格，在内存里判缺口：「4 油号 × 全部已过窗口」逐条查库
-        //（约 25 窗口 × 4 × 2 条 SQL），31 省补灌时上万次查询，明显拖慢补全国。
+        // All of this province's prices are read at once and the gap is judged in memory: "4 grades × all past windows" queried row by row
+        // (about 25 windows × 4 × 2 SQL statements) would be tens of thousands of queries while back-filling 31 provinces and visibly slow the nationwide fill.
         val rows = runCatching { priceDao.getByProvince(province) }.getOrDefault(emptyList())
         if (rows.isEmpty()) return true
-        // 同省同油号内按 effectiveDate 升序（SQL 已排序），用于取「< eff 的最近一条」
+        // Within a province and grade, ordered ascending by effectiveDate (the SQL already sorts), used to take "the latest row < eff"
         val byGrade = rows.groupBy { it.grade }
         val byKey = rows.associateBy { it.grade to it.effectiveDate }
-        // 窗口日 24 点前不算已过 → 严格 < today（今天窗口不判缺口，避免误触发补灌）
+        // A window day is not past before 24:00 → strictly < today (today's window is not judged as a gap, avoiding a spurious back-fill)
         return adjustDates.filter { it < today }.any { w ->
             val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull() ?: return@any false
             grades.any { key ->
@@ -264,8 +264,8 @@ internal class OilPriceSeeder(
                 when {
                     e == null -> true
                     !e.isStranded -> {
-                        // 比「上一窗口价」而非「≤eff 最近价」：后者（getLatestPrice）会取回 e 自身，
-                        // 主键保证同日唯一 → 差值恒 0 → 每次真实调价都被误判成缺口，31 省反复全量重灌。
+                        // Compare with "the previous window's price" rather than "the latest price ≤ eff": the latter (getLatestPrice) would return e itself,
+                        // the primary key guarantees one row per day → the difference is always 0 → every real adjustment is misjudged as a gap and all 31 provinces are re-seeded over and over.
                         val prev = byGrade[key]?.lastOrNull { it.effectiveDate < eff }
                         prev != null && kotlin.math.abs(prev.price - e.price) < 1e-9
                     }
@@ -276,20 +276,20 @@ internal class OilPriceSeeder(
     }
 
     /**
-     * 拉单个省当年（1-1 至今）曲线并写入 koil_prices（主键 province+grade+effectiveDate REPLACE），返回写入条数。
-     * 去重压缩：仅存"价格有变化"的点（调价日）。偏差预检 getLatestPrice(≤date 最近价) 会回退到最近调价日价，
-     * 非调价日沿用上次价的语义等价于逐日全存，故跳过重复价日可瘦身约 90% 且功能不变。
-     * 生效日校正：传入 [adjustDates]（发改委权威窗口日）时，把 abapi 滞后日期归并到「≤它的最近窗口日」，
-     * 使数据库生效日对齐真实调价日（9-27→9-24）；[adjustDates] 为空则降级用 abapi 原日期。
+     * Fetches one province's current-year (1 January to today) curve into koil_prices (primary key province+grade+effectiveDate, REPLACE), returning the number written.
+     * Dedup compression: only the points where "the price changes" (adjustment days) are stored. The deviation pre-check getLatestPrice (latest price ≤ date) falls back to the latest adjustment day's price,
+     * so carrying the previous price forward on non-adjustment days is semantically the same as storing every day — skipping repeats shrinks about 90% with no behaviour change.
+     * Effective-date correction: when [adjustDates] (NDRC's authoritative window days) is passed, the lagging abapi date is merged into "the latest window day ≤ it",
+     * aligning the database's effective date with the real adjustment day (9-27→9-24); an empty [adjustDates] degrades to abapi's original date.
      */
     private suspend fun seedProvince(province: String, adjustDates: List<String> = emptyList()): Int {
         val points = network.fetchYoujiaHistory(province)
         if (points.isEmpty()) return 0
-        // 网络请求放在事务外：删除、构建与插入整体原子，中途异常不会留下半灌的省份
+        // The network request sits outside the transaction: delete, build and insert are atomic as a whole, so a mid-way exception leaves no half-seeded province
         return db.withTransaction {
-            // 同价假记录清理：窗口归档产生的 isStranded=false 同价记录（如 10-16 ¥8.63 与
-            // 09-25 相同——真实调价必然变价，同价且非搁浅 = 假变化点）→ 删除，让补搁浅幂等键放行。
-            // 幂等：假记录删一次后即不存在，重复补灌不重复删。
+        // Equal-price fake-record purge: an isStranded=false equal-price record produced by window archiving (e.g. 10-16 ¥8.63 identical to
+        // 09-25 — a real adjustment must change the price, so equal price and not stranded = a fake change point) → delete it, letting the stranded idempotency key through.
+        // Idempotent: a fake record is gone after one delete and a repeated back-fill does not delete again.
             try {
                 priceDao.getNonStrandedByProvince(province)
                     .groupBy { it.grade }
@@ -308,25 +308,25 @@ internal class OilPriceSeeder(
 
             val today = AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT)
             val yearStart = "${AppClock.todayIn(CN_ZONE).year}-01-01"
-            // 幂等键：省|油号|生效日（重灌/补灌重复触发时不重复插入）；mutable：变化点覆盖搁浅时移除键
+            // Idempotency key: province|grade|effective date (no duplicate insert on a repeated re-seed / back-fill); mutable: a change point removes the key when it overrides a stranded row
             val existing = priceDao.keysForProvince(province).toMutableSet()
             val entities = mutableListOf<KOiLPriceEntity>()
-            // 每个油号上一次见到的价格：键是油号（92/95/98/0），首次见到也要写一条
+            // The last seen price per grade: the key is the grade (92/95/98/0), and the first sighting also writes a row
             val lastPriceByGrade = mutableMapOf<String, Double>()
             points.forEach { pt ->
                 if (pt.date.isBlank()) return@forEach
-                // 只保留当年 1-1 至今（用户口径：首拉当年调价记录）
+                // Only the current year from 1 January to today is kept (user-facing basis: the first fetch covers this year's adjustments)
                 if (pt.date < yearStart || pt.date > today) return@forEach
                 val eff = if (adjustDates.isEmpty()) pt.date else addOneDay(adjustToWindow(pt.date, adjustDates))
-                // 写入闸：生效日 > 今天（窗口日当天数据源若提前放次日新价）一律跳过，
-                // 等次日归并自然写入——库里永不出现"未来生效"记录
+                // Write gate: an effective date > today (a source releasing next-day prices early on the window day) is always skipped,
+                // waiting for the next day's merge to write it naturally — a "future effective" record never appears in the database
                 if (eff > today) return@forEach
                 pt.p92?.let { v -> if (lastPriceByGrade["92"] == null || kotlin.math.abs(v - lastPriceByGrade["92"]!!) > 1e-9) {
                     val key = "$province|92号汽油|$eff"
                     if (key !in existing) entities.add(KOiLPriceEntity(province, "92号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false))
                     else {
-                        // 库里该生效日是搁浅记录（isStranded=true）但 abapi 该窗口有变化
-                        // → 删除搁浅 + 插变化点（恢复被误替换成搁浅的调价记录）
+                        // That effective date holds a stranded record (isStranded=true) but abapi shows a change in that window
+                        // → delete the stranded row + insert the change point (restoring an adjustment wrongly replaced by stranding)
                         val row = priceDao.getPrice(province, "92号汽油", eff)
                         if (row != null && row.isStranded) { priceDao.deleteByKey(province, "92号汽油", eff); existing.remove(key); entities.add(KOiLPriceEntity(province, "92号汽油", eff, v, "youjia.abapi.cn range=year 归并发改委窗口", false)) }
                     }
@@ -360,30 +360,30 @@ internal class OilPriceSeeder(
                     lastPriceByGrade["0"] = v
                 } }
             }
-            // —— 补搁浅窗口（搁浅入库）——
-            // 已过窗口 + 该窗口无生效记录 = 搁浅：插维持价记录（isStranded=true）。
-            // 维持价 = abapi 曲线中 ≤ 窗口日的最后价格（首窗口搁浅（如 1-06）时 = 上年末价，
-            // 即 abapi 当年首点 1-01，落在 yearStart..w 内）；幂等：跳过库内已有与本次变化点。
-            // 窗口日 24 点前不算已过 → 严格 < today（今天窗口日不提前补搁浅，
-            // 否则窗口日白天库里就出现"次日生效"的搁浅记录，等于把窗口日当 0 点处理）
+            // —— Back-filling stranded windows (stranding seeding) ——
+            // A past window with no effective record in that window = stranded: insert a holding-price record (isStranded=true).
+            // The holding price = abapi's last price ≤ the window day (for a stranded first window (e.g. 1-06) that is last year's year-end price,
+            // i.e. abapi's first current-year point 1-01, which falls inside yearStart..w); idempotent: rows already present and this run's change points are skipped.
+            // A window day is not past before 24:00 → strictly < today (today's window is not back-filled early,
+            // otherwise a stranded "effective next day" record would appear during the window day itself, treating the window day as effective from 00:00)
             fun hasChange(g: String, eff: String) = entities.any {
                 !it.isStranded && it.province == province && it.grade == g && it.effectiveDate == eff
             }
-            // 只补「生效日已过」的窗口（窗口日 + 1 < today）。生效日当天不补：youjia 滞后 1~2 天，
-            // 今天才生效的窗口在它曲线里仍是上一轮价，补搁浅会写进一条错的维持价记录
-            //（V1.1.13 实例：11-12 窗口、11-13 生效，youjia 仍 8.91 → 库里被写成「11-13 搁浅 8.91」）。
-            // 生效日当天的结论改由 OilPriceDbSyncer 用实时源 change 判定后直写，两侧口径不重叠。
+            // Only windows whose "effective date has passed" are back-filled (window day + 1 < today). The effective day itself is not: youjia lags 1–2 days and
+            // a window taking effect today still shows the previous round's price in its curve, so back-filling would write a wrong holding-price record
+            // (V1.1.13 case: the 11-12 window took effect on 11-13, youjia still showed 8.91 → the database ended up with "11-13 stranded 8.91").
+            // The effective day's verdict is instead written directly by OilPriceDbSyncer after judging the live source's change, so the two bases never overlap.
             adjustDates.filter { w ->
                 runCatching { LocalDate.parse(w).plusDays(1).toString() < today }.getOrDefault(false)
             }.forEach { w ->
                 val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull() ?: return@forEach
-                // 维持价取 abapi 曲线中 ≤ 窗口日的最后价格，不设"当年 1-1 起"下界：
-                // 首窗口搁浅（如 1-06）时 abapi 当年曲线 1-06 前无点（实测首点 01-23），
-                // 需回退到上年最后一个调价点（2025-12-24 ¥6.73）= 上年末价
+                // The holding price is abapi's last price ≤ the window day, with no "from 1 January this year" lower bound:
+                // for a stranded first window (e.g. 1-06) abapi's current-year curve has no point before 1-06 (measured first point 01-23),
+                // so it falls back to last year's last adjustment point (2025-12-24 ¥6.73) = last year's year-end price
                 val keptPoint = points.lastOrNull { it.date <= w && !it.date.isBlank() }
                 if (keptPoint == null) return@forEach
-                // 补搁浅：只补「库里无记录」的已过窗口（hasChange 防本次新增变化点重复补）；
-                // 已有的记录（调价或搁浅）一律不删不动——误删已有调价记录会导致全搁浅。
+                // Stranding back-fill: only past windows "not present in the database" (hasChange prevents duplicating this run's new change points);
+                // existing rows (adjustment or stranded) are never deleted or touched — deleting an existing adjustment record would strand everything.
                 if (keptPoint.p92 != null && !hasChange("92号汽油", eff) && ("$province|92号汽油|$eff") !in existing) {
                     entities.add(KOiLPriceEntity(province, "92号汽油", eff, keptPoint.p92, "窗口搁淺·維持(abapi)", false, true))
                 }
