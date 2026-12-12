@@ -67,7 +67,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import com.llpop.koil.R
-import com.llpop.koil.data.sync.SyncConfig
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.GlassDialogTextButton
 import com.llpop.koil.ui.component.pageScrollModifiers

@@ -1,11 +1,8 @@
 package com.llpop.koil
 
-import com.llpop.koil.data.update.UpdateFailure
 import com.llpop.koil.data.update.isReadyFor
 import com.llpop.koil.data.update.shouldDropReadyPackage
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
