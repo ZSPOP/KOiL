@@ -5,17 +5,17 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * 加油记录**入库前的唯一校验口径**。
+ * The **single pre-insert validation policy** for fuel records.
  *
- * 以前 CSV 导入、手动备份恢复、云同步恢复各写一套：只判正负、不判 NaN/Infinity，
- * 日期只过 `\d{4}-\d{2}-\d{2}` 正则（"2026-02-30" 能入库），金额无上界。
- * 结果是一条脏记录就能让 LocalDate.parse 在导出备份时抛异常，云同步和手动备份同时失败，
- * 而且 NaN 会顺着 DerivedCalculator 的 sumOf/average 污染整条派生链。
+ * CSV import, manual backup restore and cloud-sync restore used to each implement their own: only sign checks, no NaN/Infinity checks,
+ * dates passing only the `\d{4}-\d{2}-\d{2}` regex (so "2026-02-30" could be stored) and amounts with no upper bound.
+ * The result was that one dirty record made LocalDate.parse throw during backup export, failing cloud sync and manual backup at the same time,
+ * and NaN propagated through DerivedCalculator's sumOf/average poisoning the whole derivation chain.
  *
- * 三处入口统一调用 [isValidRecord]；[sanitizeText] 用于文本字段（防手拼 JSON 出现裸控制字符）。
+ * All three entry points call [isValidRecord]; [sanitizeText] handles text fields (preventing bare control characters in hand-built JSON).
  */
 object RecordValidator {
-    /** 合理上界：真实车辆里程 < 1000 万 km，单次加油 < 1000 L，单次金额 < 10 万元 */
+    /** Sensible upper bounds: a real vehicle's mileage < 10 million km, a single refuel < 1000 L, a single amount < 100,000 CNY */
     const val MAX_MILEAGE = 10_000_000.0
     const val MAX_OIL_AMOUNT = 1_000.0
     const val MAX_MONEY = 100_000.0
@@ -24,31 +24,31 @@ object RecordValidator {
 
     private val DATE_REGEX = Regex("""\d{4}-\d{2}-\d{2}""")
 
-    /** 真实存在的 ISO 日期：正则先挡格式，再用严格解析（ofPattern 默认 SMART 会把 02-30 纠正成 02-28） */
+    /** A date that really exists in ISO: the regex blocks the format first, then strict parsing runs (ofPattern defaults to SMART and corrects 02-30 to 02-28) */
     fun isRealDate(date: String): Boolean =
         DATE_REGEX.matches(date) &&
             runCatching { LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE) }.isSuccess
 
     /**
-     * 是否晚于今天。
-     * UI 的日期选择器有 `maxDate=today`，但 CSV 导入、手动备份、云同步恢复都绕过 UI，
-     * 未来记录会变成 `getLatest()` 的"上次里程"，反过来阻塞当天正常录入。
+     * Whether the date is later than today.
+     * The UI date picker has `maxDate=today`, but CSV import, manual backup and cloud-sync restore all bypass the UI,
+     * and a future record becomes `getLatest()`'s "last mileage", which in turn blocks normal entry for the current day.
      */
     fun isFutureDate(date: String, today: LocalDate = AppClock.today()): Boolean =
         runCatching { LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE) }
             .getOrNull()
             ?.isAfter(today) == true
 
-    /** NaN / ±Infinity 会同时让所有比较失效，必须显式排除 */
+    /** NaN / ±Infinity invalidate every comparison at once and must be excluded explicitly */
     fun finiteInRange(v: Double, min: Double, max: Double): Boolean =
         v.isFinite() && v >= min && v <= max
 
     /**
-     * 一条记录的五个核心字段（应付缺失时由调用方回落实付后再传入）。
+     * The five core fields of one record (when the amount due is missing the caller falls back to the amount paid before passing it in).
      *
-     * [allowFuture] 默认 false：三处导入口（CSV / 手动备份 / 云恢复）走严格模式；
-     * UI 录入路径同样受日期选择器约束，保持严格不会误伤。将来若有"预约加油"类需求，
-     * 由调用方显式传 true，而不是放松全局口径。
+     * [allowFuture] defaults to false: all three import entries (CSV / manual backup / cloud restore) run in strict mode;
+     * the UI entry path is likewise constrained by the date picker, so staying strict does not break it. If a "scheduled refuel" style feature ever appears,
+     * the caller passes true explicitly instead of loosening the global policy.
      */
     fun isValidRecord(
         date: String,
@@ -66,7 +66,7 @@ object RecordValidator {
             finiteInRange(payable, 0.0, MAX_MONEY) &&
             finiteInRange(actual, 0.0, MAX_MONEY)
 
-    /** 去掉换行/制表符与其它控制字符：这些字段会被写进手拼的备份 JSON 字符串 */
+    /** Strips newlines, tabs and other control characters: these fields go into the hand-built backup JSON string */
     fun sanitizeText(raw: String): String = buildString(raw.length) {
         for (c in raw) {
             when {

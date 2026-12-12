@@ -1,16 +1,16 @@
 package com.llpop.koil.domain.logic
 
-/** 「近几次有效油耗均值」的取样窗口：含自身，往旧最多看几条 */
+/** Sampling window for "average of the last few valid consumption values": includes itself and looks back at most this many records */
 private const val RECENT_AVG_WINDOW = 5
 
-/** 少于这个条数不出均值：两条都没有的样本，平均出来只会误导 */
+/** Below this count no average is produced: averaging one or two samples only misleads */
 private const val RECENT_AVG_MIN_COUNT = 2
 
 /**
- * 在升序整表里切出某个月的连续区间（闭区间下标）。
+ * Cuts the contiguous range of a given month out of the ascending full table (both bounds inclusive).
  *
- * 同月记录在按日期排序后一定连续，所以找到第一处命中后继续走到第一个不命中的位置即可。
- * 找不到返回 null——该月一笔都没有，调用方据此走空态，不必再判空列表。
+ * Same-month records are necessarily contiguous once sorted by date, so it is enough to find the first hit and walk on to the first miss.
+ * Returns null when nothing is found — that month has no records and the caller renders the empty state without checking for an empty list.
  */
 fun monthSliceRange(derivedAsc: List<RecordWithDerived>, monthKey: String): IntRange? {
     var from = -1
@@ -27,10 +27,10 @@ fun monthSliceRange(derivedAsc: List<RecordWithDerived>, monthKey: String): IntR
 }
 
 /**
- * 每条记录「含自身、往旧最多 [RECENT_AVG_WINDOW] 条」的有效油耗均值。
+ * Valid-consumption average for every record, "including itself and up to [RECENT_AVG_WINDOW] older records".
  *
- * 往旧取样会越过本月边界——月初第一笔只有上月的数据可参照，
- * 这和环比要用上月末条（见 [buildPrevRecordMap]）是同一个道理。
+ * Sampling backwards crosses the month boundary — the first record of a month can only refer to last month's data,
+ * which is the same reasoning as the previous-month's last record needed by the month-over-month comparison (see [buildPrevRecordMap]).
  */
 fun buildRecentAvgMap(
     derivedAsc: List<RecordWithDerived>,

@@ -23,26 +23,26 @@ import kotlinx.coroutines.flow.map
 private val Context.KOiLDataStore by preferencesDataStore(name = "KOiL_settings")
 
 /**
- * **云同步应用密码单独存一个文件**，与主设置文件隔离：
- * 凭据不与主题、省份、阈值等普通设置混放，读取与清除都走独立通道。
- * 系统自动备份已关闭，数据只由用户主动的备份导出 / WebDAV 同步管理。
+ * **The cloud-sync app password lives in its own file**, isolated from the main settings file:
+ * credentials never share storage with theme, province, threshold and other ordinary settings; reads and clears use a separate path.
+ * System auto-backup is disabled; data is handled only by the user's explicit backup export or WebDAV sync.
  */
 private val Context.KOiLSecretStore by preferencesDataStore(name = "KOiL_secret")
 
 /**
- * DataStore 的 `data` 在**任意** key 变化时都会重发整份 Preferences，`map` 本身不过滤重复值，
- * 于是"改一个无关设置"会唤醒全部 48 个订阅者（AddViewModel 约 12 个 collector，其中
- * priceDbNextAdjustment 还会连带跑 DataStore + DB 查询；设置页 13 个 collectAsState；
- * 总览页 abnormalThreshold 会触发全量派生重算）。
+ * DataStore's `data` re-emits the whole Preferences snapshot on **any** key change, and `map` alone does not filter duplicates,
+ * so "changing one unrelated setting" wakes all 48 subscribers (AddViewModel has about 12 collectors, one of which,
+ * priceDbNextAdjustment, also runs DataStore + DB queries; the settings page has 13 collectAsState calls;
+ * the overview page's abnormalThreshold triggers a full derived recompute).
  *
- * 统一在 map 之后接 distinctUntilChanged()：值真的变了才向下游发，订阅者数量不会放大写入成本。
+ * Every map is therefore followed by distinctUntilChanged(): only a real change goes downstream, so the subscriber count cannot inflate the cost of a write.
  */
 private fun <T> Flow<Preferences>.distinctValue(transform: (Preferences) -> T): Flow<T> =
     map(transform).distinctUntilChanged()
 
 /**
- * 应用设置（对应 Web 端 localStorage 的 14 个 KOiL- 前缀 key，
- * 文档 §17.6：简单键值用 DataStore Preferences，仅业务表用 Room）。
+ * App settings (mirrors the 14 KOiL-prefixed keys in the Web app's localStorage;
+ * docs §17.6: plain key-value pairs go to DataStore Preferences, only business tables go to Room).
  */
 class AppSettings(private val context: Context) {
 
@@ -51,7 +51,7 @@ class AppSettings(private val context: Context) {
     enum class Language { SYSTEM, ZH_CN, ZH_TW, EN }
 
     companion object {
-        /** 悬浮导航样式默认值：UI 首帧状态必须引用同一常量，避免首帧闪一下另一套样式 */
+        /** Default floating navigation style: the first UI frame must reference this same constant, otherwise it flashes another style */
         const val DEFAULT_FLOATING_BAR_STYLE = "ios_like"
 
         private val KEY_THEME_MODE = stringPreferencesKey("KOiL-theme-mode")
@@ -71,25 +71,25 @@ class AppSettings(private val context: Context) {
         private val KEY_NOTIFY_UPDATE_TAG = stringPreferencesKey("KOiL-notify-update-tag")
         private val KEY_NOTIFY_UPDATE_AT = longPreferencesKey("KOiL-notify-update-at")
         private val KEY_PRICE_LAST_WINDOW_REMINDED = stringPreferencesKey("KOiL-price-last-window-reminded")
-        // 窗口日当天"今晚24点生效"提醒去重（按窗口日标记）
+        // De-duplication for the "takes effect at 24:00 tonight" reminder on window day (tagged by window date)
         private val KEY_PRICE_LAST_WINDOW_DAY_REMINDED = stringPreferencesKey("KOiL-price-last-window-day-reminded")
-        // 最近一次同步来源快照（设置页多源一致性展示）
+        // Latest sync-source snapshot (for the settings page's multi-source consistency display)
         private val KEY_PRICE_DB_LAST_SOURCES = stringPreferencesKey("KOiL-price-db-last-sources")
-        // 最近一次锚点命中源（xxapi/ruseo/abapi/ndrc/无）
+        // Latest anchor-hit source (xxapi/ruseo/abapi/ndrc/none)
         private val KEY_PRICE_DB_LAST_ANCHOR_SOURCE = stringPreferencesKey("KOiL-price-db-last-anchor-source")
         private val KEY_LOCATION_ENABLED = booleanPreferencesKey("KOiL-location-enabled")
         private val KEY_HAS_PROMPTED_LOCATION = booleanPreferencesKey("KOiL-has-prompted-location")
         private val KEY_PRICE_DB_AUTO_UPDATE = booleanPreferencesKey("KOiL-price-db-auto-update")
         private val KEY_DEVIATION_THRESHOLD = doublePreferencesKey("KOiL-deviation-threshold")
         private val KEY_PRICE_DB_CACHE = stringPreferencesKey("KOiL-price-db-cache")
-        /** 最近几条同步流水（JSON 数组，最新在前，最多 [PRICE_DB_HISTORY_MAX] 条），诊断页用 */
+        /** Latest sync entries (JSON array, newest first, at most [PRICE_DB_HISTORY_MAX] entries), used by the diagnostics page */
         private val KEY_PRICE_DB_HISTORY = stringPreferencesKey("KOiL-price-db-history")
-        /** 诊断页保留的同步流水条数 */
+        /** Number of sync entries kept for the diagnostics page */
         const val PRICE_DB_HISTORY_MAX = 5
-        // ---- 油价库同步状态（对齐 Web 端 appConfig 的 koil_price_* 键）----
+        // ---- Price-database sync state (mirrors the Web appConfig's koil_price_* keys) ----
         private val KEY_PRICE_DB_LAST_CHECK_AT = longPreferencesKey("KOiL-price-db-last-check-at")
 
-        /** 上一次启动时的 versionCode。不同 = 刚升级过，启动要绕过 8 小时节流强制核验一次 */
+        /** versionCode seen at the previous launch. A different value means the app was just upgraded, so startup must bypass the 8-hour throttle and verify once */
         private val KEY_LAST_RUN_VERSION_CODE = longPreferencesKey("KOiL-last-run-version-code")
         private val KEY_PRICE_DB_LAST_UPDATE_DATE = stringPreferencesKey("KOiL-price-db-last-update-date")
         private val KEY_PRICE_DB_INIT_AT = longPreferencesKey("KOiL-price-db-init-at")
@@ -97,82 +97,82 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_DB_NEXT_ADJUSTMENT = stringPreferencesKey("KOiL-price-db-next-adjustment")
         private val KEY_PRICE_DB_PREV_ADJUSTMENT = stringPreferencesKey("KOiL-price-db-prev-adjustment")
         private val KEY_PRICE_DB_ADJUST_DATES = stringPreferencesKey("KOiL-price-db-adjust-dates")
-        // ---- 原油估算（本地兜底，不依赖收费的第三方 forecast）：EIA 官方布伦特现货日度 ----
+        // ---- Crude estimate (local fallback, no paid third-party forecast): EIA official Brent spot price, daily ----
         private val KEY_EIA_API_KEY = stringPreferencesKey("KOiL-eia-api-key")
         private val KEY_EIA_ENABLED = booleanPreferencesKey("KOiL-eia-enabled")
         private val KEY_FORECAST_SNAPSHOT = stringPreferencesKey("KOiL-forecast-snapshot")
         private val KEY_FORECAST_SNAPSHOT_AT = longPreferencesKey("KOiL-forecast-snapshot-at")
 
-        // ---- 云同步（坚果云 WebDAV：私有数据备份/恢复，见 docs/KOiL云同步设计.md）----
+        // ---- Cloud sync (Nutstore WebDAV: private data backup/restore, see docs/KOiL云同步设计.md) ----
         private val KEY_SYNC_ENABLED = booleanPreferencesKey("KOiL-sync-enabled")
         private val KEY_SYNC_URL = stringPreferencesKey("KOiL-sync-url")
         private val KEY_SYNC_USERNAME = stringPreferencesKey("KOiL-sync-username")
-        // 应用密码：优先 Android Keystore 密文，Keystore 不可用时明文回退（KOiL-sync-password-encrypted=false）
+        // App password: Android Keystore ciphertext preferred, plaintext fallback when Keystore is unavailable (KOiL-sync-password-encrypted=false)
         private val KEY_SYNC_APP_PASSWORD = stringPreferencesKey("KOiL-sync-app-password")
         private val KEY_SYNC_PASSWORD_ENCRYPTED = booleanPreferencesKey("KOiL-sync-password-encrypted")
         /**
-         * 是否「设置过」应用密码。
+         * Whether an app password was ever set.
          *
-         * 用来区分两件长得一样的事：从没设置过（可以回落内置默认密码）／
-         * 设置过又被用户清空（视为主动停用，不得再拿默认密码连上去）。
-         * 只看密码是否为空区分不出这两种，旧实现正是因此把「清空」当成了「从没设置」。
+         * It separates two look-alike cases: never set (may fall back to the built-in default password) versus
+         * set and then cleared by the user (treated as a deliberate disable; the default must never be used to connect again).
+         * A non-empty check cannot tell them apart, which is exactly why the old implementation treated "cleared" as "never set".
          */
         private val KEY_SYNC_PASSWORD_EVER_SET = booleanPreferencesKey("KOiL-sync-password-ever-set")
         private val KEY_SYNC_LAST_PUSH_AT = longPreferencesKey("KOiL-sync-last-push-at")
         private val KEY_SYNC_LAST_STATUS = stringPreferencesKey("KOiL-sync-last-status")
         private val KEY_SYNC_DELETED_KEYS = stringSetPreferencesKey("KOiL-sync-deleted-keys")
-        /** 撤销标记（PR ③ 起写入；PR ② 的「以云端为准」需要清空它，字段先落地，避免再走一次迁移） */
+        /** Revival marker (written from PR ③; PR ②'s "cloud wins" has to clear it — the field lands early to avoid another migration) */
         private val KEY_SYNC_REVIVED_KEYS = stringSetPreferencesKey("KOiL-sync-revived-keys")
-        /** 是否成功推送过云端快照（墓碑判定用；键缺失按 false 处理，下一次成功推送自动补上） */
+        /** Whether a cloud snapshot was ever pushed successfully (used for tombstone decisions; a missing key reads as false and the next successful push fills it in) */
         private val KEY_SYNC_EVER_CONFIGURED = booleanPreferencesKey("KOiL-sync-ever-configured")
         private val KEY_SYNC_VERIFIED_FP = stringPreferencesKey("KOiL-sync-verified-fp")
         private val KEY_SYNC_FIRST_PAIR_DONE = booleanPreferencesKey("KOiL-sync-first-pair-done")
         /**
-         * 删除历史缓存（key → at，序列化成 JSON 数组）。
+         * Delete-history cache (key → at, serialized as a JSON array).
          *
-         * 存在的唯一理由：v1 客户端读到 `deleted` 会把整块抹掉（它重建 JSON）。
-         * 所以本机记住自己知道过的删除，下次推送把它补回云端——
-         * 用「缓存为空」判首次是不行的（从没删过东西的设备缓存也是空）。
+         * Its only reason to exist: a v1 client that reads `deleted` wipes the whole block (it rebuilds the JSON).
+         * So this device remembers the deletions it knows about and puts them back into the cloud on the next push —
+         * "cache is empty" cannot mean "first time" (a device that never deleted anything also has an empty cache).
          */
         private val KEY_SYNC_DELETED_CACHE = stringPreferencesKey("KOiL-sync-deleted-cache")
-        /** 本机上一次成功推送出去的快照版本；< 2 表示还没写过 v2，需要做一次修复性合并 */
+        /** Last snapshot version this device pushed successfully; < 2 means v2 was never written and a repair merge is required */
         private val KEY_LAST_PUSHED_BACKUP_VERSION = intPreferencesKey("KOiL-last-pushed-backup-version")
         const val DEFAULT_SYNC_URL = "https://dav.jianguoyun.com/dav/KOiL/"
 
-        // ---- 应用更新检查（冷启动静默查 GitHub Releases；45min 节流 + 回前台也查；查到新版本设置页挂红点）----
+        // ---- App update checks (silent GitHub Releases query on cold start; 45-minute throttle plus a check on return to foreground; a new version puts a red dot on the settings entry) ----
         private val KEY_UPDATE_LATEST_TAG = stringPreferencesKey("KOiL-update-latest-tag")
         private val KEY_UPDATE_LAST_CHECK_AT = longPreferencesKey("KOiL-update-last-check-at")
 
-        /** 最近一次检查失败的时间戳（0=最近一次是成功的）。用来把「一直在失败」和「刚查过、没问题」分开 */
+        /** Timestamp of the latest failed check (0 = the latest one succeeded). It separates "failing all along" from "just checked, all good" */
         private val KEY_UPDATE_LAST_FAILED_AT = longPreferencesKey("KOiL-update-last-failed-at")
 
-        /** 最新版 APK 的直链（Gitee 资产）。APK 名带 versionCode，App 无法自己拼，
-         *  只能每次检查时从 Release 的 assets 里取。 */
+        /** Direct link to the latest APK (Gitee asset). The APK name carries the versionCode, which the app cannot compose on its own,
+         *  so it is taken from the Release assets on every check. */
         private val KEY_UPDATE_APK_URL = stringPreferencesKey("KOiL-update-apk-url")
 
-        /** 已下好的 tag 落盘副本。`ApkUpdater.readyTag` 是内存变量，进程被杀就丢，
-         *  而 `updates/` 下的包还在 —— 不恢复就会把完好的包删掉重下 6.7MB。 */
+        /** On-disk copy of the downloaded tag. `ApkUpdater.readyTag` is an in-memory variable that dies with the process,
+         *  while the package under `updates/` is still there — without restoring it, a complete package is deleted and 6.7MB is re-downloaded. */
         private val KEY_UPDATE_READY_TAG = stringPreferencesKey("KOiL-update-ready-tag")
 
-        // ---- 导航栏（悬浮导航 / 样式 / 模式）----
+    // ---- Navigation bar (floating bar / style / mode) ----
         private val KEY_FLOATING_BOTTOM_BAR_STYLE = stringPreferencesKey("KOiL-floating-bottom-bar-style")
         private val KEY_BLUR_ENABLED = booleanPreferencesKey("KOiL-blur-enabled")
         private val KEY_PAGER_GESTURE_MODE = stringPreferencesKey("KOiL-pager-gesture-mode")
         private val KEY_PREDICTIVE_BACK = booleanPreferencesKey("KOiL-predictive-back")
         private val KEY_SWIPE_DISMISS = booleanPreferencesKey("KOiL-swipe-dismiss")
-        /** 宽屏侧边栏（GlassNavigationRail）展开态，跨进程记住（官方参考实现 StorageKeys.NAV_RAIL_EXPANDED 同义） */
+        /** Wide-screen navigation rail (GlassNavigationRail) expanded state, remembered across processes (same intent as the upstream reference `StorageKeys.NAV_RAIL_EXPANDED`) */
         private val KEY_NAV_RAIL_EXPANDED = booleanPreferencesKey("KOiL-nav-rail-expanded")
 
         const val DEFAULT_TANK_CAPACITY = 65f
-        const val DEFAULT_ABNORMAL_THRESHOLD = 20.0   // 默认异常油耗阈值 20%（用户要求）
-        // 通知权限首次请求标记（允许/拒绝过都记录，启动时只请求一次；Android 13+ 拒绝后系统静默不弹框）
+        const val DEFAULT_ABNORMAL_THRESHOLD = 20.0   // Default abnormal-consumption threshold, 20% (user requirement)
+        // Notification-permission first-request flag (recorded whether allowed or denied; asked once at startup — on Android 13+ a denial means the system never prompts again)
         private val KEY_NOTIFICATION_PERMISSION_REQUESTED = booleanPreferencesKey("KOiL-notification-permission-requested")
         const val DEFAULT_DEVIATION_THRESHOLD = 25.0
-        /** EIA 官方免费 API Key（用户注册，内置为默认值；设置页可改，未来失效可自行更换） */
+        /** EIA official free API key (registered by the user, built in as the default; editable in settings, replaceable if it ever stops working) */
         const val DEFAULT_EIA_API_KEY = "GkLpNbWtHq677CmtfR6qHz9hfqqTgnbpM9PGWnLf"
     }
 
-    // ---- 主题（koil-theme-mode）----
+    // ---- Theme (koil-theme-mode) ----
     val themeMode: Flow<ThemeMode> = context.KOiLDataStore.data.distinctValue { p ->
         when (p[KEY_THEME_MODE]) {
             "dark" -> ThemeMode.DARK
@@ -185,7 +185,7 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { p -> p[KEY_THEME_MODE] = mode.toPrefValue() }
     }
 
-    // ---- 语言（koil-language）----
+    // ---- Language (koil-language) ----
     val language: Flow<Language> = context.KOiLDataStore.data.distinctValue { p ->
         when (p[KEY_LANGUAGE]) {
             "zh-cn" -> Language.ZH_CN
@@ -197,17 +197,17 @@ class AppSettings(private val context: Context) {
 
     suspend fun setLanguage(lang: Language) {
         context.KOiLDataStore.edit { p -> p[KEY_LANGUAGE] = lang.toPrefValue() }
-        // 同步到系统「每应用语言」（Android 13+）。放在同一个写入口，App 内与系统侧不会分叉；
-        // 系统不支持/语言未声明时由桥内部吞掉异常，退回原先的「App 内自绘」路径
+        // Mirror to the system per-app language (Android 13+). Sharing one write entry keeps the in-app and system sides from diverging;
+        // when the system does not support it or the language is not declared, the bridge swallows the exception and falls back to the original in-app rendering path
         SystemLocaleBridge.apply(context, lang)
     }
 
     /**
-     * 是否已经把「App 内语言」同步给过系统一次（内部状态，不出现在设置界面）。
+     * Whether the in-app language has been mirrored to the system once (internal state, never shown in the settings UI).
      *
-     * 用途只有一个：升级到带 `localeConfig` 的版本后，系统侧还是空的（用户从没在系统里选过），
-     * 这时应该把用户以前在 App 内选的语言推上去，而不是反过来把用户的选择清成「跟随系统」。
-     * 推过一次之后系统侧成为可对照的镜像，之后就以系统为准。
+     * Its only purpose: after upgrading to a build with `localeConfig`, the system side is still empty (the user never picked a language there),
+     * so the language the user chose in-app should be pushed up rather than resetting the user's choice to "follow system".
+     * Once pushed, the system side becomes a comparable mirror and takes precedence from then on.
      */
     val localeMirrorAdopted: Flow<Boolean> = context.KOiLDataStore.data.distinctValue {
         it[KEY_LOCALE_MIRRORED] ?: false
@@ -217,147 +217,147 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_LOCALE_MIRRORED] = true }
     }
 
-    // ---- 汇总区间（koil-summary-range）----
+    // ---- Summary range (koil-summary-range) ----
     val summaryRange: Flow<String> = context.KOiLDataStore.data.distinctValue { it[KEY_SUMMARY_RANGE] ?: "all" }
     suspend fun setSummaryRange(range: String) {
         context.KOiLDataStore.edit { it[KEY_SUMMARY_RANGE] = range }
     }
 
-    // ---- 默认省份（koil-default-province）----
+    // ---- Default province (koil-default-province) ----
     val defaultProvince: Flow<String> = context.KOiLDataStore.data.distinctValue { it[KEY_DEFAULT_PROVINCE] ?: "广东" }
     suspend fun setDefaultProvince(province: String) {
         context.KOiLDataStore.edit { it[KEY_DEFAULT_PROVINCE] = province }
     }
 
-    // ---- 默认油号（koil-default-oil-grade）----
+    // ---- Default fuel grade (koil-default-oil-grade) ----
     val defaultOilGrade: Flow<String> = context.KOiLDataStore.data.distinctValue { it[KEY_DEFAULT_OIL_GRADE] ?: "92" }
     suspend fun setDefaultOilGrade(grade: String) {
         context.KOiLDataStore.edit { it[KEY_DEFAULT_OIL_GRADE] = grade }
     }
 
-    // ---- 油箱容量（koil-tank-capacity，默认 65L）----
+    // ---- Tank capacity (koil-tank-capacity, default 65L) ----
     val tankCapacity: Flow<Float> =
         context.KOiLDataStore.data.distinctValue { it[KEY_TANK_CAPACITY] ?: DEFAULT_TANK_CAPACITY }
     suspend fun setTankCapacity(capacity: Float) {
         context.KOiLDataStore.edit { it[KEY_TANK_CAPACITY] = capacity }
     }
 
-    // ---- 沿用上次油号（koil-keep-last-grade，默认开启；实际取上次记录油号，见 AddViewModel）----
+    // ---- Keep the last grade (koil-keep-last-grade, on by default; the actual grade comes from the latest record, see AddViewModel) ----
     val keepLastGrade: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_KEEP_LAST_GRADE] ?: true }
     suspend fun setKeepLastGrade(keep: Boolean) {
         context.KOiLDataStore.edit { it[KEY_KEEP_LAST_GRADE] = keep }
     }
 
-    // ---- 异常油耗阈值（koil-abnormal-threshold，默认 20%）----
+    // ---- Abnormal-consumption threshold (koil-abnormal-threshold, default 20%) ----
     val abnormalThreshold: Flow<Double> =
         context.KOiLDataStore.data.distinctValue { it[KEY_ABNORMAL_THRESHOLD] ?: DEFAULT_ABNORMAL_THRESHOLD }
     suspend fun setAbnormalThreshold(pct: Double) {
         context.KOiLDataStore.edit { it[KEY_ABNORMAL_THRESHOLD] = pct }
     }
 
-    // ---- 油价调整提醒开关（koil-price-alert）----
+    // ---- Price-adjustment alert toggle (koil-price-alert) ----
     val priceAlert: Flow<Boolean> = context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_ALERT] ?: true }
     suspend fun setPriceAlert(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_PRICE_ALERT] = on }
     }
 
-    // ---- 首页本月油费条（koil-home-month-spend，默认开）----
-    // 与「调价提醒」并列的首页展示开关：关掉后首页不出现本月/上月油费双栏条。
+    // ---- Home monthly fuel-spend row (koil-home-month-spend, on by default) ----
+    // A home display toggle next to the price-adjustment alert: when off, the home page hides the this-month / last-month fuel-spend pair.
     val homeMonthSpend: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_HOME_MONTH_SPEND] ?: true }
     suspend fun setHomeMonthSpend(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_HOME_MONTH_SPEND] = on }
     }
 
-    // ---- 月度油费通知去重（koil-month-spend-last-notified，存"yyyy-MM"）----
-    // 只记"哪个月的月报已经发过"，不看时间戳：同一个月无论被调度/启动补发触发多少次都只发一次。
+    // ---- Monthly fuel-spend notification de-duplication (koil-month-spend-last-notified, stores "yyyy-MM") ----
+    // Records only which month's report has been sent, ignoring timestamps: a month fires once no matter how often a scheduled run or startup catch-up triggers it.
     val monthSpendLastNotified: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_MONTH_SPEND_LAST_NOTIFIED] ?: "" }
     suspend fun setMonthSpendLastNotified(monthKey: String) {
         context.KOiLDataStore.edit { it[KEY_MONTH_SPEND_LAST_NOTIFIED] = monthKey }
     }
 
-    // ---- 系统通知总开关（koil-notify，默认开）----
-    // 管全部系统通知：调价提醒 + 新版本提醒。两个渠道各自独立，
-    // 用户仍可在系统设置里单独关掉某一个；这里是 App 侧的总闸。
+    // ---- System notification master switch (koil-notify, on by default) ----
+    // Covers every system notification: price-adjustment alerts and new-version alerts. The two channels stay independent,
+    // so users can still disable either one in system settings; this is the app-side master gate.
     val notifyEnabled: Flow<Boolean> = context.KOiLDataStore.data.distinctValue { it[KEY_NOTIFY] ?: true }
     suspend fun setNotifyEnabled(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_NOTIFY] = on }
     }
 
-    // 新版本提醒不再有独立开关：并入「系统通知」总开关（notifyEnabled）。
+    // New-version alerts no longer have a separate switch: they fold into the system-notification master switch (notifyEnabled).
 
-    /** 已经通知过的新版本 tag：配合时间戳做 7 天节流，冷启动/回前台反复查到也不会重复打扰 */
+    /** New-version tag already notified: paired with a timestamp for 7-day throttling, so repeated cold-start or foreground checks never disturb the user twice */
     val notifyUpdateTag: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_NOTIFY_UPDATE_TAG] ?: "" }
     suspend fun setNotifyUpdateTag(tag: String) {
         context.KOiLDataStore.edit { it[KEY_NOTIFY_UPDATE_TAG] = tag }
     }
 
-    /** 上次发出（或用户点开）新版本通知的时间：同一版本的重发间隔靠它节流 */
+    /** When the new-version notification was last sent (or opened by the user): throttles re-sends for the same version */
     val notifyUpdateAt: Flow<Long> = context.KOiLDataStore.data.distinctValue { it[KEY_NOTIFY_UPDATE_AT] ?: 0L }
     suspend fun setNotifyUpdateAt(at: Long) {
         context.KOiLDataStore.edit { it[KEY_NOTIFY_UPDATE_AT] = at }
     }
 
-    // ---- 上次已推送调价的生效日（避免重复通知）----
+    // ---- Effective date of the last pushed price adjustment (avoids duplicate notifications) ----
     val priceLastNotifiedDate: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_LAST_NOTIFIED_DATE] ?: "" }
     suspend fun setPriceLastNotifiedDate(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_LAST_NOTIFIED_DATE] = date }
     }
 
-    // ---- 上次已提醒的窗口日（窗口日前一天提醒去重）----
+    // ---- Last reminded window date (de-duplicates the reminder on the day before the window) ----
     val priceLastWindowReminded: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_LAST_WINDOW_REMINDED] ?: "" }
     suspend fun setPriceLastWindowReminded(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_LAST_WINDOW_REMINDED] = date }
     }
 
-    // 上次已提醒的窗口日（窗口日当天"今晚24点生效"提醒去重）
+    // Last reminded window date (de-duplicates the "takes effect at 24:00 tonight" reminder on window day)
     val priceLastWindowDayReminded: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_LAST_WINDOW_DAY_REMINDED] ?: "" }
     suspend fun setPriceLastWindowDayReminded(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_LAST_WINDOW_DAY_REMINDED] = date }
     }
 
-    // 最近一次同步来源快照（设置页多源一致性展示，格式如 "锚点:xxapi · 今日价:xxapi"；
-    // 今日价源随实时源切换，xxapi 不可用时回落 ruseo / youjia，标签由 OilPriceDbSyncer 按实际源写入）
+    // Latest sync-source snapshot (settings page multi-source display, e.g. "anchor:xxapi · today:xxapi";
+    // the today-price source follows the live source and falls back to ruseo / youjia when xxapi is unavailable; labels are written by OilPriceDbSyncer per actual source)
     val priceDbLastSources: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_SOURCES] ?: "" }
     suspend fun setPriceDbLastSources(value: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_SOURCES] = value }
     }
 
-    // 最近一次锚点命中源（xxapi/ruseo/abapi/ndrc/无）
+    // Latest anchor-hit source (xxapi/ruseo/abapi/ndrc/none)
     val priceDbLastAnchorSource: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_ANCHOR_SOURCE] ?: "" }
     suspend fun setPriceDbLastAnchorSource(value: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_ANCHOR_SOURCE] = value }
     }
 
-    // ---- 定位（koil-location-enabled）----
+    // ---- Location (koil-location-enabled) ----
     val locationEnabled: Flow<Boolean> = context.KOiLDataStore.data.distinctValue { it[KEY_LOCATION_ENABLED] ?: false }
     suspend fun setLocationEnabled(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_LOCATION_ENABLED] = on }
     }
 
-    // ---- 首次启动定位引导（koil-has-prompted-location）----
+    // ---- First-launch location prompt (koil-has-prompted-location) ----
     val hasPromptedLocation: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_HAS_PROMPTED_LOCATION] ?: false }
     suspend fun setHasPromptedLocation(prompted: Boolean) {
         context.KOiLDataStore.edit { it[KEY_HAS_PROMPTED_LOCATION] = prompted }
     }
 
-    // ---- 油价库自动更新（koil-price-db-auto-update，默认开启）----
+    // ---- Price-database auto update (koil-price-db-auto-update, on by default) ----
     val priceDbAutoUpdate: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_AUTO_UPDATE] ?: true }
     suspend fun setPriceDbAutoUpdate(on: Boolean) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_AUTO_UPDATE] = on }
     }
 
-    // ---- 价格偏差阈值（koil-deviation-threshold，Web 实测 3.5，默认 25%）----
+    // ---- Price deviation threshold (koil-deviation-threshold, Web measured 3.5, default 25%) ----
     val deviationThreshold: Flow<Double> =
         context.KOiLDataStore.data.distinctValue { it[KEY_DEVIATION_THRESHOLD] ?: DEFAULT_DEVIATION_THRESHOLD }
     suspend fun setDeviationThreshold(pct: Double) {
@@ -365,9 +365,9 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 一次事务写入多个设置项；参数为 null 表示该项不动。
-     * 备份恢复曾逐项调用 setXxx——11 次独立事务，每次让订阅全部设置 Flow 的页面整批重算；
-     * 恢复是"整包替换"语义，单事务既减少重算次数，也保证部分失败时不出现半套设置。
+     * Writes several settings in one transaction; a null argument leaves that item untouched.
+     * Backup restore used to call setXxx item by item — 11 separate transactions, each making every page subscribed to all settings Flows recompute in bulk;
+     * restore means "replace the whole package", so one transaction both cuts the recomputes and prevents a half-applied set on partial failure.
      */
     suspend fun applyBackupValues(
         themeMode: ThemeMode? = null,
@@ -424,7 +424,7 @@ class AppSettings(private val context: Context) {
         Language.EN -> "en"
     }
 
-    // ---- 油价库缓存状态（koil-price-db-cache，lastUpdateMessage 等）----
+    // ---- Price-database cache state (koil-price-db-cache, lastUpdateMessage etc.) ----
     val priceDbCache: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_CACHE] ?: "" }
     suspend fun setPriceDbCache(message: String) {
@@ -432,13 +432,13 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 最近同步流水（JSON 数组字符串，最新在前）。只在「诊断与同步」页展示，
-     * 与 [priceDbCache] 分开存：cache 是"上一次结论"的单值，流水要保留几条做上下文。
+     * Latest sync entries (JSON array string, newest first). Shown only on the "diagnostics and sync" page;
+     * stored separately from [priceDbCache] because cache is the single "last verdict" value while entries keep a few for context.
      */
     val priceDbHistory: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_HISTORY] ?: "" }
 
-    /** 追加一条同步流水：新条目插到最前，超出上限截断。record 由 Syncer 编码。 */
+    /** Appends one sync entry: the new item goes to the front and the list truncates at the limit. The record is encoded by the Syncer. */
     suspend fun appendPriceDbHistory(record: String, max: Int = PRICE_DB_HISTORY_MAX) {
         context.KOiLDataStore.edit { prefs ->
             val current = prefs[KEY_PRICE_DB_HISTORY]?.let { raw ->
@@ -447,8 +447,8 @@ class AppSettings(private val context: Context) {
                 }.getOrNull()
             } ?: org.json.JSONArray()
             val next = org.json.JSONArray()
-            // 必须 put 成 JSON 对象：直接 put(String) 会把 record 原样当字符串塞进数组，
-            // 读的时候 optJSONObject 拿到 null，整条流水就被静默跳过了（历史上的"一直没记录"）
+            // It must be put as a JSON object: put(String) would insert the record as a plain string element,
+            // optJSONObject would then read null back and the whole entry would be silently skipped (the historical "never records anything" bug)
             next.put(runCatching { org.json.JSONObject(record) }.getOrElse { record })
             for (i in 0 until minOf(current.length(), max - 1)) {
                 next.put(current.optString(i))
@@ -457,72 +457,72 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    // ---- 油价库同步状态（对齐 Web appConfig：koil_price_last_check_at 等）----
+    // ---- Price-database sync state (mirrors Web appConfig: koil_price_last_check_at etc.) ----
 
-    /** 最近一次检查时间戳（毫秒），0 表示从未检查 */
+    /** Timestamp of the latest check (ms); 0 means never checked */
     val priceDbLastCheckAt: Flow<Long> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_CHECK_AT] ?: 0L }
     suspend fun setPriceDbLastCheckAt(ts: Long) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_CHECK_AT] = ts }
     }
 
-    /** 上一次启动的 versionCode（0 = 从未记录，旧版升级上来的首启） */
+    /** versionCode of the previous launch (0 = never recorded, first launch after upgrading from an older build) */
     val lastRunVersionCode: Flow<Long> =
         context.KOiLDataStore.data.distinctValue { it[KEY_LAST_RUN_VERSION_CODE] ?: 0L }
     suspend fun setLastRunVersionCode(code: Long) {
         context.KOiLDataStore.edit { it[KEY_LAST_RUN_VERSION_CODE] = code }
     }
 
-    /** 最近一次调价更新日期（yyyy-MM-dd） */
+    /** Date of the latest price update (yyyy-MM-dd) */
     val priceDbLastUpdateDate: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_UPDATE_DATE] ?: "" }
     suspend fun setPriceDbLastUpdateDate(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_UPDATE_DATE] = date }
     }
 
-    /** 初始化时间戳（毫秒） */
+    /** Initialization timestamp (ms) */
     val priceDbInitAt: Flow<Long> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_INIT_AT] ?: 0L }
     suspend fun setPriceDbInitAt(ts: Long) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_INIT_AT] = ts }
     }
 
-    /** 最近一次核验窗口日期（搁浅时=今日） */
+    /** Latest verified window date (equals today when stranded) */
     val priceDbLastWindowChecked: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_WINDOW] ?: "" }
     suspend fun setPriceDbLastWindowChecked(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_WINDOW] = date }
     }
 
-    /** 下次调价日期（来自接口 next_adjustment，yyyy-MM-dd） */
+    /** Next adjustment date (from the API's next_adjustment, yyyy-MM-dd) */
     val priceDbNextAdjustment: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_NEXT_ADJUSTMENT] ?: "" }
     suspend fun setPriceDbNextAdjustment(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_NEXT_ADJUSTMENT] = date }
     }
 
-    /** 最近一个已过的调价窗口日（滚动存档：上次接口预告的 next_adjustment，现已过期） */
+    /** Most recent past adjustment window (rolling archive: the previously announced next_adjustment, now expired) */
     val priceDbPrevNextAdjustment: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_PREV_ADJUSTMENT] ?: "" }
     suspend fun setPriceDbPrevNextAdjustment(date: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_PREV_ADJUSTMENT] = date }
     }
 
-    /** 通知权限是否已请求过（首次安装启动弹框一次；拒绝后记录，启动时只请求一次） */
+    /** Whether notification permission was ever requested (asked once on first launch; a denial is recorded so startup asks only once) */
     val notificationPermissionRequested: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_NOTIFICATION_PERMISSION_REQUESTED] ?: false }
     suspend fun setNotificationPermissionRequested(requested: Boolean) {
         context.KOiLDataStore.edit { it[KEY_NOTIFICATION_PERMISSION_REQUESTED] = requested }
     }
 
-    /** 推算的当年权威窗口日（逗号分隔 yyyy-MM-dd，持久化复用；App 重启后仍有效，杜绝次源偶发失败导致的空降级） */
+    /** Computed authoritative window dates for the year (comma-separated yyyy-MM-dd, persisted for reuse; still valid after a restart, ruling out an empty fallback when a secondary source fails) */
     val priceDbAdjustDates: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_ADJUST_DATES] ?: "" }
     suspend fun setPriceDbAdjustDates(dates: List<String>) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_ADJUST_DATES] = dates.joinToString(",") }
     }
 
-    /** EIA 官方 API Key（默认内置用户注册 Key，设置页可改）——原油估算主源 */
+    /** EIA official API key (the user's registered key built in as default, editable in settings) — primary source for the crude estimate */
     val eiaApiKey: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_EIA_API_KEY] ?: DEFAULT_EIA_API_KEY }
     suspend fun setEiaApiKey(key: String) {
@@ -530,9 +530,9 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 上次成功预测的幅度快照，格式 `amount|source|dataDate|releaseDate|sampleDays`，附带写入时间（毫秒）。
-     * 冷启动时先拿它占位（进程重启后内存里的结果已经没了），后台 refreshForecast 拿到新值再覆盖。
-     * 返回 Pair 而不是两条 Flow：调用点只需要一次读取。
+     * Snapshot of the last successful outlook, formatted `amount|source|dataDate|releaseDate|sampleDays`, with its write time (ms).
+     * A cold start shows it as a placeholder (the in-memory result is gone after a restart) until a background refreshForecast overwrites it.
+     * Returns a Pair rather than two Flows: callers need only one read.
      */
     suspend fun forecastSnapshotOnce(): Pair<String, Long> {
         val prefs = context.KOiLDataStore.data.first()
@@ -546,21 +546,21 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    /** EIA 原油估算源启用开关（默认开=用 EIA；关=直接用腾讯，输入框显示供修改） */
+    /** EIA crude-estimate source toggle (on = use EIA by default; off = use Tencent directly, with the input shown for editing) */
     val eiaEnabled: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_EIA_ENABLED] ?: true }
     suspend fun setEiaEnabled(enabled: Boolean) {
         context.KOiLDataStore.edit { it[KEY_EIA_ENABLED] = enabled }
     }
 
-    // ---- 云同步（坚果云 WebDAV，docs/KOiL云同步设计.md）----
+    // ---- Cloud sync (Nutstore WebDAV, docs/KOiL云同步设计.md) ----
     val syncEnabled: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_ENABLED] ?: false }
     suspend fun setSyncEnabled(enabled: Boolean) {
         context.KOiLDataStore.edit { it[KEY_SYNC_ENABLED] = enabled }
     }
 
-    /** 空串也回落默认：存过空值（比如旧版本把空草稿落盘）时不能当作"有效地址" */
+    /** An empty string also falls back to the default: a stored empty value (an older build persisting an empty draft) must not count as a valid address */
     val syncUrl: Flow<String> =
         context.KOiLDataStore.data.distinctValue {
             it[KEY_SYNC_URL]?.takeIf { url -> url.isNotBlank() } ?: DEFAULT_SYNC_URL
@@ -575,8 +575,8 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_SYNC_USERNAME] = username.trim() }
     }
 
-    /** 应用密码存储值（密文或明文回退，原样返回；是否密文看 syncPasswordEncrypted）。
-     *  读写独立的凭据文件 KOiL_secret，不与主设置混放 */
+    /** App password as stored (ciphertext or plaintext fallback, returned verbatim; see syncPasswordEncrypted for which).
+     *  Reads and writes the separate credential file KOiL_secret, never mixed into the main settings */
     val syncAppPassword: Flow<String> =
         context.KOiLSecretStore.data.distinctValue { it[KEY_SYNC_APP_PASSWORD] ?: "" }
     suspend fun setSyncAppPassword(encryptedOrPlain: String) {
@@ -590,14 +590,14 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 是否设置过应用密码（与密码同存凭据文件）。
+     * Whether an app password was ever set (stored in the credential file together with the password).
      *
-     * 键缺省时**不是**直接 false，而是看密码：旧版本没有这个标记，「清空密码」写空串、设置密码写
-     * 非空串 —— 只要存着非空密码就一定是用户设置过的。这就是老用户的升级路径，不需要额外迁移任务。
+     * When the key is absent this is **not** simply false; it looks at the password: older builds had no such marker and wrote an empty string for "cleared" and
+     * a non-empty string for "set" — so a stored non-empty password always means the user set one. That is the upgrade path for existing users, no migration job needed.
      *
-     * **认了的缺口**：存储为空时无法区分「从未设置」与「旧版清空过」（清空动作没留痕迹，信息论上
-     * 推不出来），两类都按从未设置处理。后果：旧版清空过密码的用户升级后打开开关仍会用内置默认
-     * 连上，**需要重设一次密码**才算真停用；此后本标记生效，清空即为停用。这是刻意的选择。
+     * **Known gap**: with nothing stored, "never set" and "cleared on an older build" cannot be told apart (the clear left no trace; information-theoretically
+     * impossible), so both count as never set. Consequence: a user who cleared the password on an older build and then enables the switch will still connect with
+     * the built-in default and **must set a password again** to truly disable it; from then on the marker works and clearing means disabled. This is deliberate.
      */
     val syncPasswordEverSet: Flow<Boolean> = context.KOiLSecretStore.data.distinctValue { p ->
         p[KEY_SYNC_PASSWORD_EVER_SET]
@@ -608,14 +608,14 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 清空凭据文件，只给测试用。
+     * Clears the credential file; test use only.
      *
-     * 凭据 DataStore 是进程级单例，跨测试方法共享状态（`preferencesDataStore` 委托只创建一次），
-     * 不清理会发现「上个用例写的密码漏到下个用例」。
+     * The credential DataStore is a process-wide singleton shared across test methods (the `preferencesDataStore` delegate is created once),
+     * so without cleanup a password written by one test case leaks into the next.
      */
     @VisibleForTesting
     internal suspend fun clearSyncSecretForTest() {
-        // 地址/账号在普通设置文件，密码/标记在凭据文件，两处都要清
+        // Address and account live in the normal settings file, password and marker in the credential file — both must be cleared
         context.KOiLDataStore.edit {
             it.remove(KEY_SYNC_URL)
             it.remove(KEY_SYNC_USERNAME)
@@ -624,14 +624,14 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 原始存储值（**不经过任何默认兜底**），只给测试用。
+     * Raw stored value (**bypassing every default fallback**); test use only.
      *
-     * 为什么需要它：`syncUrl` 等 Flow 自带默认兜底，读出来永远非空，没法用来证明
-     * 「默认值没有被写进存储」。要钉住这件事，必须看键的原始值。
+     * Why it is needed: Flows such as syncUrl carry their own default, so they always read non-empty and cannot prove
+     * "the default was never written to storage". Pinning that down requires the raw value of the key.
      */
     @VisibleForTesting
     internal suspend fun rawSyncConfig(): Triple<String?, String?, String?> {
-        // 地址/账号存普通设置文件，密码存凭据文件——两处各读各的
+        // Address and account come from the normal settings file, the password from the credential file — each reads its own store
         val prefs = context.KOiLDataStore.data.first()
         val secret = context.KOiLSecretStore.data.first()
         return Triple(
@@ -648,23 +648,23 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 是否**成功推送过**云端快照。
+     * Whether a cloud snapshot was **ever pushed successfully**.
      *
-     * 不能用 `syncUrl.isNotBlank() && syncUsername.isNotBlank()` 判定：syncUrl 有默认值恒非空，
-     * 实际只看用户名 —— 用户在设置页点开表单、存过用户名就会开始无意义累积删除墓碑，即使从未开过
-     * 同步。故改为首次成功 push 置位，与任何默认值无关。
+     * It cannot be decided by `syncUrl.isNotBlank() && syncUsername.isNotBlank()`: syncUrl has a default and is always non-blank,
+     * so that check really only looks at the username — a user who opens the settings form and saves a username would start accumulating delete tombstones
+     * even without ever enabling sync. It is therefore set on the first successful push, independent of any default.
      *
-     * 键缺失时回退到既有证据：显式键可能尚未写入（清除数据，或本次安装还没成功推送过），此时看
-     * `syncLastPushAt > 0` 或状态行已是 `ok@` / `restore@`（二者只在成功同步/恢复后写入）。否则「先
-     * 删记录、还没成功推送」时不写墓碑，下一次 push 拉云端快照会把记录合并回来（删除复活）。
-     * 首次成功 push 后显式键自然置位。
+     * When the key is missing it falls back to existing evidence: the explicit key may not be written yet (data cleared, or no successful push since install),
+     * in which case `syncLastPushAt > 0` or a status line starting with `ok@` / `restore@` (both written only after a successful sync or restore) counts.
+     * Otherwise, deleting a record before any successful push would skip the tombstone, and the next push would merge the record back from the cloud snapshot (deletion reverted).
+     * After the first successful push the explicit key sets itself.
      */
     val syncEverConfigured: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { p ->
             p[KEY_SYNC_EVER_CONFIGURED] == true ||
                 (p[KEY_SYNC_LAST_PUSH_AT] ?: 0L) > 0L ||
-                // restore@（有恢复）与 restore-none@（无新记录的恢复）都以 restore 开头：
-                // 能执行恢复 = 云同步配置过，与成功推送同属证据（restore / restore-none 前缀一致）
+                // restore@ (restored) and restore-none@ (restore with no new records) both start with restore:
+                // a successful restore means cloud sync was configured, the same class of evidence as a successful push
                 p[KEY_SYNC_LAST_STATUS]?.startsWith("restore") == true ||
                 p[KEY_SYNC_LAST_STATUS]?.startsWith("ok@") == true
         }
@@ -673,14 +673,14 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 首次配对是否已经由用户在面板上定过。
+     * Whether the user has already settled the first pairing on the panel.
      *
-     * 与 [syncEverConfigured] 分开：后者回答"要不要写删除墓碑"（只要成功推过或恢复过就算），
-     * 前者回答"第一次面对云端已有备份时，用户到底选了吗"。混用一个键的后果已经出现过一次——
-     * 后台自动推送拿它当"配置齐备"的替代品，面板还没人选就把数据合并写回了。
+     * Separate from [syncEverConfigured]: the latter answers "should a delete tombstone be written" (any successful push or restore counts),
+     * while this one answers "when facing an existing cloud backup for the first time, did the user actually choose". Mixing the two up already caused a bug once —
+     * background auto-push used it as a stand-in for "fully configured" and merged data back before anyone had chosen on the panel.
      *
-     * 迁移取并集：老用户显式键没写过，但历史上成功推送/恢复过，同样算已配对，
-     * 否则升级后会被当成"没对账过"，自动推送被闸住。
+     * Migration takes the union: an existing user with no explicit key but a history of successful pushes or restores counts as paired,
+     * otherwise an upgrade would look like "never reconciled" and auto-push would be gated.
      */
     val syncFirstPairDone: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { p ->
@@ -693,14 +693,14 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_SYNC_FIRST_PAIR_DONE] = true }
     }
 
-    /** 同步状态（"ok@MM-dd HH:mm" / "restore@MM-dd HH:mm" / "fail:<原因>" / 空=未同步过），设置页状态行展示 */
+    /** Sync status ("ok@MM-dd HH:mm" / "restore@MM-dd HH:mm" / "fail:<reason>" / empty = never synced), shown on the settings status row */
     val syncLastStatus: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_LAST_STATUS] ?: "" }
     suspend fun setSyncLastStatus(status: String) {
         context.KOiLDataStore.edit { it[KEY_SYNC_LAST_STATUS] = status }
     }
 
-    /** 「測試連線」通过时那套配置的指纹；与当前配置不一致即视为未验证 */
+    /** Fingerprint of the configuration that passed the connection test; any mismatch with the current configuration means unverified */
     val syncVerifiedFingerprint: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_VERIFIED_FP] ?: "" }
     suspend fun setSyncVerifiedFingerprint(fingerprint: String) {
@@ -708,8 +708,8 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 本机主动删除、尚未成功推送到云端的记录键（RecordMerger.keyOf）。
-     * 推送前合并云端快照时跳过这些键，避免删掉的记录被拉回；推送成功后清空。
+     * Record keys this device deleted that have not reached the cloud yet (RecordMerger.keyOf).
+     * Merging the cloud snapshot before a push skips these keys so deleted records are not pulled back; cleared after a successful push.
      */
     val syncDeletedKeys: Flow<Set<String>> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_DELETED_KEYS] ?: emptySet() }
@@ -718,8 +718,8 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { prefs ->
             val cur = prefs[KEY_SYNC_DELETED_KEYS] ?: emptySet()
             prefs[KEY_SYNC_DELETED_KEYS] = cur + key
-            // 删除必须同时撤掉这个键的撤销标记：先重录（打标记）、再删（清标记），
-            // 留下标记的话下次推送会把云端的删除摘掉，等于「删了又活过来」
+            // Deleting must also drop the revival marker of this key: re-add (sets it), then delete (clears it),
+            // because a leftover marker would strip the cloud deletion on the next push — effectively "deleted, then back from the dead"
             prefs[KEY_SYNC_REVIVED_KEYS] = (prefs[KEY_SYNC_REVIVED_KEYS] ?: emptySet()) - key
         }
     }
@@ -731,7 +731,7 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    /** 撤销标记（用户重新录入、需要从云端 deleted 里摘掉的键）。PR ③ 写入；这里供「以云端为准」清空 */
+    /** Revival markers (keys the user re-entered that must be removed from the cloud's deleted set). Written from PR ③; cleared by "cloud wins" */
     val syncRevivedKeys: Flow<Set<String>> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SYNC_REVIVED_KEYS] ?: emptySet() }
     suspend fun setSyncRevivedKeys(keys: Set<String>) {
@@ -741,16 +741,16 @@ class AppSettings(private val context: Context) {
         setSyncRevivedKeys(emptySet())
     }
 
-    /** 用户重录命中墓碑 → 打撤销标记（RecordStore 内调用；同步插入不许走这里） */
+    /** A re-entry hits a tombstone → set the revival marker (called from RecordStore; sync inserts must not go through here) */
     suspend fun markRecordRevived(key: String) {
         context.KOiLDataStore.edit { prefs ->
             prefs[KEY_SYNC_REVIVED_KEYS] = (prefs[KEY_SYNC_REVIVED_KEYS] ?: emptySet()) + key
         }
     }
 
-    // ---- 删除历史缓存（v1 客户端抹掉 deleted 之后靠它把删除补回云端）----
+    // ---- Delete-history cache (lets a v1 client put deletions back after it wipes the deleted block) ----
 
-    /** key → at；解析失败按空集（缓存坏了不能把同步卡死） */
+    /** key → at; a parse failure yields an empty set (a corrupt cache must never stall sync) */
     val syncDeletedCache: Flow<Map<String, Long>> =
         context.KOiLDataStore.data.distinctValue { prefs ->
             runCatching {
@@ -780,7 +780,7 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    /** 测试隔离：DataStore 是进程级单例，墓碑/撤销/缓存会跨测试方法泄漏 */
+    /** Test isolation: DataStore is a process-wide singleton, so tombstones, revival markers and the cache leak across test methods */
     @VisibleForTesting
     suspend fun clearSyncTombstonesForTest() {
         context.KOiLDataStore.edit { prefs ->
@@ -793,16 +793,16 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    /** 0 = 从未推送过；< BACKUP_VERSION 表示本机还没写出过新格式，推送前要做修复性合并 */
+    /** 0 = never pushed; < BACKUP_VERSION means this device has not written the new format yet and needs a repair merge before pushing */
     val lastPushedBackupVersion: Flow<Int> =
         context.KOiLDataStore.data.distinctValue { it[KEY_LAST_PUSHED_BACKUP_VERSION] ?: 0 }
     suspend fun setLastPushedBackupVersion(version: Int) {
         context.KOiLDataStore.edit { it[KEY_LAST_PUSHED_BACKUP_VERSION] = version }
     }
 
-    // ---- 应用更新检查 ----
+    // ---- App update checks ----
 
-    /** 最近一次「成功」检查的时间戳（毫秒，0=从未成功）——静默检查的 45 分钟节流依据 + 设置页「上次检查」 */
+    /** Timestamp of the latest **successful** check (ms, 0 = never) — basis for the 45-minute silent-check throttle and the settings page's "last checked" */
     val updateLastCheckAt: Flow<Long> =
         context.KOiLDataStore.data.distinctValue { it[KEY_UPDATE_LAST_CHECK_AT] ?: 0L }
     suspend fun setUpdateLastCheckAt(at: Long) {
@@ -810,11 +810,11 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 最近一次**失败**检查的时间戳（毫秒，0=没有未恢复的失败）。
+     * Timestamp of the latest **failed** check (ms, 0 = no unrecovered failure).
      *
-     * [updateLastCheckAt] 只在成功时推进，单看它分不出「刚查过、一切正常」和「连续查不通」：
-     * Gitee 长期不可用时，用户看到的只是「永远没有新版本」，App 侧没有任何解释。
-     * 这个值失败时写入、成功时清零，UI 据非零状态提示一句「检查失败」。
+     * [updateLastCheckAt] advances only on success, so on its own it cannot tell "just checked, all fine" from "continuously unreachable":
+     * while Gitee stays down the user only sees "never a new version" and the app offers no explanation.
+     * This value is written on failure and cleared on success; the UI shows a "check failed" note whenever it is non-zero.
      */
     val updateLastFailedAt: Flow<Long> =
         context.KOiLDataStore.data.distinctValue { it[KEY_UPDATE_LAST_FAILED_AT] ?: 0L }
@@ -823,11 +823,11 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * tag 与直链的**同一快照**（一次 map 出来）。
-     * UI 分别订阅 [updateLatestTag] 与 [updateApkUrl] 是两条 collect，中间会有一帧
-     * 「新 tag + 旧 url」——下的是上一版的包，校验全过，装完仍是旧版还把新版标成已读。
+     * The **same snapshot** of tag and direct link (one map emits both).
+     * Subscribing [updateLatestTag] and [updateApkUrl] separately means two collections, leaving one frame of
+     * "new tag + old url" — that downloads the previous build's package, passes every check, installs the old build and still marks the new one as read.
      */
-    /** 已下好的 tag；空串表示没有 */
+    /** Downloaded tag; an empty string means none */
     val updateReadyTag: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_UPDATE_READY_TAG] ?: "" }
 
@@ -843,10 +843,10 @@ class AppSettings(private val context: Context) {
         }
 
     /**
-     * 一次性写入 tag 与直链。
-     * 必须用一次 `edit`：拆成两次独立写入时，第二次失败或被进程杀掉会留下
-     * 「tag 已是新版、链接还指向上一版」的**持久**错位——下载的是一个真 APK，
-     * 三条校验全过，用户装完仍是旧版，还把新版标成已读。
+     * Writes the tag and the direct link in one go.
+     * It must be a single `edit`: split into two writes, a failure or a process kill on the second leaves a **persistent** mismatch
+     * of "tag is the new version, link still points at the previous one" — the download is a real APK, all three checks pass, the user still ends up on the old build
+     * and the new version is marked as read.
      */
     suspend fun setUpdateTarget(tag: String, apkUrl: String) {
         context.KOiLDataStore.edit {
@@ -855,9 +855,9 @@ class AppSettings(private val context: Context) {
         }
     }
 
-    // ---- 底部导航条（固定悬浮，仅样式可切）----
+    // ---- Bottom navigation bar (fixed floating; only the style is switchable) ----
 
-    /** 悬浮样式：miuix（Miuix 胶囊悬浮）/ ios_like（iOS 液态玻璃） */
+    /** Floating style: miuix (Miuix capsule) / ios_like (iOS liquid glass) */
     val floatingBottomBarStyle: Flow<String> =
         context.KOiLDataStore.data.distinctValue {
             it[KEY_FLOATING_BOTTOM_BAR_STYLE] ?: DEFAULT_FLOATING_BAR_STYLE
@@ -867,8 +867,8 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 模糊效果开关：关闭时所有 backdrop 传 null，玻璃/模糊组件回落为不透明底色。
-     * 只影响观感，不影响功能；运行时着色器不支持的机型本就没有模糊。
+     * Blur toggle: when off, every backdrop is passed null and glass/blur components fall back to an opaque background.
+     * It affects looks only, never behaviour; devices without runtime shader support never had blur anyway.
      */
     val blurEnabled: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_BLUR_ENABLED] ?: true }
@@ -877,8 +877,8 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 宽屏侧边栏是否展开。官方把 rail 的展开态作为 UI 偏好持久化（官方参考实现
-     * `StorageKeys.NAV_RAIL_EXPANDED`），冷启动按上次状态恢复；默认展开。
+     * Whether the wide-screen navigation rail is expanded. Upstream persists the rail's expanded state as a UI preference (upstream reference
+     * `StorageKeys.NAV_RAIL_EXPANDED`), and a cold start restores the last state; expanded by default.
      */
     val navRailExpanded: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_NAV_RAIL_EXPANDED] ?: true }
@@ -887,8 +887,8 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * 页面切换手势：cross_axis（跨轴拦截，横向翻页前先判定主轴）/ native（原生 Pager 手势）。
-     * 取值与 miuix PagerInterceptionMode 一一对应，见 PagerGestureMode。
+     * Page-switch gesture: cross_axis (intercept across axes, decide the main axis before a horizontal page change) / native (native Pager gestures).
+     * The values map one-to-one to miuix PagerInterceptionMode, see PagerGestureMode.
      */
     val pagerGestureMode: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PAGER_GESTURE_MODE] ?: "cross_axis" }
@@ -896,14 +896,14 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_PAGER_GESTURE_MODE] = mode }
     }
 
-    /** 预测性返回（Android 14+ 的返回预览动画）开关，默认跟随系统开启 */
+    /** Predictive back (Android 14+ back-preview animation) toggle, follows the system by default */
     val predictiveBack: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PREDICTIVE_BACK] ?: true }
     suspend fun setPredictiveBack(enabled: Boolean) {
         context.KOiLDataStore.edit { it[KEY_PREDICTIVE_BACK] = enabled }
     }
 
-    /** 页面横移返回（交互式侧滑关闭二级页）开关，默认开启 */
+    /** Edge swipe-back (interactive swipe to close a secondary page) toggle, on by default */
     val swipeDismissEnabled: Flow<Boolean> =
         context.KOiLDataStore.data.distinctValue { it[KEY_SWIPE_DISMISS] ?: true }
     suspend fun setSwipeDismissEnabled(enabled: Boolean) {

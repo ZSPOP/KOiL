@@ -3,14 +3,14 @@ package com.llpop.koil.domain.logic
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
 
 /**
- * 同日多条的里程链邻居。
+ * Mileage-chain neighbours for several records on the same day.
  *
- * 排序口径是 `inChronologicalOrder()` = `compareBy(reoilDate).thenBy(id)`，
- * 所以同一天的记录必须按 id 顺序入链，不能按里程排序：
- * - 补录：新记录 id 最大，必然排在所有同日记录之后，前邻居=同日最后一条；
- * - 编辑：id 固定，前邻居=同日 id 更小中最大者，后邻居=同日 id 更大中最小者。
+ * The sort policy is `inChronologicalOrder()` = `compareBy(reoilDate).thenBy(id)`,
+ * so records of the same day must enter the chain in id order, never in mileage order:
+ * - backfill: the new record has the largest id, so it always comes after all same-day records and its previous neighbour is the last one of that day;
+ * - edit: the id is fixed, so the previous neighbour is the largest smaller same-day id and the next neighbour is the smallest larger one.
  *
- * [sameDayById] 必须是同日记录按 id 升序（DAO 查询已保证）。
+ * [sameDayById] must be the same-day records in ascending id order (the DAO query already guarantees that).
  */
 object MileageChain {
 
@@ -19,7 +19,7 @@ object MileageChain {
         val next: KOiLRecordEntity?,
     )
 
-    /** 里程链冲突：前一条要求 `mileage > prev.mileage`，后一条要求 `mileage < next.mileage`。 */
+    /** Mileage-chain conflict: the previous record requires `mileage > prev.mileage`, the next one requires `mileage < next.mileage`. */
     data class Conflict(
         val type: String,
         val date: String,
@@ -39,8 +39,8 @@ object MileageChain {
     }
 
     /**
-     * 日期是否早于第一条。编辑最早记录时必须跳过：它自己就是第一条，
-     * 排除自身后拿到的“第二条”不能当前一条，否则改最早记录永远被拦。
+     * Whether the date is earlier than the first record. It must be skipped when editing the earliest record: that record is the first one itself,
+     * and the "second record" obtained after excluding it cannot serve as its previous record, otherwise editing the earliest record is always blocked.
      */
     fun isBeforeFirst(
         date: String,

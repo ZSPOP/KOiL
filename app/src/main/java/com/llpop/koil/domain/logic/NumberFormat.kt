@@ -5,30 +5,30 @@ import java.math.RoundingMode
 import kotlin.math.abs
 
 /**
- * 数字显示规范化（全局统一口径）：
- * - 金额类（应付/实付/优惠/每公里成本/总额）：formatMoney —— 固定 2 位小数（人民币分币显式）
- * - 度量类（油价/油耗/油量/单价）：formatMeasure —— 最多 2 位小数，尾零裁剪，整数不显示小数点
- * - 百分比类（异常偏差等）：formatPct —— 最多 1 位小数，尾零裁剪，整数不显示小数点
+ * Number display normalization (one global policy):
+ * - amounts (amount due / amount paid / discount / cost per km / totals): formatMoney — always 2 decimals (cents made explicit)
+ * - measures (fuel price / consumption / fuel volume / unit price): formatMeasure — at most 2 decimals, trailing zeros trimmed, integers without a decimal point
+ * - percentages (anomaly deviation etc.): formatPct — at most 1 decimal, trailing zeros trimmed, integers without a decimal point
  *
- * 实现要点：
- * ① `BigDecimal(double)` 走二进制精确值，2.675 → 2.67499999… → 舍成 2.67（用户可见的"少一分钱"），
- *    统一采用 `BigDecimal.valueOf` （即 Double.toString 的十进制语义），与用户心算一致；
- * ② `-0.0001` 舍入后是 -0.00，界面出现"负零"，统一把零值归一为正零；
- * ③ NaN / ±Infinity（除零、上游脏数据）会让 `BigDecimal` 构造抛 NumberFormatException，
- *    而调用点全在 UI 绘制与 CSV 导出路径上（=闪退），因此返回占位符 `--`。
+ * Implementation notes:
+ * ① `BigDecimal(double)` takes the exact binary value, so 2.675 → 2.67499999… → rounds to 2.67 (the user-visible "one cent short"),
+ *    so `BigDecimal.valueOf` (i.e. Double.toString's decimal semantics) is used everywhere, matching what the user computes by hand;
+ * ② `-0.0001` rounds to -0.00, showing a "negative zero" in the UI, so zero values are normalized to positive zero;
+ * ③ NaN / ±Infinity (division by zero, dirty upstream data) make the `BigDecimal` constructor throw NumberFormatException,
+ *    and every call site sits on a UI drawing or CSV export path (= crash), so the placeholder `--` is returned instead.
  */
 object NumberFormat {
 
-    /** 非有限值占位符（与各页面 "--" 空态一致，避免把 NaN/∞ 当数字展示） */
+    /** Placeholder for non-finite values (matches the "--" empty state on every page, keeping NaN/∞ from being shown as a number) */
     const val PLACEHOLDER = "--"
 
-    /** 金额：固定 2 位小数 */
+    /** Amount: always 2 decimals */
     fun money(v: Double): String = fixed(v, 2)
 
     /**
-     * 金额（带千分位，固定 2 位小数）：合计类大额数字用（1240 → 1,240.00）。
-     * 与 [money] 的唯一差别是整数部分加千分位——四位以上金额在双栏里逐位扫读容易数错位，
-     * 小数位规则完全一致（分币显式、四舍五入到分）。
+     * Amount with thousands separators and always 2 decimals: used for large totals (1240 → 1,240.00).
+     * The only difference from [money] is the thousands separator in the integer part — amounts of four digits or more are easy to misread digit by digit in a two-column layout,
+     * while the decimal rules are identical (cents explicit, rounded half-up to the cent).
      */
     fun moneyGrouped(v: Double): String {
         if (!v.isFinite()) return PLACEHOLDER
@@ -47,43 +47,43 @@ object NumberFormat {
         return "$sb.$frac"
     }
 
-    /** 度量值：最多 2 位小数，剪尾零，整数不带小数点（7.00 → 7，7.50 → 7.5，7.856 → 7.86） */
+    /** Measure: at most 2 decimals, trailing zeros trimmed, integers without a decimal point (7.00 → 7, 7.50 → 7.5, 7.856 → 7.86) */
     fun measure(v: Double): String = trimmed(v, 2)
 
     /**
-     * 按**显示口径**（四舍五入到分，HALF_UP）规整后的符号：>0 涨、<0 跌、0 视为没变。
+     * Sign after normalization by the **display policy** (rounded half-up to the cent): >0 up, <0 down, 0 treated as unchanged.
      *
-     * 「该不该显示涨跌」这类判断必须走这里，不要在各处写 `abs(x) >= 0.005`：
-     * 前者与用户眼睛看到的数字是同一套舍入（半分 → 0.01，而非消失），
-     * 后者在多处各写一份，口径迟早分叉。非有限值按 0 处理，与 [PLACEHOLDER] 同源。
+     * Judgements such as "should a change be shown" must go through here, not through scattered `abs(x) >= 0.005`:
+     * the former uses the same rounding the user's eyes see (half a cent → 0.01 rather than vanishing),
+     * the latter is duplicated in several places and the policies will drift apart. Non-finite values count as 0, from the same source as [PLACEHOLDER].
      */
     fun signumAtDisplay(v: Double): Int = scaled(v, 2)?.signum() ?: 0
 
-    /** 显示口径下是否为零（= 不该显示涨跌/省多花）。 */
+    /** Whether it is zero under the display policy (= no up/down or saved/overspent indicator should be shown). */
     fun isZeroAtDisplay(v: Double): Boolean = signumAtDisplay(v) == 0
 
-    /** 固定在百分位（两位小数、不剪尾零）：用于卡片内需要位数对齐的度量（油耗 5.80、油价 8.10） */
+    /** Fixed at the hundredth (2 decimals, trailing zeros kept): for measures inside cards that need digit alignment (consumption 5.80, fuel price 8.10) */
     fun fixedAtHundredth(v: Double): String = fixed(v, 2)
 
     /**
-     * 十进制四舍五入到百分位（两位小数），**返回值**：计算层派生值（油耗、每公里成本、单价等）落库/落结构前用。
+     * Decimal rounding to the hundredth (2 decimals), **as a return value**: used before derived values (consumption, cost per km, unit price) are persisted or put into structures.
      *
-     * 与 [fixedAtHundredth] / [money] 共用同一套舍入（`BigDecimal.valueOf` 的十进制语义 + HALF_UP），
-     * 而不是先按浮点 `floor(x+0.5)` 舍一遍、显示层再按 HALF_UP 舍第二遍——两套口径在
-     * 半分边界上会分叉：`1.005` 浮点式得 1.00（`1.005*100 = 100.4999…`，半分被吞），
-     * `-0.005` 浮点式得 0.00（朝零舍），而用户心算与涨跌判定都按 1.01 / -0.01 走。
-     * 计算层抢先舍错一次，显示层再舍也补不回来。
+     * It shares one rounding policy with [fixedAtHundredth] / [money] (`BigDecimal.valueOf`'s decimal semantics + HALF_UP),
+     * instead of rounding once with floating point `floor(x+0.5)` and then a second time in the display layer with HALF_UP — the two policies
+     * diverge at half-cent boundaries: `1.005` floating-point style gives 1.00 (`1.005*100 = 100.4999…`, the half cent is swallowed),
+     * `-0.005` floating-point style gives 0.00 (rounds toward zero), while the user's mental arithmetic and the change judgement both follow 1.01 / -0.01.
+     * If the calculation layer rounds wrongly first, the display layer cannot repair it afterwards.
      *
-     * 非有限值原样透传（上游 NaN 不该静默变 0）；零值统一正零，避免 -0.00 流到下游。
+     * Non-finite values pass through unchanged (an upstream NaN must not silently become 0); zero is normalized to positive zero so -0.00 never reaches downstream.
      */
     fun roundToHundredth(v: Double): Double = scaled(v, 2)?.toDouble() ?: v
 
-    /** 百分比：最多 1 位小数，剪尾零，整数不带小数点（20.0 → 20，20.55 → 20.6） */
+    /** Percentage: at most 1 decimal, trailing zeros trimmed, integers without a decimal point (20.0 → 20, 20.55 → 20.6) */
     fun pct(v: Double): String = trimmed(v, 1)
 
     /**
-     * 大数值（总里程/总油量/整数金额）：四舍五入到整数并加千分位（10992 → 10,992）
-     * 摘要区 21sp 大数字用，避免五位数挤满格子且难以扫读
+     * Large values (total mileage / total fuel / integer amounts): rounded to an integer with thousands separators (10992 → 10,992)
+     * Used by the 21sp numbers in the summary area, keeping five-digit values from filling the cell and resisting quick reading
      */
     fun grouped(v: Double): String {
         if (!v.isFinite()) return PLACEHOLDER
@@ -105,7 +105,7 @@ object NumberFormat {
         return if (s.scale() <= 0) s.toBigInteger().toString() else s.toPlainString()
     }
 
-    /** 十进制四舍五入到 scale 位；非有限值返回 null；零值统一正零（消除 "-0.00"） */
+    /** Decimal rounding to `scale` places; non-finite values return null; zero is normalized to positive zero (no "-0.00") */
     private fun scaled(v: Double, scale: Int): BigDecimal? {
         if (!v.isFinite()) return null
         val bd = BigDecimal.valueOf(v).setScale(scale, RoundingMode.HALF_UP)
