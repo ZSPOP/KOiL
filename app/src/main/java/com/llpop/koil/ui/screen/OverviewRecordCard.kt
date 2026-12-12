@@ -200,7 +200,7 @@ internal fun RecordCard(
                         val gradePill = stringResource(
                             R.string.koil_ov_grade_pill,
                             r.oilGrade ?: "-",
-                            NumberFormat.fixed2(r.oilAmount),
+                            NumberFormat.fixedAtHundredth(r.oilAmount),
                         )
                         if (prevRecord != null && record.distance != null) {
                             Text(
@@ -269,7 +269,7 @@ internal fun RecordCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = NumberFormat.fixed2(record.oilConsumption),
+                            text = NumberFormat.fixedAtHundredth(record.oilConsumption),
                             // 字号取 33sp——数字墨迹与右列两行的墨迹等高（行高仍锁 31sp，不撑高卡片）
                             fontSize = KOiLType.Hero,
                             lineHeight = KOiLLineHeight.Line31,
@@ -325,7 +325,7 @@ internal fun RecordCard(
                             Text(
                                 text = stringResource(
                                     R.string.koil_ov_unit_price_station,
-                                    stationPrice?.let { NumberFormat.fixed2(it) } ?: NumberFormat.PLACEHOLDER,
+                                    stationPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.Caption,
                                 lineHeight = KOiLLineHeight.Line13,
@@ -336,7 +336,7 @@ internal fun RecordCard(
                             Text(
                                 text = stringResource(
                                     R.string.koil_ov_unit_price_actual,
-                                    actualPrice?.let { NumberFormat.fixed2(it) } ?: NumberFormat.PLACEHOLDER,
+                                    actualPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.BodySmall,
                                 lineHeight = KOiLLineHeight.Line16,
@@ -379,8 +379,8 @@ internal fun RecordCard(
                         stringResource(
                             R.string.koil_ov_same_point_settle,
                             record.pendingCount,
-                            NumberFormat.fixed2(record.pendingOil),
-                            NumberFormat.fixed2(record.pendingActual ?: 0.0),
+                            NumberFormat.fixedAtHundredth(record.pendingOil),
+                            NumberFormat.fixedAtHundredth(record.pendingActual ?: 0.0),
                         )
                     } else {
                         // 仍待结算：显示自锚点以来的累计（不显示 km——
@@ -388,8 +388,8 @@ internal fun RecordCard(
                         stringResource(
                             R.string.koil_ov_pending_settle,
                             record.pendingCount,
-                            NumberFormat.fixed2(record.pendingOil),
-                            NumberFormat.fixed2(record.pendingActual ?: 0.0),
+                            NumberFormat.fixedAtHundredth(record.pendingOil),
+                            NumberFormat.fixedAtHundredth(record.pendingActual ?: 0.0),
                         )
                     }
                     HintLine(text)
@@ -431,7 +431,7 @@ internal fun RecordCard(
                             val curColor = if (cur <= avg) goodColor else badColor
                             DetailBarRow(
                                 label = stringResource(R.string.koil_ov_detail_this),
-                                value = NumberFormat.fixed2(cur),
+                                value = NumberFormat.fixedAtHundredth(cur),
                                 valueColor = curColor,
                                 fraction = (cur / maxV).toFloat().coerceIn(0.05f, 1f),
                                 fillColor = curColor,
@@ -439,7 +439,7 @@ internal fun RecordCard(
                             Spacer(Modifier.height(6.dp))
                             DetailBarRow(
                                 label = stringResource(R.string.koil_ov_detail_avg, recentCount),
-                                value = NumberFormat.fixed2(avg),
+                                value = NumberFormat.fixedAtHundredth(avg),
                                 valueColor = MiuixTheme.colorScheme.onBackgroundVariant,
                                 fraction = (avg / maxV).toFloat().coerceIn(0.05f, 1f),
                                 fillColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.35f),

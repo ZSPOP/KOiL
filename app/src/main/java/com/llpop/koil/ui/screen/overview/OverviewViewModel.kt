@@ -13,6 +13,7 @@ import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.domain.logic.ConsumptionStatus
 import com.llpop.koil.domain.logic.DerivedCalculator
 import com.llpop.koil.domain.logic.MileageChain
+import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.domain.logic.RecordValidator
 import com.llpop.koil.domain.logic.RecordWithDerived
 import com.llpop.koil.domain.logic.SummaryMath
@@ -961,14 +962,14 @@ class OverviewViewModel(
         val abnormalCount = derived.count { it.consumptionStatus == ConsumptionStatus.HIGH || it.consumptionStatus == ConsumptionStatus.LOW }
         return SummaryStats(
             longTermAvg = longTermAvg,            totalCount = totalCount,
-            totalOilAmount = Math.round(totalOilAmount * 100) / 100.0,
-            totalActual = Math.round(totalActual * 100) / 100.0,
-            totalPayable = Math.round(totalPayable * 100) / 100.0,
-            totalDistance = Math.round(totalDistance * 100) / 100.0,
-            avgOilConsumption = avgOilConsumption?.let { Math.round(it * 100) / 100.0 },
-            avgCostPerKm = avgCostPerKm?.let { Math.round(it * 100) / 100.0 },
-            avgUnitPriceActual = avgUnitPriceActual?.let { Math.round(it * 100) / 100.0 },
-            avgDistancePerReoil = avgDistancePerReoil?.let { Math.round(it * 100) / 100.0 },
+            totalOilAmount = NumberFormat.roundToHundredth(totalOilAmount),
+            totalActual = NumberFormat.roundToHundredth(totalActual),
+            totalPayable = NumberFormat.roundToHundredth(totalPayable),
+            totalDistance = NumberFormat.roundToHundredth(totalDistance),
+            avgOilConsumption = avgOilConsumption?.let(NumberFormat::roundToHundredth),
+            avgCostPerKm = avgCostPerKm?.let(NumberFormat::roundToHundredth),
+            avgUnitPriceActual = avgUnitPriceActual?.let(NumberFormat::roundToHundredth),
+            avgDistancePerReoil = avgDistancePerReoil?.let(NumberFormat::roundToHundredth),
             abnormalCount = abnormalCount,
         )
     }

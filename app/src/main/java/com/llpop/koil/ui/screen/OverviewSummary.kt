@@ -159,8 +159,8 @@ internal fun SummaryGrid(
                     text = stringResource(
                         R.string.koil_ov_spark_range,
                         sparkValues.size,
-                        NumberFormat.fixed2(sparkValues.min()),
-                        NumberFormat.fixed2(sparkValues.max()),
+                        NumberFormat.fixedAtHundredth(sparkValues.min()),
+                        NumberFormat.fixedAtHundredth(sparkValues.max()),
                     ),
                     fontSize = KOiLType.Micro,
                     color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.7f),
@@ -169,7 +169,7 @@ internal fun SummaryGrid(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = NumberFormat.fixed2(sparkValues.last()),
+                    text = NumberFormat.fixedAtHundredth(sparkValues.last()),
                     fontSize = KOiLType.BodySmall,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onBackground,
@@ -395,8 +395,8 @@ internal fun AbnormalAlertCard(
                     Text(
                         text = stringResource(
                             R.string.koil_ov_abnormal_peak,
-                            NumberFormat.fixed2(peakConsumption),
-                            NumberFormat.fixed2(latestConsumption),
+                            NumberFormat.fixedAtHundredth(peakConsumption),
+                            NumberFormat.fixedAtHundredth(latestConsumption),
                         ),
                         fontSize = KOiLType.CaptionLarge,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
