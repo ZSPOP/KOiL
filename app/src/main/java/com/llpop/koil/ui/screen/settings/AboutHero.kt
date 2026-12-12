@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.llpop.koil.ui.component.ACTION_WIDTH_FRACTION
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 @Composable
 internal fun BoxScope.AboutHero(

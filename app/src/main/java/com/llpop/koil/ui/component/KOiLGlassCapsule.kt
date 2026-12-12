@@ -21,8 +21,6 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * 胶囊展开淡出时该用哪份 backdrop：完全收起（appear 归 1）才走玻璃，动画期间返回 null 走兜底实底。
