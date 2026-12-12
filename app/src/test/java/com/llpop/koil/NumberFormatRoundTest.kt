@@ -52,7 +52,7 @@ class NumberFormatRoundTest {
 
     @Test
     fun tinyNegativeRoundsToPositiveZeroNotNegativeZero() {
-        // -0.0001 舍成 -0.00 是 BigDecima 的合法结果，但落成 Double 就是 -0.0；
+        // -0.0001 舍成 -0.00 是 BigDecimal 的合法结果，但落成 Double 就是 -0.0；
         // 它会让 1/x 变 -Infinity、拼接出 "-0.00"。必须归一到正零（bits 全 0）。
         // JUnit 的 assertEquals(0.0, x, 0.0) 分不出 ±0.0，所以这里按原始位判。
         listOf(-0.0001, -0.0049, -0.001, -0.0).forEach { v ->
