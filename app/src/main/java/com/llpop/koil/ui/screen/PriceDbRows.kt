@@ -37,7 +37,6 @@ import top.yukonga.miuix.kmp.utils.pressable
 import java.util.Locale
 import com.llpop.koil.ui.theme.KOiLType
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * 「油價資料庫」行的下半段，单独一张卡：诊断入口 + 自动更新。

@@ -1,6 +1,5 @@
 package com.llpop.koil
 
-import com.llpop.koil.data.update.AboutCapsuleState
 import com.llpop.koil.data.update.AboutCapsuleState.Downloading
 import com.llpop.koil.data.update.AboutCapsuleState.Failed
 import com.llpop.koil.data.update.AboutCapsuleState.Hidden

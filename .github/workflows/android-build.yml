@@ -85,6 +85,17 @@ jobs:
           python3 scripts/check_i18n_parity.py --self-test
           python3 scripts/check_i18n_parity.py
 
+      # 未使用 import：Kotlin 编译器**不报**（实测凭空插一条 `import kotlin.math.abs`，
+      # :app:compileDebugKotlin 照样 BUILD SUCCESSFUL），IDE 的灰字提示又只活在开发机上。
+      # 它不影响编译也不影响运行，只会一直沉淀——和缺一条英文文案同性质，没人兜就一定会回来。
+      # 先跑 --self-test 演练 13 种判定（字符串模板算使用、仅注释提及不算、`by` 委托不误删、
+      # as 别名、通配跳过、operator 放过、--fix 只删该删的行），确认检查器本身没退化，
+      # 再扫真实源码并要求 0 条。纯 Python 标准库，秒级，无 JDK 依赖，同样放在 Gradle 之前。
+      - name: 未使用 import 检查
+        run: |
+          python3 scripts/check_unused_imports.py --self-test
+          python3 scripts/check_unused_imports.py
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
