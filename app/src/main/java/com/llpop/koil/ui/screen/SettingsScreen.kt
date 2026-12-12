@@ -305,7 +305,7 @@ fun SettingsScreen(
                                 Text(
                                     text = stringResource(R.string.koil_set_notify_denied),
                                     fontSize = KOiLType.CaptionLarge,
-                                    lineHeight = KOiLLineHeight.Line14,
+                                    lineHeight = KOiLLineHeight.LineFourteen,
                                     color = KOiLColors.Warning,
                                     modifier = Modifier
                                         .padding(horizontal = KOiLSpace.CardInset)
@@ -700,7 +700,7 @@ fun SettingsScreen(
                             Text(
                                 text = current,
                                 fontSize = KOiLType.CaptionLarge,
-                                lineHeight = KOiLLineHeight.Line14,
+                                lineHeight = KOiLLineHeight.LineFourteen,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                             )
                         }

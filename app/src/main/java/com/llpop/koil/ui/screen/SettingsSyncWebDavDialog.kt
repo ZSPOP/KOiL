@@ -299,7 +299,7 @@ internal fun WebDavConfigDialog(
                             else -> stringResource(R.string.koil_sync_app_password_set)
                         },
                         fontSize = KOiLType.CaptionLarge,
-                        lineHeight = KOiLLineHeight.Line14,
+                        lineHeight = KOiLLineHeight.LineFourteen,
                         color = if (passwordWarn && syncUi.passwordSet) KOiLColors.Warning
                         else MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
                         modifier = Modifier.weight(1f).padding(top = 4.dp),

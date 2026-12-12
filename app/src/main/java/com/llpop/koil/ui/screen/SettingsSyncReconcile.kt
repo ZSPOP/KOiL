@@ -62,7 +62,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                 Text(
                     stringResource(R.string.koil_sync_reconcile_corrupt_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = KOiLLineHeight.Line18,
+                    lineHeight = KOiLLineHeight.LineEighteen,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -102,7 +102,7 @@ internal fun SyncReconcileDialog(viewModel: SyncViewModel) {
                 Text(
                     stringResource(R.string.koil_sync_reconcile_destructive_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = KOiLLineHeight.Line18,
+                    lineHeight = KOiLLineHeight.LineEighteen,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -269,7 +269,7 @@ internal fun ReconcileLine(text: String) {
     Text(
         text = "· $text",
         fontSize = KOiLType.Body,
-        lineHeight = KOiLLineHeight.Line18,
+        lineHeight = KOiLLineHeight.LineEighteen,
         color = MiuixTheme.colorScheme.onBackgroundVariant,
         modifier = Modifier.padding(bottom = 4.dp),
     )

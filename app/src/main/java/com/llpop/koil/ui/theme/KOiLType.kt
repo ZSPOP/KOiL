@@ -66,25 +66,25 @@ object KOiLType {
  */
 object KOiLLineHeight {
     /** 13sp：10sp 角标的行高 */
-    val Line13 = 13.sp
+    val LineThirteen = 13.sp
     /** 14sp：11sp 次要说明的紧凑行高 */
-    val Line14 = 14.sp
+    val LineFourteen = 14.sp
     /** 15sp：11sp / 12sp 次要说明的行高 */
-    val Line15 = 15.sp
+    val LineFifteen = 15.sp
     /** 16sp：12sp 辅助文案的行高 */
-    val Line16 = 16.sp
+    val LineSixteen = 16.sp
     /** 17sp：12sp 长文案的行高 */
-    val Line17 = 17.sp
+    val LineSeventeen = 17.sp
     /** 18sp：13sp 正文的行高（多行说明、协议正文） */
-    val Line18 = 18.sp
+    val LineEighteen = 18.sp
     /** 19sp：12sp 较宽行距的行高 */
-    val Line19 = 19.sp
+    val LineNineteen = 19.sp
     /** 31sp：33sp Hero 数字的行高 */
-    val Line31 = 31.sp
+    val LineThirtyOne = 31.sp
     /** 32sp：30sp 统计主读数的行高 */
-    val Line32 = 32.sp
+    val LineThirtyTwo = 32.sp
     /** 60sp：46sp 主读数的行高（按字形实际高度给，小一档会裁底） */
-    val Line60 = 60.sp
+    val LineSixty = 60.sp
     /** 62sp：48sp 主格主读数的行高（同上，按字形实际高度给） */
-    val Line62 = 62.sp
+    val LineSixtyTwo = 62.sp
 }

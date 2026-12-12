@@ -241,7 +241,7 @@ fun SettingsMoreScreen(
                                 Text(
                                     text = stringResource(R.string.koil_set_location_denied),
                                     fontSize = KOiLType.CaptionLarge,
-                                    lineHeight = KOiLLineHeight.Line14,
+                                    lineHeight = KOiLLineHeight.LineFourteen,
                                     color = KOiLColors.Warning,
                                     modifier = Modifier
                                         .padding(horizontal = KOiLSpace.CardInset)

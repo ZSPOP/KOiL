@@ -239,7 +239,7 @@ internal fun SyncPanelBody() {
                             preview.total, preview.valid, preview.duplicates, preview.errors,
                         ),
                         fontSize = KOiLType.Body,
-                        lineHeight = KOiLLineHeight.Line18,
+                        lineHeight = KOiLLineHeight.LineEighteen,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
                     if (preview.skippedByTombstone > 0) {
@@ -251,7 +251,7 @@ internal fun SyncPanelBody() {
                                 preview.skippedByTombstone,
                             ),
                             fontSize = KOiLType.Body,
-                            lineHeight = KOiLLineHeight.Line18,
+                            lineHeight = KOiLLineHeight.LineEighteen,
                             color = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
                     }
