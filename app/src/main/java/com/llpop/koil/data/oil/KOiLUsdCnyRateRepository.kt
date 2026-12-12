@@ -27,34 +27,34 @@ import kotlin.math.abs
 import com.llpop.koil.data.net.KOiLHttpClient
 
 /**
- * 汇率缓存单独一个 DataStore 文件。
+ * The FX cache lives in its own DataStore file.
  *
- * 不放进 `KOiL_settings`：那份文件有 48 个订阅者（`AppSettings` 里每个设置项都是独立 collector），
- * DataStore 在任意 key 变化时都会重发整份 Preferences，汇率每 6 小时刷新一次会把无关订阅者全唤醒。
+ * It is not put into `KOiL_settings`: that file has 48 subscribers (every setting in `AppSettings` is its own collector),
+ * and DataStore re-emits the whole Preferences on any key change, so a 6-hour FX refresh would wake every unrelated subscriber.
  */
 private val Context.KOiLFxStore by preferencesDataStore(name = "KOiL_fx_rate")
 
-/** 汇率来自哪条链路。仅用于日志与缓存快照，不作为 UI 展示项。 */
+/** Which chain the rate came from. Used only for logs and cache snapshots, never shown in the UI. */
 @Serializable
 enum class KOiLUsdCnyRateSource {
-    /** ECB 官方 SDMX API（主源）：一次请求给 USD/EUR 与 CNY/EUR 两个系列，支持任意历史区间 */
+    /** ECB official SDMX API (primary): one request returns the USD/EUR and CNY/EUR series and supports any historical range */
     SDMX,
 
-    /** ECB 官方 eurofxref-daily.xml（备源）：只给**最新一个交易日**的一整套汇率，救不了历史月 */
+    /** ECB official eurofxref-daily.xml (backup): only the **latest trading day**'s full rate set, cannot rescue a historical month */
     ECB_XML,
 
-    /** fawazahmed0/currency-api 的 Cloudflare Pages 通道（第三路）：换机构，仅上两路都失败时用 */
+    /** fawazahmed0/currency-api Cloudflare Pages channel (third route): a different institution, used only when the other two fail */
     CURRENCY_API,
 }
 
 /**
- * USD/CNY 月均值快照。
+ * USD/CNY monthly-average snapshot.
  *
- * [month] + [rate] 是目标月（最新点所在月）的工作日均值；[sampleDays] 是该月已计入的工作日数，
- * 不足 [KOiLUsdCnyRateRepository.MIN_SAMPLE_DAYS] 时按已裁决口径回退 [fallbackRate]。
+ * [month] + [rate] is the working-day average of the target month (the month of the latest point); [sampleDays] is the number of working days counted in it,
+ * and below [KOiLUsdCnyRateRepository.MIN_SAMPLE_DAYS] it falls back to [fallbackRate] per the decided policy.
  *
- * [dataThrough] 一律取自**响应体里的日期**，不用请求日期——ECB 周六不发布，
- * 按请求日生成会把周五的数据标成周六。
+ * [dataThrough] always comes from the **date inside the response body**, never the request date — ECB publishes nothing on Saturday,
+ * and deriving it from the request date would label Friday's data as Saturday.
  */
 @Serializable
 data class KOiLUsdCnyRateSnapshot(
@@ -68,31 +68,31 @@ data class KOiLUsdCnyRateSnapshot(
     val source: KOiLUsdCnyRateSource,
 )
 
-/** [KOiLUsdCnyRateRepository.rateForDetailed] 的返回：本次实际使用的汇率 + 所依据的缓存快照 */
+/** Return of [KOiLUsdCnyRateRepository.rateForDetailed]: the rate actually used plus the cache snapshot it was based on */
 data class KOiLUsdCnyRateResult(
     val rate: Double,
     val snapshot: KOiLUsdCnyRateSnapshot,
 )
 
 /**
- * USD/CNY 运行时取数与缓存，替代代码内置的 35 个月静态表（原 `UsdCnyMonthly.RATES`）——
- * 静态表只有发版才更新，三个月不更新后所有新月份都会回退到 2026-11 的 6.6676，误差线性放大。
+ * USD/CNY runtime fetching and caching, replacing the 35-month static table compiled into the code (the former `UsdCnyMonthly.RATES`) —
+ * the static table only moves on release, so after three months without one every new month falls back to 2026-11's 6.6676 and the error grows linearly.
  *
- * 主源用 ECB SDMX 而非 Frankfurter：后者是 ECB 镜像，v1 响应头已带 `deprecation: @1779103800`
- * （2026-05-18 起标记弃用），不能作长期主源；v2 **不是 ECB 定盘口径**（ECB 未定盘的 11-10 它照样
- * 返回值，ECB 无数据的周六它会编日期），会让 `dataThrough` 指向不存在的日期，且与回测口径不可比
- * （133.5 无法复现）—— **禁止切 v2**。ECB SDMX 是官方接口，一次请求同时返回 `USD/EUR` 与
- * `CNY/EUR`，支持任意历史区间。
+ * The primary source is ECB SDMX rather than Frankfurter: the latter mirrors ECB and its v1 response header already carries `deprecation: @1779103800`
+ * (flagged deprecated from 2026-05-18), so it cannot be a long-term primary; and v2 **is not the ECB fixing basis** (it returns values for 11-10, which ECB
+ * never fixed, and invents a date for Saturdays when ECB has no data), which would point `dataThrough` at a non-existent date and make it incomparable
+ * with the backtest basis (133.5 cannot be reproduced) — **switching to v2 is forbidden**. ECB SDMX is the official API and returns `USD/EUR` and
+ * `CNY/EUR` in one request over any historical range.
  *
- * 汇率为欧元基准，必须交叉换算（SDMX 不直接发 USD/CNY）：取 `CNY/EUR ÷ USD/EUR`，**逐日相除再
- * 求月均**，不能先月均再相除 —— 后者在 USD/EUR 波动大的月份会放大误差。
+ * The rates are EUR-based and must be cross-converted (SDMX does not publish USD/CNY directly): take `CNY/EUR ÷ USD/EUR`, **dividing per day first and
+ * averaging monthly afterwards**, never averaging first and dividing after — the latter amplifies the error in months with a volatile USD/EUR.
  *
- * 缓存优先、不阻塞首屏：有缓存立刻返回并后台刷新（ECB 首连实测 11.5s，同步等待首屏就转圈）；
- * 只有首次安装无缓存时才同步拉一次，超时放宽到 [FIRST_LOAD_TIMEOUT_MS]。
+ * Cache first, never blocking the first screen: with a cache it returns at once and refreshes in the background (ECB's first connect measured 11.5s, so waiting synchronously
+ * leaves the first screen spinning); only a first install without a cache fetches synchronously, with the timeout relaxed to [FIRST_LOAD_TIMEOUT_MS].
  *
- * 取数边界：ECB 14:15 CET 定盘、约 16:00 CET 公布 = 北京 22:15（夏令时）/ 23:15（冬令时），
- * 白天拿到的永远是前一日汇率。对测算无实质影响（偏 0.3% ≈ 2 元/吨），但
- * [KOiLUsdCnyRateSnapshot.dataThrough] 必须如实反映。
+ * Fetch boundary: ECB fixes at 14:15 CET and publishes around 16:00 CET = 22:15 Beijing (DST) / 23:15 (standard time),
+ * so during the day you always get the previous day's rate. That has no material effect on the estimate (off by 0.3% ≈ 2 CNY/tonne), but
+ * [KOiLUsdCnyRateSnapshot.dataThrough] must reflect it truthfully.
  */
 open class KOiLUsdCnyRateRepository(
     private val context: Context,
@@ -100,41 +100,41 @@ open class KOiLUsdCnyRateRepository(
 ) {
 
     companion object {
-        /** 首次安装无缓存时的同步等待上限：ECB 首连实测 11.5s，原 8s 会直接把它砍掉 */
+        /** Synchronous wait limit on a first install without a cache: ECB's first connect measured 11.5s, which the original 8s simply cut off */
         const val FIRST_LOAD_TIMEOUT_MS = 15_000L
 
-        /** 常规后台刷新上限 */
+        /** Upper limit for a regular background refresh */
         const val REFRESH_TIMEOUT_MS = 8_000L
 
-        /** 目标月至少要这么多工作日才直接用，否则回退上一个完整月（已裁决口径） */
+        /** The target month needs at least this many working days to be used directly, otherwise the previous complete month is the fallback (decided policy) */
         const val MIN_SAMPLE_DAYS = 3
 
-        /** 缓存超过这么多久仍可用，但标 stale */
+        /** The cache stays usable past this age but is marked stale */
         const val STALE_DAYS = 90L
 
-        /** 与上一次缓存偏差超过该比例视为异常（脏数据/中间人改写），保留旧值 */
+        /** A deviation from the previous cached value beyond this ratio counts as abnormal (dirty data / tampering) and the old value is kept */
         const val MAX_DEVIATION = 0.03
 
-        /** USD/CNY 合理区间：超出即判脏。历史区间约 6.0~7.4，留足余量但不接受 0 或 60 */
+        /** Plausible USD/CNY range: anything outside is dirty. The historical range is about 6.0–7.4, so there is margin but 0 or 60 is rejected */
         const val MIN_PLAUSIBLE_RATE = 5.0
         const val MAX_PLAUSIBLE_RATE = 9.0
 
-        /** 同一进程内两次刷新之间的最小间隔（跨进程靠 [KOiLUsdCnyRateSnapshot.fetchedAt]） */
+        /** Minimum interval between two refreshes in the same process (across processes it relies on [KOiLUsdCnyRateSnapshot.fetchedAt]) */
         private const val REFRESH_MIN_INTERVAL_MS = 6L * 60 * 60 * 1000
 
         /**
-         * 单个源在总预算内的最小时限。预算按「剩余 ÷ 剩余源数」分配，若前面已耗掉大半，
-         * 分到第三路可能只剩几百毫秒（必然超时、等于没试），故给一个下限。
-         * 外层 [withTimeoutOrNull] 仍然兜住总预算，这里超出也无害。
+         * The minimum time limit for one source within the total budget. The budget is split as "remaining ÷ remaining sources", so if the earlier ones spent most of it,
+         * the third route may get only a few hundred milliseconds (a guaranteed timeout, i.e. not tried at all), hence a floor.
+         * The outer [withTimeoutOrNull] still caps the total budget, so exceeding it here is harmless.
          */
         private const val MIN_PER_SOURCE_MS = 1_500L
 
         private val KEY_SNAPSHOT = stringPreferencesKey("KOiL-usd-cny-rate")
 
         /**
-         * SDMX 主源。`USD+CNY` 里的 `+` 在 **path** 中是合法字面字符（HTTP 规范只对 query 的
-         * form-urlencoded 语义把 `+` 当空格），Ktor 也不会改写它；`%2B` 亦可（已实测两种都 200），
-         * 但字面 `+` 更快，故用字面量。不要把「必须编码」写死成约束。
+         * The SDMX primary. The `+` in `USD+CNY` is a legal literal character in the **path** (the HTTP spec only treats `+` as a space under form-urlencoded
+         * query semantics), and Ktor does not rewrite it; `%2B` works too (both measured 200),
+         * but the literal `+` is faster, so it is used. Do not hardcode "must be encoded" as a constraint.
          */
         private const val SDMX_URL =
             "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+CNY.EUR.SP00.A"
@@ -148,8 +148,8 @@ open class KOiLUsdCnyRateRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    // 15s 是首次同步拉的**天花板**：后台刷新另有外层 withTimeoutOrNull(8s) 收口，
-    // 两层各管一件事——client 超时管"单次请求别挂死"，外层管"整轮刷新别拖住"。
+    // 15s is the **ceiling** for the first synchronous fetch: the background refresh is capped separately by an outer withTimeoutOrNull(8s),
+    // the two layers each mind one thing — the client timeout keeps a single request from hanging, the outer one keeps a whole refresh from dragging.
     private val client: HttpClient = KOiLHttpClient.create(FIRST_LOAD_TIMEOUT_MS, engine)
 
     private val mutex = Mutex()
@@ -157,24 +157,24 @@ open class KOiLUsdCnyRateRepository(
 
     private val _snapshot = MutableStateFlow<KOiLUsdCnyRateSnapshot?>(null)
 
-    /** 当前缓存快照；后台刷新成功后会更新，供 UI/ViewModel 感知并重算预测 */
+    /** The current cache snapshot; updated after a successful background refresh, for the UI/ViewModel to notice and recompute the estimate */
     val snapshot: StateFlow<KOiLUsdCnyRateSnapshot?> = _snapshot.asStateFlow()
 
     @Volatile
     private var lastAttemptAt = 0L
 
     /**
-     * 取 [date]（`yyyy-MM-dd` 或 `yyyy-MM`）所属月份应使用的汇率。
+     * The rate to use for the month of [date] (`yyyy-MM-dd` or `yyyy-MM`).
      *
-     * 缓存优先：有缓存立刻返回并在后台刷新；无缓存才同步拉一次（首次安装路径）。
-     * 全部失败返回 null —— 调用方应显示「汇率获取中」，不得用 0/NaN 冒充。
+     * Cache first: with a cache it returns at once and refreshes in the background; only without one does it fetch synchronously (the first-install path).
+     * Returns null when everything fails — the caller must show "fetching the rate", never pass off 0/NaN as a rate.
      */
     open suspend fun rateFor(date: String): Double? = rateForDetailed(date)?.rate
 
     /**
-     * [rateFor] 的带快照版本：一并返回本次取值所依据的缓存快照。
-     * 估算方把它回传给 UI 判 stale——不要事后重读 [currentSnapshot]：rateFor 命中旧缓存
-     * 会触发后台刷新，若刷新先于重读完成，isStale 会把旧值误判为新数据。
+     * The snapshot-carrying version of [rateFor]: it also returns the cache snapshot this value was based on.
+     * The estimator passes it back to the UI to judge staleness — do not re-read [currentSnapshot] afterwards: a rateFor cache hit
+     * triggers a background refresh, and if that finishes before the re-read, isStale mistakes the old value for new data.
      */
     open suspend fun rateForDetailed(date: String): KOiLUsdCnyRateResult? {
         val cached = loadSnapshot()
@@ -186,24 +186,24 @@ open class KOiLUsdCnyRateRepository(
         return pick(fresh, date)?.let { KOiLUsdCnyRateResult(it, fresh) }
     }
 
-    /** 缓存是否已过期（超过 [STALE_DAYS] 天）：仍可用，但 UI 可据此弱化表述 */
+    /** Whether the cache is stale (older than [STALE_DAYS] days): still usable, but the UI may soften its wording accordingly */
     fun isStale(snapshot: KOiLUsdCnyRateSnapshot, now: Long = AppClock.millis()): Boolean =
         now - snapshot.fetchedAt > STALE_DAYS * 24 * 60 * 60 * 1000
 
     /**
-     * 当前缓存快照（内存 → DataStore，不触发网络、不后台刷新）。
-     * [snapshot] 只在后台刷新成功时发布，读缓存路径不发布——UI 要判断「汇率是否就绪 /
-     * 是否过期」必须走这里，否则「有缓存但没刷新过」会被误判为「汇率未就绪」。
+     * The current cache snapshot (memory → DataStore, no network, no background refresh).
+     * [snapshot] is published only on a successful background refresh and not on the cache-read path — the UI must come here to judge "is the rate ready /
+     * is it stale", otherwise "cached but never refreshed" is misjudged as "rate not ready".
      */
     open suspend fun currentSnapshot(): KOiLUsdCnyRateSnapshot? = loadSnapshot()
 
     /**
-     * 按已裁决口径选值：
-     * - 目标月就是缓存月且样本够 → 用月均值；
-     * - 目标月是缓存月且样本不足 [MIN_SAMPLE_DAYS] → 回退上一个完整月；
-     * - 目标月比缓存月**旧** → 用 fallbackRate（缓存月的前一个月）：缓存里的 rate 属于
-     *   未来月份，拿它换算历史数据就是用没发生的数据；
-     * - 目标月比缓存月**新** → 缓存已过期，只能用缓存值近似（有边界比返回 null 让预测整块消失更好）。
+     * Value selection per the decided policy:
+     * - the target month is the cached month and the sample is sufficient → the monthly average;
+     * - the target month is the cached month with fewer than [MIN_SAMPLE_DAYS] → the previous complete month;
+     * - the target month is **older** than the cached month → fallbackRate (the month before the cached month): the cached rate belongs to
+     *   a future month, and converting historical data with it would use data that never happened;
+     * - the target month is **newer** than the cached month → the cache is stale, so only the cached value approximates it (a bounded value beats returning null and losing the whole estimate).
      */
     internal fun pick(snapshot: KOiLUsdCnyRateSnapshot, date: String): Double? {
         val month = date.take(7)
@@ -213,15 +213,15 @@ open class KOiLUsdCnyRateRepository(
                 if (snapshot.sampleDays >= MIN_SAMPLE_DAYS) snapshot.rate else fallback ?: snapshot.rate
 
             month < snapshot.month ->
-                // fallbackRate 只保证「缓存月前一个月」正确。目标月更早（差两个月以上）时它
-                // 也是近似值，但该场景不会出现：dataDate 最多落后缓存月一个多月。
+                // fallbackRate only guarantees "the month before the cached month". For an older target month (two or more months back) it
+                // is also an approximation, but that case does not arise: dataDate trails the cached month by at most about a month.
                 fallback ?: snapshot.rate
 
             else -> snapshot.rate
         }
     }
 
-    // ---------- 缓存读写 ----------
+    // ---------- Cache read/write ----------
 
     private suspend fun loadSnapshot(): KOiLUsdCnyRateSnapshot? {
         _snapshot.value?.let { return it }
@@ -239,7 +239,7 @@ open class KOiLUsdCnyRateRepository(
         }
     }
 
-    /** 后台刷新：6 小时内不重复、同一时刻只跑一个（tryLock 失败即让路，不排队） */
+    /** Background refresh: no repeat within 6 hours, one at a time (a failed tryLock yields, never queues) */
     private fun refreshInBackground() {
         val now = AppClock.millis()
         if (now - lastAttemptAt < REFRESH_MIN_INTERVAL_MS) return
@@ -248,9 +248,9 @@ open class KOiLUsdCnyRateRepository(
     }
 
     /**
-     * 同步刷新一次（供首次安装与测试）。
+     * One synchronous refresh (for the first install and tests).
      *
-     * 已有一轮刷新在跑时直接返回 null（不排队等待），避免 ViewModel 因重复触发而堆叠请求。
+     * Returns null at once when a refresh is already running (no queueing), so a ViewModel triggering it repeatedly does not stack requests.
      */
     suspend fun refreshNow(timeoutMs: Long = REFRESH_TIMEOUT_MS): KOiLUsdCnyRateSnapshot? {
         if (!mutex.tryLock()) return null
@@ -265,13 +265,13 @@ open class KOiLUsdCnyRateRepository(
         }
     }
 
-    // ---------- 回退链 ----------
+    // ---------- Fallback chain ----------
 
     /**
-     * 按 SDMX → ECB XML → currency-api 顺序取第一个可用结果。
+     * Takes the first usable result in the order SDMX → ECB XML → currency-api.
      *
-     * 前两路是同一机构（ECB）：SDMX 接口挂掉时 XML 还在；但两者**不构成数据级冗余**，
-     * ECB 定盘本身异常时它们会一起错。真正的跨机构冗余由第三路承担。
+     * The first two are the same institution (ECB): when the SDMX API is down the XML still works; but they are **not data-level redundancy** —
+     * when ECB's fixing itself is abnormal they fail together. Real cross-institution redundancy comes from the third route.
      */
     private suspend fun fetchFirstAvailable(
         timeoutMs: Long,
@@ -289,9 +289,9 @@ open class KOiLUsdCnyRateRepository(
         )
         val startedAt = AppClock.millis()
         for (i in attempts.indices) {
-            // 优先把预算给当前源，只为后续源预留最低兜底（MIN_PER_SOURCE_MS × 剩余数）。
-            // 不能平均分：均分时主源 15s 只得 5s，而 ECB 首连实测 11.5s，冷启动必然
-            // 砍掉主源落到「只给一天」的 XML——总预算形同虚设。
+            // The budget goes to the current source first, reserving only the minimum fallback for later ones (MIN_PER_SOURCE_MS × remaining).
+            // It cannot be split evenly: with an even split the primary gets only 5s of its 15s, while ECB's first connect measured 11.5s, so a cold start necessarily
+            // cuts the primary and lands on the "one day only" XML — the total budget then means nothing.
             val remaining = timeoutMs - (AppClock.millis() - startedAt)
             if (remaining <= 0) return@withTimeoutOrNull null
             val reserve = MIN_PER_SOURCE_MS * (attempts.size - i - 1)
@@ -304,12 +304,12 @@ open class KOiLUsdCnyRateRepository(
     }
 
     /**
-     * 跑一个源，把它的一切失败都归为「该源不可用」（返回 null 继续下一个）。
+     * Runs one source, classifying every failure as "this source is unavailable" (returning null and moving on).
      *
-     * 不能写成 `runCatching { ... }`：它同样会吞掉 [CancellationException]，
-     * 那样外层的总预算与协程取消都会失效（内层捕获后继续跑，外层超时形同虚设）。
-     * 连接失败、DNS 失败、HTTP 超时抛的都是普通异常，必须由这里兜住——
-     * `withTimeoutOrNull` 只处理它自己产生的超时。
+     * It must not be written as `runCatching { ... }`: that also swallows [CancellationException],
+     * which would defeat both the outer total budget and coroutine cancellation (the inner catch keeps running and the outer timeout means nothing).
+     * Connection, DNS and HTTP-timeout failures all throw ordinary exceptions that must be caught here —
+     * `withTimeoutOrNull` handles only the timeout it produces itself.
      */
     private suspend fun attemptOrNull(
         call: suspend () -> List<Pair<String, Double>>,
@@ -323,10 +323,10 @@ open class KOiLUsdCnyRateRepository(
     }
 
     /**
-     * 日度点集 → 月均值快照。同时负责三道护栏：
-     * 1. 单点必须落在 [MIN_PLAUSIBLE_RATE]~[MAX_PLAUSIBLE_RATE]；
-     * 2. 与上期同月缓存偏差 > [MAX_DEVIATION] 判为异常，整条丢弃（保留旧值）；
-     * 3. [KOiLUsdCnyRateSnapshot.dataThrough] 取点集里的最大日期，不用「今天」。
+     * Daily point set → monthly-average snapshot. Three guard rails live here too:
+     * 1. every single point must fall within [MIN_PLAUSIBLE_RATE]~[MAX_PLAUSIBLE_RATE];
+     * 2. a deviation above [MAX_DEVIATION] from the previous cached value for the same month counts as abnormal and the whole result is discarded (keeping the old value);
+     * 3. [KOiLUsdCnyRateSnapshot.dataThrough] takes the maximum date in the point set, never "today".
      */
     internal fun aggregate(
         points: List<Pair<String, Double>>,
@@ -370,13 +370,13 @@ open class KOiLUsdCnyRateRepository(
         )
     }
 
-    // ---------- 三个源的取数与解析 ----------
+    // ---------- Fetching and parsing of the three sources ----------
 
     /**
-     * 主源：ECB SDMX csvdata。
+     * Primary: ECB SDMX csvdata.
      *
-     * 区间取「上月 1 日 ~ 今天」，是为了同时拿到目标月与上一个完整月——`sampleDays < 3` 时
-     * 需要用上月均值回退，只取当月会让回退没有数据可用。
+     * The range is "1st of last month ~ today" so that both the target month and the previous complete month are available — when `sampleDays < 3`
+     * the previous month's average is the fallback, and fetching only the current month would leave the fallback with no data.
      */
     private suspend fun fetchSdmx(): List<Pair<String, Double>> {
         val today = AppClock.todayIn(CN_ZONE)
@@ -386,9 +386,9 @@ open class KOiLUsdCnyRateRepository(
     }
 
     /**
-     * 解析 SDMX CSV。列固定为
+     * Parses SDMX CSV. The columns are fixed:
      * `KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,...`，
-     * 其后还有含逗号的 `TITLE`（带引号），故用 `limit = 9` 只切前 9 段，避免被引号内容干扰。
+     * followed by a comma-bearing `TITLE` (quoted), so `limit = 9` splits only the first 9 fields and quoted content cannot interfere.
      */
     internal fun parseSdmx(body: String): List<Pair<String, Double>> {
         val usdPerEur = HashMap<String, Double>()
@@ -410,16 +410,16 @@ open class KOiLUsdCnyRateRepository(
         return usdPerEur.keys.intersect(cnyPerEur.keys).sorted().mapNotNull { date ->
             val usd = usdPerEur.getValue(date)
             val cny = cnyPerEur.getValue(date)
-            // 逐日相除：USD/CNY = (CNY per EUR) ÷ (USD per EUR)
+            // Per-day division: USD/CNY = (CNY per EUR) ÷ (USD per EUR)
             if (usd > 0 && cny > 0) date to cny / usd else null
         }
     }
 
     /**
-     * 备源：ECB 官方 XML。
+     * Backup: the official ECB XML.
      *
-     * 能力边界写死：文件里只有一个 `<Cube time='yyyy-mm-dd'>`，即**最新一个交易日**的 29 个货币，
-     * 它给不了历史月、也给不了「当月末点」。回退链里只用来补「最新这一天」。
+     * The capability boundary is fixed: the file holds a single `<Cube time='yyyy-mm-dd'>`, i.e. the 29 currencies of **the latest trading day**,
+     * so it can supply neither a historical month nor "the end point of the current month". In the fallback chain it only fills in "the latest day".
      */
     private suspend fun fetchEcbXml(): List<Pair<String, Double>> =
         parseEcbXml(client.get(ECB_XML_URL).bodyAsText())
@@ -436,11 +436,11 @@ open class KOiLUsdCnyRateRepository(
     }
 
     /**
-     * 第三路：fawazahmed0/currency-api（Cloudflare Pages 通道）。
+     * Third route: fawazahmed0/currency-api (Cloudflare Pages channel).
      *
-     * 它内部是聚合源，交叉汇率不自洽（实测用它自己的 `usd.eur` 反推 EUR/CNY 与 ECB 差 0.26%），
-     * 所以只取 `usd.cny` 单独使用，且**只认响应体里的 `date`**；jsDelivr 通道日期会落后一天，
-     * 故固定走 Pages 域名。
+     * It is an aggregator internally and its cross rates are inconsistent (measured: deriving EUR/CNY from its own `usd.eur` differs from ECB by 0.26%),
+     * so only `usd.cny` is used on its own, and **only the `date` in the response body counts**; the jsDelivr channel's date trails a day,
+     * hence the Pages domain is always used.
      */
     private suspend fun fetchCurrencyApi(): List<Pair<String, Double>> =
         parseCurrencyApi(client.get(CURRENCY_API_URL).bodyAsText())
