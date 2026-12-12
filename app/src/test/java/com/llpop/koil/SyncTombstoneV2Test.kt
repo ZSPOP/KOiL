@@ -294,9 +294,9 @@ class SyncTombstoneV2Test {
     /** 12 · 向后兼容：v1 快照能读（deleted 空集）；v2 被抹掉后靠缓存补回 */
     @Test
     fun `v1快照能读且缓存能把删除补回云端`() = runBlocking {
-        val v1 = """{"version":1,"records":[{"date":"2026-11-13","mileage":1120,
+        val legacySnapshotJson = """{"version":1,"records":[{"date":"2026-11-13","mileage":1120,
             "oilAmount":40,"payableAmount":320,"actualAmount":320}]}""".trimIndent()
-        val parsed = BackupCodec.parse(v1)
+        val parsed = BackupCodec.parse(legacySnapshotJson)
         assertEquals(1, parsed.version)
         assertTrue(parsed.deleted.isEmpty())
 

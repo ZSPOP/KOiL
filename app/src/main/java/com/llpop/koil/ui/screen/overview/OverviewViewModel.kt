@@ -280,10 +280,10 @@ class OverviewViewModel(
 
     /** 真正的重算：筛范围 → 汇总 → 趋势 → 异常列表，全程在 Default，只在最后一步回主线程写状态 */
     private suspend fun doRecompute() {
-        val snapshot = allDerived
-        val s0 = _uiState.value
-        val range = s0.range
-        val trendGrade = s0.trendGrade
+        val derivedRecords = allDerived
+        val uiSnapshot = _uiState.value
+        val range = uiSnapshot.range
+        val trendGrade = uiSnapshot.trendGrade
         val (start, prevStart, prevEnd) = rangeBounds(range)
         // 用字符串比较：reoilDate 固定 yyyy-MM-dd 零填充，字典序等价时间序（不逐条 LocalDate.parse，
         // 实测 2000 条 7.25ms → 1.17ms，快 6.2 倍；且消除了主线程上的对象分配与解析异常面）。
@@ -293,11 +293,11 @@ class OverviewViewModel(
 
         val computed = withContext(Dispatchers.Default) {
             // 「全部」范围直接复用原列表（reversed() 会新建，不会污染 allDerived），省一次全量过滤 + 拷贝
-            val filtered = if (range == "all") snapshot
-            else snapshot.filter { it.record.reoilDate >= startStr }
+            val filtered = if (range == "all") derivedRecords
+            else derivedRecords.filter { it.record.reoilDate >= startStr }
             // 「全部」时上一周期区间是空区间（1970-01-01 ~ 1970-01-01），无需过滤即可判定为空
             val prevFiltered = if (range == "all") emptyList()
-            else snapshot.filter {
+            else derivedRecords.filter {
                 it.record.reoilDate >= prevStartStr && it.record.reoilDate < prevEndStr
             }
             val stats = computeSummary(filtered)

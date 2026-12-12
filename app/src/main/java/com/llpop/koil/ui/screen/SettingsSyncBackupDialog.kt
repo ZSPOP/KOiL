@@ -65,7 +65,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                 Text(
                     text = stringResource(R.string.koil_sync_backup_clear_confirm_msg),
                     fontSize = KOiLType.Body,
-                    lineHeight = KOiLLineHeight.Line18,
+                    lineHeight = KOiLLineHeight.LineEighteen,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -99,7 +99,7 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
             Text(
                 stringResource(R.string.koil_sync_backup_restore_hint),
                 fontSize = KOiLType.BodySmall,
-                lineHeight = KOiLLineHeight.Line17,
+                lineHeight = KOiLLineHeight.LineSeventeen,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
             Spacer(Modifier.height(4.dp))

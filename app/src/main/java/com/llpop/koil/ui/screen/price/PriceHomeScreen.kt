@@ -550,7 +550,7 @@ private fun HomeQuoteHero(
                     text = priceText,
                     fontSize = KOiLType.DisplayHero,
                     fontWeight = FontWeight.SemiBold,
-                    lineHeight = KOiLLineHeight.Line62,
+                    lineHeight = KOiLLineHeight.LineSixtyTwo,
                     letterSpacing = (-0.5).sp,
                     color = MiuixTheme.colorScheme.onBackground,
                     maxLines = 1,

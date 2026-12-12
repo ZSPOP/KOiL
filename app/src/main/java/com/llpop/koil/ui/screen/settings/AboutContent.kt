@@ -572,7 +572,7 @@ internal fun AboutContent(
                     Text(
                         text = stringResource(bodyRes),
                         fontSize = KOiLType.BodySmall,
-                        lineHeight = KOiLLineHeight.Line19,
+                        lineHeight = KOiLLineHeight.LineNineteen,
                         color = colorScheme.onBackgroundVariant,
                     )
                     Spacer(Modifier.height(14.dp))

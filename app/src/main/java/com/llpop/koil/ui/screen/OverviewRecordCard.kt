@@ -272,7 +272,7 @@ internal fun RecordCard(
                             text = NumberFormat.fixedAtHundredth(record.oilConsumption),
                             // 字号取 33sp——数字墨迹与右列两行的墨迹等高（行高仍锁 31sp，不撑高卡片）
                             fontSize = KOiLType.Hero,
-                            lineHeight = KOiLLineHeight.Line31,
+                            lineHeight = KOiLLineHeight.LineThirtyOne,
                             fontWeight = FontWeight.ExtraBold,
                             // 异常时数字本身着色（偏高橙 / 偏低琥珀），正常用正文色
                             color = if (isAbnormal) accentColor else MiuixTheme.colorScheme.onBackground,
@@ -285,7 +285,7 @@ internal fun RecordCard(
                             Text(
                                 text = "L/100km",
                                 fontSize = KOiLType.Caption,
-                                lineHeight = KOiLLineHeight.Line13,
+                                lineHeight = KOiLLineHeight.LineThirteen,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                             )
                             if (record.shortInterval) {
@@ -296,7 +296,7 @@ internal fun RecordCard(
                                 Text(
                                     text = delta.text,
                                     fontSize = KOiLType.BodySmall,
-                                    lineHeight = KOiLLineHeight.Line16,
+                                    lineHeight = KOiLLineHeight.LineSixteen,
                                     fontWeight = FontWeight.Bold,
                                     color = delta.color,
                                     maxLines = 1,
@@ -308,7 +308,7 @@ internal fun RecordCard(
                                 Text(
                                     text = stringResource(R.string.koil_ov_first_tag),
                                     fontSize = KOiLType.BodySmall,
-                                    lineHeight = KOiLLineHeight.Line16,
+                                    lineHeight = KOiLLineHeight.LineSixteen,
                                     fontWeight = FontWeight.Medium,
                                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                                     maxLines = 1,
@@ -328,7 +328,7 @@ internal fun RecordCard(
                                     stationPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.Caption,
-                                lineHeight = KOiLLineHeight.Line13,
+                                lineHeight = KOiLLineHeight.LineThirteen,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                                 maxLines = 1,
                                 softWrap = false,
@@ -339,7 +339,7 @@ internal fun RecordCard(
                                     actualPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER,
                                 ),
                                 fontSize = KOiLType.BodySmall,
-                                lineHeight = KOiLLineHeight.Line16,
+                                lineHeight = KOiLLineHeight.LineSixteen,
                                 color = MiuixTheme.colorScheme.onBackground,
                                 maxLines = 1,
                                 softWrap = false,

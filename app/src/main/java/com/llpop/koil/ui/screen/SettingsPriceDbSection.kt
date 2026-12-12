@@ -470,7 +470,7 @@ internal fun PriceDbSection(
                                 color = numberColor,
                                 // 行高按字形实际高度给（46sp 的系统字体行高约 60sp），
                                 // 小于它时 Text 仍会按行高取高、把字形底裁掉。
-                                lineHeight = KOiLLineHeight.Line60,
+                                lineHeight = KOiLLineHeight.LineSixty,
                                 maxLines = 1,
                                 modifier = Modifier.alignByBaseline(),
                             )
@@ -646,7 +646,7 @@ internal fun PriceDbSection(
                             Text(
                                 text = presentation.text,
                                 fontSize = KOiLType.BodySmall,
-                                lineHeight = KOiLLineHeight.Line15,
+                                lineHeight = KOiLLineHeight.LineFifteen,
                                 color = KOiLColors.OutcomeWarning,
                             )
                         }

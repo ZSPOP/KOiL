@@ -106,9 +106,9 @@ internal class BgEffectPainter {
     }
 
     private fun colorsForCycleIndex(preset: BgEffectConfig.Config, index: Int): FloatArray = when (index.mod(4)) {
-        1 -> preset.colors1
-        3 -> preset.colors3
-        else -> preset.colors2
+        1 -> preset.colorsStart
+        3 -> preset.colorsEnd
+        else -> preset.colorsMiddle
     }
 
     fun updateBoundIfNeeded(

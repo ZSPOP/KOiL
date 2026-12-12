@@ -102,7 +102,7 @@ fun FullTankSwitchRow(
                     Text(
                         text = stringResource(R.string.koil_add_full_tank_hint),
                         fontSize = KOiLType.CaptionLarge,
-                        lineHeight = KOiLLineHeight.Line15,
+                        lineHeight = KOiLLineHeight.LineFifteen,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
                 }

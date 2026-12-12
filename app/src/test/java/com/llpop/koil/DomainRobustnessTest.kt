@@ -583,10 +583,10 @@ class DomainRobustnessTest {
         assertEquals("下标不得重复", sampled.size, sampled.toSet().size)
 
         val hundred = (0 until 100).toList()
-        val sampled100 = TrendSampler.sample(hundred, 60)
-        assertEquals(60, sampled100.size)
-        assertEquals(99, sampled100.last())
-        assertTrue("保持时间升序", sampled100 == sampled100.sorted())
+        val sampledFromHundred = TrendSampler.sample(hundred, 60)
+        assertEquals(60, sampledFromHundred.size)
+        assertEquals(99, sampledFromHundred.last())
+        assertTrue("保持时间升序", sampledFromHundred == sampledFromHundred.sorted())
     }
 
     @Test

@@ -128,9 +128,9 @@ class CrudeOilEstimator(
 
                 // 基准期就是网格里最早的一期，没有「上一窗口日」→ 退回往前数 10 个交易日
                 baseWindow != null -> {
-                    val idx0 = points.indexOfLast { it.first <= baseWindow }
-                    if (idx0 < 0) return null
-                    points.subList(maxOf(0, idx0 - (WINDOW_DAYS - 1)), idx0 + 1).map { it.second }
+                    val baseIndex = points.indexOfLast { it.first <= baseWindow }
+                    if (baseIndex < 0) return null
+                    points.subList(maxOf(0, baseIndex - (WINDOW_DAYS - 1)), baseIndex + 1).map { it.second }
                 }
 
                 // 库内无任何调价记录 → 最近 10 vs 前 10 硬切（纯兜底，仅方向参考）

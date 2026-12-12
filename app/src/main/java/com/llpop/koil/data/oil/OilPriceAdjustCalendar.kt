@@ -18,6 +18,9 @@ import java.time.LocalDate
 /** 相邻两个窗口日的最大合理跨度：正常约 14 天，长假最多 24 天左右，超过即视为节假日集合异常 */
 private const val MAX_WINDOW_SPAN_DAYS = 30L
 
+/** 一个调价窗口的间隔：10 个工作日 */
+private const val WORKDAYS_PER_WINDOW = 10
+
 /**
  * 从锚点推算指定年份的全年窗口日（升序，含历史与未来）。
  *
@@ -51,11 +54,11 @@ internal fun calculateAdjustWindowDates(
     // 返回值会被写进 DataStore 缓存、又当作 purgeIllegalEffectiveDates 的合法日白名单，
     // 于是整年日历退化成"每 14 天一个窗口"，调价次数与合法生效日集合一起错。
     // 返回 null 让整份日历作废，上层按"日历未就绪"降级到数据源原日期。
-    fun add10(from: LocalDate): LocalDate? {
+    fun nextWindowDate(from: LocalDate): LocalDate? {
         var d = from.plusDays(1); var n = 0; var guard = 0
         while (guard++ < 400) {
             if (isWorkday(d)) n++
-            if (n == 10) {
+            if (n == WORKDAYS_PER_WINDOW) {
                 // 跨度闸：正常窗口间隔约 14 天，长假最多 24 天左右。
                 // 若"第 10 个工作日"要跑过 30 天才到，说明这段区间的工作日被异常吃掉了
                 // （典型：上游把某年整年标成假期，于是要跳出这一年才凑够 10 天）。
@@ -67,11 +70,11 @@ internal fun calculateAdjustWindowDates(
         }
         return null
     }
-    fun sub10(from: LocalDate): LocalDate? {
+    fun previousWindowDate(from: LocalDate): LocalDate? {
         var d = from.minusDays(1); var n = 0; var guard = 0
         while (guard++ < 400) {
             if (isWorkday(d)) n++
-            if (n == 10) {
+            if (n == WORKDAYS_PER_WINDOW) {
                 return if (java.time.temporal.ChronoUnit.DAYS.between(d, from) <= MAX_WINDOW_SPAN_DAYS) d else null
             }
             d = d.minusDays(1)
@@ -83,14 +86,14 @@ internal fun calculateAdjustWindowDates(
     var cur = anchorDate
     if (!cur.isBefore(yearStart) && !cur.isAfter(yearEnd)) result.add(cur.toString())
     while (true) {
-        cur = add10(cur) ?: return emptyList()
+        cur = nextWindowDate(cur) ?: return emptyList()
         if (cur.isAfter(yearEnd)) break
         result.add(cur.toString())
     }
     // 向前倒推
     cur = anchorDate
     while (true) {
-        cur = sub10(cur) ?: return emptyList()
+        cur = previousWindowDate(cur) ?: return emptyList()
         if (cur.isBefore(yearStart)) break
         result.add(cur.toString())
     }
