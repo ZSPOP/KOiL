@@ -14,20 +14,20 @@ import com.llpop.koil.MainActivity
 import com.llpop.koil.R
 
 /**
- * 调价推送通知：油价调整生效 / 窗口日前一天提醒 / 窗口日当天提醒。
- * - 通道：oil_price_adjust_high（IMPORTANCE_HIGH——通道创建后重要性不可改，
- *   IMPORTANCE_HIGH 通道强制 heads-up 横幅弹窗）
- * - 权限：API 33+ 需 POST_NOTIFICATIONS（MainActivity 启动时请求；未授权静默跳过）
- * - 幂等：Worker 侧通过 AppSettings.priceLastNotifiedDate 去重
+ * Price-adjustment notifications: adjustment effective / day-before reminder / window-day reminder.
+ * - Channel: oil_price_adjust_high (IMPORTANCE_HIGH — channel importance cannot change after creation,
+ *   and an IMPORTANCE_HIGH channel forces a heads-up banner)
+ * - Permission: API 33+ needs POST_NOTIFICATIONS (requested at MainActivity startup; silently skipped when not granted)
+ * - Idempotency: the Worker de-duplicates through AppSettings.priceLastNotifiedDate
  */
 object OilPriceNotifier {
 
-    /** 通道 ID（IMPORTANCE_HIGH 强制弹横幅） */
+    /** Channel id (IMPORTANCE_HIGH forces a banner) */
     const val CHANNEL_ID = "oil_price_adjust_high"
     private const val NOTIFICATION_ID = 1001
-    /** 窗口日前一天提醒独立 ID——与调价生效通知互不覆盖 */
+    /** Dedicated id for the day-before reminder — never overwrites the adjustment-effective notice */
     const val NOTIFICATION_ID_WINDOW_REMINDER = 1002
-    /** 窗口日当天"今晚24点生效"提醒独立 ID */
+    /** Dedicated id for the "takes effect at 24:00 tonight" reminder on the window day */
     const val NOTIFICATION_ID_WINDOW_DAY = 1003
 
     fun ensureChannel(context: Context) {
@@ -36,7 +36,7 @@ object OilPriceNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.koil_noti_price_channel),
-                NotificationManager.IMPORTANCE_HIGH,   // HIGH → heads-up 横幅弹窗
+                NotificationManager.IMPORTANCE_HIGH,   // HIGH → heads-up banner
             ).apply {
                 description = context.getString(R.string.koil_noti_price_channel_desc)
             }
@@ -44,17 +44,17 @@ object OilPriceNotifier {
         }
     }
 
-    /** 发通知；未授权通知权限时静默跳过（不 crash）；notificationId 区分不同通知。
-     *  BigTextStyle → 正文完整显示、横幅更高、可展开。 */
+    /** Posts a notification; silently skipped when notification permission is missing (no crash); notificationId separates notifications.
+     *  BigTextStyle → the body is fully visible, the banner is taller and expandable. */
     fun notify(context: Context, title: String, message: String, notificationId: Int = NOTIFICATION_ID) {
-        // minSdk 33 起 POST_NOTIFICATIONS 恒存在（无需兼容低版本分支）
+        // POST_NOTIFICATIONS exists from minSdk 33 on (no low-version branch needed)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
         ensureChannel(context)
-        // 点击通知进入 App 首页（FLAG_IMMUTABLE 兼容 API 31+ 强制要求）
+        // Tapping the notification opens the app's home page (FLAG_IMMUTABLE is mandatory on API 31+)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -68,9 +68,9 @@ object OilPriceNotifier {
             .setSmallIcon(R.drawable.ic_noti_price)
             .setContentTitle(title)
             .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))   // 完整正文 + 可展开
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))   // full body + expandable
             .setContentIntent(contentIntent)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)   // 配合 HIGH 通道触发横幅
+            .setPriority(NotificationCompat.PRIORITY_HIGH)   // pairs with the HIGH channel to trigger the banner
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(notificationId, notification)

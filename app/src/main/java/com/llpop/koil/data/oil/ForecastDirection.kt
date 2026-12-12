@@ -3,30 +3,30 @@ package com.llpop.koil.data.oil
 import kotlin.math.abs
 
 /**
- * 官方搁浅门槛：调价幅度低于每吨 50 元时，本轮**不作调整**（《石油价格管理办法》，未调金额纳入下次累加或冲抵）。
+ * Official stranded threshold: when an adjustment is below 50 CNY per tonne, the round is **left unchanged** (Measures for Petroleum Price Management; the unadjusted amount carries over or offsets the next round).
  *
- * 这不是 UI 的显示偏好，是真实规则——25 轮公告里有 2 轮就是这样被搁浅掉的（2026-01-06、2026-10-15；
- * 判定口径：该轮 `actual == 0`，即公告实际不作调整。幅度被压但不为零的（如 2026-10-29 机制 440 / 实际 345）
- * 不算搁浅，属行政压价）。
- * 界面上必须把这种情形单独说出来，否则会显示成「预计下调约 0 元/吨」或「预计上调约 47 元/吨」，
- * 用户以为会调价，实际公告是「不调」。
+ * This is a real rule, not a UI preference: 2 of 25 announced rounds were stranded this way (2026-01-06, 2026-10-15;
+ * criterion: that round had `actual == 0`, i.e. the announcement really made no adjustment. Rounds whose magnitude was cut but not to zero (e.g. 2026-10-29, mechanism 440 / actual 345)
+ * do not count as stranded — that is administrative price suppression).
+ * The UI must call this case out separately, otherwise it shows "expected cut of about 0 CNY/tonne" or "expected rise of about 47 CNY/tonne"
+ * and users assume an adjustment is coming when the announcement is effectively "no change".
  */
 internal const val STRANDED_THRESHOLD_PER_TON = 50.0
 
-/** 预测幅度方向（含搁浅） */
+/** Direction of the predicted magnitude (including stranded) */
 internal enum class ForecastDirection {
     UP,
     DOWN,
-    /** |幅度| < [STRANDED_THRESHOLD_PER_TON]：官方不作调整 */
+    /** |magnitude| < [STRANDED_THRESHOLD_PER_TON]: the official rule makes no adjustment */
     STRANDED,
 }
 
 /**
- * 由幅度（元/吨，正涨负跌）判定方向。
+ * Derives the direction from the magnitude (CNY/tonne, positive up, negative down).
  *
- * 边界取「严格小于」：官方口径是「低于每吨 50 元不作调整」，正好 50 元属于要调。
- * 抽成纯函数是为了能单测——这段判断原先散在 Composable 里，一旦被改回 `forecast > 0`
- * 就又会冒出「预计下调约 0 元/吨」，而这种回归没有任何测试会拦住。
+ * The boundary is "strictly less than": the official rule is "below 50 CNY per tonne no adjustment", so exactly 50 does adjust.
+ * It is a pure function so it can be unit-tested — this decision used to live inside a Composable, and a revert to `forecast > 0`
+ * would bring back "expected cut of about 0 CNY/tonne", with no test to catch the regression.
  */
 internal fun forecastDirection(
     amountPerTon: Double,

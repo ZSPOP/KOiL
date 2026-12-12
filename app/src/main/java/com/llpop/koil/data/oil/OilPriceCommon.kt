@@ -6,23 +6,23 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * 油价库共享工具（从 OilPriceDbSyncer 拆出，M-09）：
- * 窗口日归并、生效日换算、默认省份解析——窗口日历、灌库器与同步器三方共用，
- * 抽到文件级避免互相引用私有实现。均为纯函数/纯解析，无行为改动。
+ * Shared fuel-price database utilities (split out of OilPriceDbSyncer, M-09):
+ * window-date normalization, effective-date conversion and default-province resolution — shared by the window calendar, the seeder and the syncer,
+ * pulled to file level so they no longer reference each other's private implementations. Pure functions / pure parsing, no behaviour change.
  */
 
 /**
- * 油价窗口的时区：**固定北京时间**，不跟设备时区走。
+ * Time zone of the fuel-price window: **fixed to Beijing time**, never the device time zone.
  *
- * 调价窗口是国内 24:00 开的政策时刻，出差的手机把时区切成 UTC-5 也不会改变它。
- * 曾经用 `systemDefault()`，非 UTC+8 设备上整条窗口推断都跟着偏一天。
+ * The adjustment window is a policy moment opening at 24:00 China time; a phone travelling abroad that switches to UTC-5 does not move it.
+ * `systemDefault()` was used once, and every window inference shifted by a day on devices outside UTC+8.
  */
 internal val CN_ZONE: java.time.ZoneId = java.time.ZoneId.of("Asia/Shanghai")
 
-/** 全链路统一日期格式（原 OilPriceDbSyncer.DATE_FMT） */
+/** One date format for the whole chain (formerly OilPriceDbSyncer.DATE_FMT) */
 internal val KOIL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
-/** 归并：把 abapi 滞后日期校正到「≤ 它的最近权威窗口日」；窗口日为空或找不到时保留原日期（降级） */
+/** Normalization: corrects abapi's lagging date to "the nearest authoritative window day ≤ it"; keeps the original date when the window is empty or not found (degradation) */
 internal fun adjustToWindow(date: String, adjustDates: List<String>): String {
     if (adjustDates.isEmpty()) return date
     var target: String? = null
@@ -32,38 +32,38 @@ internal fun adjustToWindow(date: String, adjustDates: List<String>): String {
     return target ?: date
 }
 
-/** 实际生效交易日 = 权威窗口日 24 时起 → 次日（窗口日 + 1 天） */
+/** Actual effective trading date = the authoritative window day at 24:00 → the next day (window day + 1) */
 internal fun addOneDay(date: String): String {
     return try { LocalDate.parse(date).plusDays(1).toString() } catch (e: Exception) { date }
 }
 
 /**
- * 实时源能否对库内「最近一次生效日」做纠错。
+ * Whether the live source may correct the database's "latest effective date".
  *
- * 库内最新日期比实时源的 date 还新（说明库里已经推进到更晚的窗口）时不往回改，
- * 否则一次源端的旧快照会把已有记录覆盖成更早的价。
+ * When the newest date in the database is already newer than the live source's date (the database advanced to a later window), it is not moved back,
+ * otherwise one stale source snapshot would overwrite existing records with an earlier price.
  */
 internal fun shouldReconcileWindow(latestDate: String?, liveDate: String): Boolean =
     latestDate == null || latestDate <= liveDate
 
 /**
- * 库内今日是否已有**真实调价**记录（有则本次核验可跳过）。
+ * Whether the database already has a **real adjustment** record for today (if so this verification can be skipped).
  *
- * 只看日期会漏掉纠错：V1.1.13 在生效日当天会写一条「搁浅」维持价记录（如 11-13 搁浅 8.91），
- * 若把搁浅也算作「今日已有记录」，实时源随后报出的真实调价（8.39）就永远写不进去，
- * 用户会一直看到旧价。所以搁浅记录**不算**，必须放行让实时源纠正。
+ * A date-only check misses corrections: V1.1.13 writes a "stranded" kept-price record on the effective date itself (e.g. 11-13 stranded at 8.91);
+ * counting that as "today already has a record" would make the real adjustment later reported by the live source (8.39) impossible to write,
+ * and the user would keep seeing the old price. So stranded records **do not count** and must let the live source correct them.
  */
 internal fun hasTodayAdjustment(latestDate: String?, latestIsStranded: Boolean?, today: String): Boolean =
     latestDate == today && latestIsStranded != true
 
 /**
- * 本轮是否「没有变价」（搁浅判据）。
+ * Whether this round produced "no price change" (the stranded criterion).
  *
- * - 实时源（xxapi / ruseo）给出本轮 [change] 时以它为准：`|change| ≈ 0` 才算搁浅。
- *   源自身滞后骗不了它——这正是 V1.1.13 事故的核心修正点：youjia 把日期推到 11-13、
- *   价格仍停在上一轮的 8.91，靠价格差会判成「搁浅」，而官方其实降了 645 元/吨。
- * - 只有历史曲线源（youjia）时 [change] 为 null，退回「采样价 vs 库内最近价」差值判。
- *   该判法无法区分「真搁浅」与「源没更新」，所以调用方**不得据此下搁浅结论**。
+ * - When a live source (xxapi / ruseo) provides this round's [change], that wins: only `|change| ≈ 0` is stranded.
+ *   A lagging source cannot fool it — this is the core fix of the V1.1.13 incident: youjia pushed the date to 11-13 while
+ *   the price stayed at the previous round's 8.91, so a price-difference check calls it "stranded" although the official price actually dropped 645 CNY/tonne.
+ * - With only a historical-curve source (youjia), [change] is null and the check falls back to "sampled price vs latest price in the database".
+ *   That cannot separate "really stranded" from "source not updated", so callers **must not conclude stranded from it**.
  */
 internal fun priceUnchanged(
     change: Double?,
@@ -77,21 +77,21 @@ internal fun priceUnchanged(
 }
 
 /**
- * 采样/灌库/通知共用的默认省份解析：
- * 用户设置合法则用设置值，否则回退省份列表第一个（原 OilPriceDbSyncer.defaultProvince）。
+ * Default-province resolution shared by sampling / seeding / notifications:
+ * the user setting wins when valid, otherwise the first entry of the province list (formerly OilPriceDbSyncer.defaultProvince).
  */
 internal suspend fun AppSettings.koilDefaultProvince(): String =
     defaultProvince.first().takeIf { it in Provinces.ALL } ?: Provinces.ALL[0]
 
 /**
- * 启动时是否绕过节流做一次强制核验（纯判定，副作用由调用方写 versionCode）。
+ * Whether startup should bypass the throttle and force one verification (pure decision; the caller writes the versionCode).
  *
- * 覆盖「刚升级过」的两种形态：已记录过 versionCode 且与当前不同（从有记录的版本升上来）；
- * 没有记录（lastVer = 0）但有检测历史（从还没写这个字段的旧版升上来）。全新安装两个条件都不
- * 成立，走正常流程。
+ * Covers both shapes of "just upgraded": a versionCode was recorded and differs from the current one (upgraded from a build that recorded it);
+ * no record (lastVer = 0) but a verification history exists (upgraded from a build that did not write this field yet). A fresh install meets neither
+ * condition and follows the normal flow.
  *
- * **自动更新开关优先**：用户关掉自动更新时升级也不能替他联网，否则等于悄悄改用户设置 ——
- * 开关关着返回 false，等他打开后交给 8 小时节流与窗口过期判据。
+ * **The auto-update switch wins**: when the user turned auto update off, an upgrade must not go online on their behalf — that would silently change their setting.
+ * With the switch off it returns false; once the user turns it on, the 8-hour throttle and the window-expiry criterion take over.
  */
 internal fun decideForceCheckOnLaunch(
     lastVer: Long,
@@ -104,12 +104,12 @@ internal fun decideForceCheckOnLaunch(
 }
 
 /**
- * 上一次成功检测是否早于「最近一个已过窗口的生效时刻」—— 是则库内价格确定过期。
+ * Whether the last successful check is earlier than the effective moment of the most recent past window — if so the database price is definitely stale.
  *
- * 生效时刻 = 窗口日次日 00:00（窗口「24 时」生效），与库内 effectiveDate = 窗口日 + 1 同口径。
- * [prevWindow] 传「最近一个已过窗口日」（价格规范化后的 yyyy-MM-dd）；为空或解析失败时
- * 返回 false，退回 8 小时节流——保守方向，不因为缺存档就无限联网。
- * [lastCheck] 为 0（从未成功检测）时返回 true：越早核验越好。
+ * Effective moment = 00:00 the day after the window day (the window takes effect at "24:00"), the same policy as the database's effectiveDate = window day + 1.
+ * [prevWindow] is "the most recent past window day" (normalized yyyy-MM-dd); when empty or unparseable it
+ * returns false and falls back to the 8-hour throttle — the conservative direction, never going online endlessly just because an archive is missing.
+ * [lastCheck] of 0 (never checked successfully) returns true: the sooner the verification, the better.
  */
 internal fun isPastLastEffectiveWindow(lastCheck: Long, prevWindow: String?): Boolean {
     if (lastCheck <= 0L) return true

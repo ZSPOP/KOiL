@@ -4,19 +4,19 @@ import com.llpop.koil.util.AppClock
 import java.time.LocalDate
 
 /**
- * 调价窗口日期规范化工具。
- * 接口（apizero / abapi）返回的 next_adjustment 格式不统一，可能是：
+ * Adjustment-window date normalization utilities.
+ * The next_adjustment returned by the APIs (apizero / abapi) is not consistent; it may be:
  *   - "2026-10-29" / "2026/10/29" / "2026.10.29"
- *   - "2026年10月29日"
- *   - "10月29日"（无年份）
- *   - "10-29"（无年份）
- * 统一输出 yyyy-MM-dd；无法识别返回 null。
- * 无年份时按当前年推断；若月份早于当前月则视为下一年，但**推断结果必须落在今天前后 183 天内**，
- * 超出即判为不可识别——否则接口缓存的上一窗口（如 11 月收到 "10-29"）会被推成明年同日。
+ *   - a full date with the year, using Chinese year/month/day markers (see the patterns below);
+ *   - a month-day without the year, same markers;
+ *   - a month-day without the year, e.g. "10-29"
+ * Output is always yyyy-MM-dd; unparseable input returns null.
+ * Without a year the current year is assumed; if the month is earlier than the current month it is taken as next year, but the **inferred result must fall within ±183 days of today**,
+ * beyond which it counts as unparseable — otherwise a cached previous window from the API (e.g. "10-29" received in November) would be pushed to the same date next year.
  */
 object OilPriceDateUtil {
 
-    /** 无年份推断结果的允许跨度（天）。半年足够覆盖"下个窗口"，又挡住"推到明年"的错值 */
+    /** Allowed span (days) for a year-less inference. Half a year covers "the next window" and blocks the "pushed to next year" error */
     private const val MAX_INFER_DAYS = 183L
 
     private val PATTERN_ISO = Regex("""(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})""")
@@ -28,9 +28,9 @@ object OilPriceDateUtil {
         if (raw.isNullOrBlank()) return null
         val s = raw.trim()
 
-        // matchEntire 完整匹配（避免 find 部分匹配把"2026-10-29 剩余文本"也误命中，宽容输入）
-        // 带年份的两个分支同样要过 LocalDate.of：只拼字符串时 "2026-02-30"/"2026-13-01"
-        // 会被原样写进设置与价格库，窗口推算和统计口径随之漂移。
+        // matchEntire (full match) avoids find's partial match swallowing trailing text such as "2026-10-29 ..." (lenient input)
+        // The two branches with a year also go through LocalDate.of: string concatenation alone would write "2026-02-30"/"2026-13-01"
+        // straight into settings and the price database, and window inference and statistics would drift with it.
         PATTERN_ISO.matchEntire(s)?.let {
             return validated(
                 it.groupValues[1].toIntOrNull() ?: return null,
@@ -59,20 +59,20 @@ object OilPriceDateUtil {
     }
 
     /**
-     * 带年份日期：先做真实日期校验再输出。
-     * LocalDate.of 会拒绝 2 月 30 日、13 月、0 月这类伪日期；[LocalDate.toString] 自带补零，
-     * 与无年份分支的输出格式保持完全一致。
+     * Date with a year: validate the real date before formatting.
+     * LocalDate.of rejects pseudo dates such as 30 February, month 13 or month 0; [LocalDate.toString] pads zeros itself,
+     * keeping the output format exactly identical to the year-less branch.
      */
     private fun validated(year: Int, mm: Int, dd: Int): String? =
         runCatching { LocalDate.of(year, mm, dd) }.getOrNull()?.toString()
 
     /**
-     * 无年份日期补年份。
+     * Adds a year to a year-less date.
      *
-     * 单纯按「月份 < 当前月 → 明年」推断，会把接口缓存的**上一窗口**（如 11 月收到 "10-29"）
-     * 推成明年同日：首页"下次调价"显示一年后的日期，且下一轮 normalize 仍会推出同一个错值、不会自愈。
-     * 因此这里给推断加年龄闸：超出 [MAX_INFER_DAYS] 的结果一律判为不可识别，由调用方降级到其它锚点。
-     * 同时用 LocalDate.of 做真实日期校验，顺带拒绝 "2-30" 这类伪日期（直接拼字符串会放行）。
+     * Inferring purely by "month < current month → next year" would push the API's cached **previous window** (e.g. "10-29" received in November)
+     * to the same date next year: the home page would show "next adjustment" a year away, and the next normalize would infer the same wrong value again, never self-healing.
+     * So an age gate is added: any result beyond [MAX_INFER_DAYS] is unparseable and the caller degrades to another anchor.
+     * LocalDate.of also validates the real date, rejecting pseudo dates such as "2-30" that plain concatenation would let through.
      */
     private fun withYear(mm: Int, dd: Int): String? {
         val now = AppClock.todayIn(CN_ZONE)

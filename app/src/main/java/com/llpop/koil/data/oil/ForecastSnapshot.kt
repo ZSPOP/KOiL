@@ -3,16 +3,16 @@ package com.llpop.koil.data.oil
 import com.llpop.koil.util.AppClock
 
 /**
- * 预测幅度的本地快照：把上次成功估算的结论落盘，冷启动先显示、后台刷新再覆盖。
+ * Local snapshot of the predicted magnitude: the last successful estimate is persisted so a cold start can show it and a background refresh overwrite it.
  *
- * 只存「元/吨」不存「元/升」：折合按当前油号密度现算（92/95/98 与 0# 不同），
- * 用户切油号时快照不会算错。
+ * Only "CNY/tonne" is stored, never "CNY/litre": conversion uses the current grade's density (92/95/98 differ from 0#),
+ * so switching grade cannot make the snapshot wrong.
  *
- * 编码为 `amount|source|dataDate|releaseDate|sampleDays`，用 `|` 分隔；日期为空写空串，
- * 解析时空串还原成 null（与 [CrudeOilEstimate] 的可空字段一致）。
+ * Encoded as `amount|source|dataDate|releaseDate|sampleDays`, separated by `|`; empty dates are written as an empty string
+ * and restored to null on parse (matching [CrudeOilEstimate]'s nullable fields).
  */
 internal object ForecastSnapshot {
-    /** 快照可用时限：超过就当没有，避免久未开 App 时先弹出明显过期的数字 */
+    /** Snapshot validity: older than this counts as absent, so an app left unopened does not pop obviously stale numbers */
     const val MAX_AGE_MS = 24L * 60 * 60 * 1000L
 
     private const val SEPARATOR = "|"
@@ -26,10 +26,10 @@ internal object ForecastSnapshot {
     ).joinToString(SEPARATOR)
 
     /**
-     * 解析快照；不可用时返回 null，调用方按「没有快照」处理（正常显示占位，等网络结果）。
+     * Parses the snapshot; returns null when unusable and the caller treats it as "no snapshot" (shows the placeholder, waits for the network result).
      *
-     * @param at 快照写入时间（毫秒），0 或负数视为没写过
-     * @param now 当前时间，仅测试注入
+     * @param at Snapshot write time (ms); 0 or negative means never written
+     * @param now Current time, injected by tests only
      */
     fun decode(raw: String, at: Long, now: Long = AppClock.millis()): CrudeOilEstimate? {
         if (raw.isBlank() || at <= 0L) return null

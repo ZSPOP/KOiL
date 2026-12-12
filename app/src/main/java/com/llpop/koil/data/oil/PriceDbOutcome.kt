@@ -1,67 +1,67 @@
 package com.llpop.koil.data.oil
 
 /**
- * 「上次核对结论」的结构化形式。
+ * Structured form of the "last check verdict".
  *
- * 历史实现把一句中文（25 处硬编码）写进 DataStore 塞给 `lastUpdateMessage`，而设置页对该字段
- * 一个引用都没有 —— 用户只看得到「上次检查 21:44」，看不到那次是成功、搁浅还是失败（失败原因
- * 只在日志里）。要显示就得能翻成三种语言，故改成「机器码 + 参数」：文案全交给 `strings.xml`，
- * 持久化只存 [encode] 的结果。
+ * The old implementation wrote a Chinese sentence (hard-coded in 25 places) into DataStore as `lastUpdateMessage`, and the settings page
+ * referenced that field nowhere — users only saw "last checked 21:44", never whether that run succeeded, was stranded or failed (the failure reason
+ * lived in logs only). Showing it requires three languages, so it became "machine code + parameters": all copy lives in `strings.xml`
+ * and persistence stores only the result of [encode].
  *
- * 编码格式：`code` 与各参数用 U+001F（单元分隔符）连接，见 [encode] / [decodePriceDbOutcome]；
- * 不用 JSON 是因为只有一个判别码 + 至多两个短参数，序列化框架反而要先配多态注册。
+ * Encoding: `code` and each parameter are joined by U+001F (unit separator), see [encode] / [decodePriceDbOutcome];
+ * JSON is not used because there is one discriminant plus at most two short parameters, and a serialization framework would need polymorphic registration first.
  *
- * 落盘范围：`Busy` / `AutoUpdateOff` / `Throttled` 只出现在 `OilPriceDbSyncer` 的早退路径
- * （写缓存之前就 return），永远不会被 [encode] 存下、设置页也永远不显示。只有 `Busy` 有 UI 出口
- * （手动「立即更新」被互斥挡下时提示一句）；另两个没有消费者 —— `OilPriceSyncWorker` 只读
- * `result.success`。保留它们是为了让类型能描述所有真实走法，不是为了被读取。
+ * Persistence scope: `Busy` / `AutoUpdateOff` / `Throttled` only appear on early-exit paths in `OilPriceDbSyncer`
+ * (returned before the cache is written), are never stored by [encode] and never shown on the settings page. Only `Busy` has a UI outlet
+ * (a hint when a manual "update now" is blocked by the mutex); the other two have no consumer — `OilPriceSyncWorker` only reads
+ * `result.success`. They exist so the type can describe every real path, not to be read.
  */
 sealed interface PriceDbOutcome {
 
-    // 下面三条是「这次没干活」的早退路径：Syncer 在写缓存之前就 return，既不落盘、
-    // 也不出现在「上次核对结论」里（界面翻译返回 null）。全仓没有 outcome 消费者，
-    // 保留是为了类型能描述所有真实走法，比裸 boolean 清楚 —— 别去找不存在的调用方。
+    // The three below are the "did nothing this run" early exits: the Syncer returns before writing the cache, so they are neither persisted
+    // nor shown as the "last check verdict" (the UI translation returns null). No outcome consumer exists in the repo;
+    // they are kept so the type can describe every real path, which is clearer than a bare boolean — do not go looking for a caller that is not there.
 
-    /** 上一轮还没跑完（并发互斥挡下）；「立即更新」会用它给一句提示 */
+    /** The previous run has not finished (blocked by the concurrency mutex); "update now" uses it for a hint */
     data object Busy : PriceDbOutcome
 
-    /** 自动更新开关关着，本次跳过 */
+    /** The auto-update switch is off, this run is skipped */
     data object AutoUpdateOff : PriceDbOutcome
 
-    /** 距上次成功检测不足 [hours] 小时 */
+    /** Less than [hours] hours since the last successful check */
     data class Throttled(val hours: Int) : PriceDbOutcome
 
     data object NoProvince : PriceDbOutcome
 
-    /** 两个实时源都失败；[detail] 是上游原始错误，无法本地化，原样展示 */
+    /** Both live sources failed; [detail] is the raw upstream error, not localizable, shown verbatim */
     data class FetchFailed(val detail: String) : PriceDbOutcome
 
-    /** 数据源日期滞后到 [date]，跳过本次核验；[repaired] 是顺带按实时源纠正的条数 */
+    /** The source's date lags to [date], so this check is skipped; [repaired] is how many records were corrected from the live source */
     data class SourceLagging(val date: String, val repaired: Int) : PriceDbOutcome
 
-    /** [date] 是调价窗口日，价格 24 点后才生效 */
+    /** [date] is an adjustment window day, the price only takes effect after 24:00 */
     data class WindowDay(val date: String) : PriceDbOutcome
 
-    /** 价格未变，但没有实时源背书，不能判搁浅（[date] 为核对日） */
+    /** The price did not change but no live source backs it, so stranded cannot be concluded ([date] is the check date) */
     data class UnchangedUnconfirmed(val date: String) : PriceDbOutcome
 
-    /** 实时源确认本轮无变化 = 真搁浅；[inserted] 是当天补写的维持价条数 */
+    /** A live source confirms no change this round = genuinely stranded; [inserted] is how many kept-price rows were written for the day */
     data class Stranded(val date: String, val inserted: Int) : PriceDbOutcome
 
-    /** 非窗口日的正常维持（[date] 为核对日） */
+    /** Normal holding on a non-window day ([date] is the check date) */
     data class Unchanged(val date: String) : PriceDbOutcome
 
-    /** 今日已有调价记录，只做了跨天纠错 [repaired] 条 */
+    /** Today already has an adjustment record, only the cross-day correction of [repaired] rows was done */
     data class RepairedOnly(val repaired: Int) : PriceDbOutcome
 
     data object AlreadyAdjusted : PriceDbOutcome
 
-    /** 本次实际入库 [records] 条；[failedProvinces] > 0 表示部分省份核验失败 */
+    /** [records] rows actually stored this run; [failedProvinces] > 0 means some provinces failed verification */
     data class Updated(val records: Int, val failedProvinces: Int) : PriceDbOutcome
 
     data object NoNewRecords : PriceDbOutcome
 
-    /** 检测过程抛异常；[detail] 是异常信息，原样展示 */
+    /** The check threw; [detail] is the exception message, shown verbatim */
     data class Failed(val detail: String) : PriceDbOutcome
 
     fun encode(): String = when (this) {
@@ -83,7 +83,7 @@ sealed interface PriceDbOutcome {
     }
 
     companion object {
-        /** 参数分隔符：U+001F 不会出现在日期、数字或网络错误串里 */
+        /** Parameter separator: U+001F never occurs in a date, a number or a network-error string */
         private const val SEP = "\u001F"
 
         private const val CODE_BUSY = "busy"
@@ -102,15 +102,15 @@ sealed interface PriceDbOutcome {
         private const val CODE_NO_NEW_RECORDS = "no_new_records"
         private const val CODE_FAILED = "failed"
 
-        /** 参数里绝不能带分隔符，否则解码会把一条结论切成两条 */
+        /** A parameter must never contain the separator, otherwise decoding splits one verdict into two */
         private fun String.clean(): String = replace(SEP, " ").take(200)
     }
 }
 
 /**
- * 与 [PriceDbOutcome.encode] 配对。读不懂就返回 null —— 这里必须宽容：
- * DataStore 里可能还躺着老版本写入的中文句子（如「已核对至 2026-11-16，油价无变化（搁浅）」），
- * 或者被清空过；解析失败只表现为「不显示上次结论」，绝不能因此抛异常。
+ * Pairs with [PriceDbOutcome.encode]. Returns null when unreadable — it must be lenient:
+ * DataStore may still hold a sentence written by an old build (e.g. "checked through 2026-11-16, no price change (stranded)")
+ * or may have been cleared; a parse failure only means "no verdict shown" and must never throw.
  */
 fun decodePriceDbOutcome(raw: String): PriceDbOutcome? {
     if (raw.isBlank()) return null
@@ -134,7 +134,7 @@ fun decodePriceDbOutcome(raw: String): PriceDbOutcome? {
         "updated" -> PriceDbOutcome.Updated(int(1), int(2))
         "no_new_records" -> PriceDbOutcome.NoNewRecords
         "failed" -> PriceDbOutcome.Failed(str(1))
-        // 老版本写的中文句子 / 未知编码：不显示，不报错
+        // Old-build Chinese sentences / unknown encodings: show nothing, throw nothing
         else -> null
     }
 }

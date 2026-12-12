@@ -1,12 +1,12 @@
 package com.llpop.koil.data.oil
 
 /**
- * 全国 31 个省级行政区（不含港澳台）——油价库、定位、省份选择器、导入校验共用同一份。
+ * The 31 provincial-level regions nationwide (excluding Hong Kong, Macao and Taiwan) — the fuel-price database, location, province picker and import validation share this one copy.
  *
- * 同一份列表统一由本常量提供（避免 HomeScreen / OverviewScreen / SettingsScreen / OilPriceDbSyncer
- * 各写一遍共 4 份字面量）。这些字符串是**数据库主键的一部分**（province 字段），
- * 任意一处拼写漂移（如"内蒙古"写成"内蒙"）都会让该省油价永远查不到、四宫格全空，
- * 而且不会报错。单一常量令漂移面归零。
+ * The list is provided once by this constant (instead of HomeScreen / OverviewScreen / SettingsScreen / OilPriceDbSyncer
+ * each writing its own copy — 4 literal lists). These strings are **part of the database primary key** (the province field),
+ * and any spelling drift anywhere (e.g. an abbreviated region name) makes that province's prices impossible to find, leaves all four cells empty
+ * and raises no error. A single constant reduces the drift surface to zero.
  */
 object Provinces {
 
@@ -19,6 +19,6 @@ object Provinces {
 
     private val SET = ALL.toSet()
 
-    /** 是否为受支持的省份简称（定位/导入结果校验用） */
+    /** Whether it is a supported province short name (used by location / import validation) */
     fun isValid(name: String?): Boolean = name != null && name in SET
 }

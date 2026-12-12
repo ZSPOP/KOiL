@@ -5,33 +5,33 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * 「当日参考价」的唯一取价口径。
+ * The single price-lookup policy for "today's reference price".
  *
- * 录入卡片上显示的单价、应付金额、偏差校验三处都必须从这里取，否则同一场景会出现两个数
- * （实付为空时先按一个价显示、填了实付又按另一个价重算）。
+ * The unit price shown on the entry card, the amount due and the deviation check must all read from here, otherwise the same scenario shows two numbers
+ * (displayed from one price while the paid amount is empty, then recomputed from another once it is filled in).
  *
- * 规则：
- * - 只取「≤ 指定日期」已生效的最新一条（窗口日白天不提前用次日新价）；
- * - 价格必须 > 0 且有限，脏行一律当没有；
- * - 油号缺失时统一回落 92#，与界面默认保持一致（此前这里用原始油号查，界面用 92#，两边会分叉）。
+ * Rules:
+ * - only the latest row already effective "≤ the given date" (a window day does not use the next day's new price early);
+ * - the price must be > 0 and finite, dirty rows count as absent;
+ * - a missing grade falls back to 92# uniformly, matching the UI default (it used to query the raw grade while the UI used 92#, so the two diverged).
  */
 object PriceLookup {
 
-    /** 未知油号统一回落到 92#，避免「界面按 92# 算、校验按原始字符串查不到」的分叉 */
+    /** An unknown grade falls back to 92# uniformly, avoiding "the UI computes with 92# while the check cannot find the raw string" */
     const val DEFAULT_GRADE: String = "92号汽油"
 
     fun gradeLabel(grade: String): String = OilPriceNetwork.GRADE_LABELS[grade] ?: DEFAULT_GRADE
 
     /**
-     * 已知油号才返回标签，未知返回 null。
-     * 入库写库路径必须用它：未知油号若回落到 92#，会把别的油品价格冒充 92 号写进库里，
-     * 之后被当成真实价展示、参与涨跌对比。那条路径宁可跳过这条数据。
+     * Returns a label only for a known grade, null for unknown.
+     * The write path must use it: falling an unknown grade back to 92# would write another product's price into the database as 92,
+     * and it would later be shown as a real price and take part in change comparisons. That path should rather skip the row.
      */
     fun gradeLabelOrNull(grade: String): String? = OilPriceNetwork.GRADE_LABELS[grade]
 
     private fun Double.validPrice(): Double? = takeIf { it > 0 && it.isFinite() }
 
-    /** 一次性取价（校验/兜底路径）；无记录或价格无效返回 null */
+    /** One-shot lookup (validation / fallback paths); null when no row or an invalid price */
     suspend fun referencePrice(
         dao: KOiLPriceDao,
         province: String,
@@ -42,7 +42,7 @@ object PriceLookup {
         return dao.getLatestPrice(province, gradeLabel(grade), date)?.price?.validPrice()
     }
 
-    /** 响应式取价（界面显示路径）：库内写入（灌库/调价更新）后自动刷新 */
+    /** Reactive lookup (UI display path): refreshes automatically after database writes (seeding / adjustment updates) */
     fun observeReferencePrice(
         dao: KOiLPriceDao,
         province: String,

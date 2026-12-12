@@ -1,11 +1,11 @@
 package com.llpop.koil.data.oil
 
 /**
- * 「油价多源」快照：DataStore 里存的一行，设置页两颗来源灯和诊断流水都读它。
+ * "Multi-source fuel price" snapshot: the single line stored in DataStore that both source lamps on the settings page and the diagnostics feed read.
  *
- * 格式固定为 `锚点:<源> · 今日价:<源>@<yyyy-MM-dd>`；日期可缺省（源不可用时没有日期）。
- * 写入与解析收在同一处：以前解析散在 UI 里用正则猜格式，写入端改一个字就静默失配，
- * 灯和副标题会一起变成"看起来正常其实读不到"。
+ * Fixed format `anchor:<source> · today:<source>@<yyyy-MM-dd>`; the date may be absent (no date when the source is unavailable).
+ * Writing and parsing live in one place: parsing used to be scattered across the UI with regex guesses, so one changed character at the writer
+ * silently broke the match and both lamps and subtitle turned into "looks fine but nothing is readable".
  */
 object OilPriceSourceSnapshot {
 
@@ -13,9 +13,9 @@ object OilPriceSourceSnapshot {
     const val KEY_LIVE = "今日价"
 
     /**
-     * 上游代号白名单。源名在数据层是给人看的说明串：库里存着「今日油价 youjia.abapi.cn」，
-     * 但灯和流水只有位置放一个代号，所以统一收敛到这几个词；认不出来就原样返回。
-     * 顺序有意义：`youjia.abapi.cn` 同时命中 youjia 和 abapi，必须 youjia 先。
+     * Upstream code whitelist. In the data layer a source name is a human-readable description — the database may hold a plain display string,
+     * but a lamp or a feed entry only has room for one code, so everything collapses into these words; an unrecognised name is returned verbatim.
+     * The order matters: `youjia.abapi.cn` matches both youjia and abapi, so youjia must come first.
      */
     private val KNOWN_LABELS = listOf("xxapi", "ruseo", "youjia", "abapi", "ndrc", "eia")
 
@@ -24,11 +24,11 @@ object OilPriceSourceSnapshot {
     private const val PLACEHOLDER = "—"
     private const val UNAVAILABLE = "不可用"
 
-    /** 单个通道的读法：源代号 + 该源自己的数据日期（可能没有） */
+    /** Reading of one channel: source code + that source's own data date (may be absent) */
     data class Channel(val name: String?, val date: String?) {
         val isPresent: Boolean get() = name != null
 
-        /** 日期就是今天才算当日价；无日期（不可用）或旧日期都不算 */
+        /** It counts as today's price only when the date is today; no date (unavailable) or an older date does not count */
         fun freshToday(today: String): Boolean = date != null && date == today
     }
 
@@ -40,8 +40,8 @@ object OilPriceSourceSnapshot {
     }
 
     /**
-     * 从快照里取某个通道。历史格式（`今日价:xx（date 滞后）`）没有日期段，
-     * 括号里的运维口气也去掉——滞后已由灯和徽章表达，不该再念给用户。
+     * Reads one channel from the snapshot. The legacy format (`today:<source> (date lagging)`) has no date segment,
+     * and the operator-style parenthetical is dropped too — the lamps and badge already show the lag, it should not be read out to users.
      */
     fun parse(raw: String, key: String): Channel {
         val segment = raw.split("·")
@@ -54,15 +54,15 @@ object OilPriceSourceSnapshot {
         return Channel(name, date)
     }
 
-    /** 把「今日油价 youjia.abapi.cn」这类说明串收敛成一个代号；认不出就返回清洗后的原文 */
+    /** Collapses a display string such as the youjia one into a single code; unrecognised input returns the cleaned original */
     private fun shortName(raw: String?): String? {
         val name = raw.clean() ?: return null
         return KNOWN_LABELS.firstOrNull { name.contains(it, ignoreCase = true) } ?: name
     }
 
     /**
-     * 去掉源名后面的括号注脚（`（date 滞后）` 这类运维口气），并过滤占位符。
-     * 不用正则：原始字符串里的 `$` 会被当成模板起始，反而要再套一层转义，不如直接找括号位置。
+     * Strips the parenthetical footnote after the source name (`(date lagging)` style operator notes) and filters placeholders.
+     * No regex: a `$` in the raw string would read as a template start and need another layer of escaping; finding the bracket position is simpler.
      */
     private fun String?.clean(): String? {
         val raw = this?.trim().orEmpty()

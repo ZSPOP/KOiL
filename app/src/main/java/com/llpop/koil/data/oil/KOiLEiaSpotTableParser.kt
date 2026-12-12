@@ -9,41 +9,41 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * EIA「WPSR 现货价格表」JSON 端点的解析与合并（纯函数，无网络无状态，便于单测）。
+ * Parsing and merging of the EIA "WPSR spot price table" JSON endpoint (pure functions, no network, no state, easy to unit-test).
  *
- * 为什么会有这个类：EIA 同一份布伦特现货数据有两条发布链路，**节奏不同步**。
- * - `api.eia.gov/v2/petroleum/pri/spt`（App 原来用的）：实测停在 2026-11-03；
- * - `www.eia.gov/petroleum/prices/data/12_series/D/PET_PRI_SPT_S1_D.json`（WPSR 页面自己 XHR 的）：
- *   同期已到 2026-11-06，且每个工作日发布。
+ * Why this class exists: the same EIA Brent spot data is published through two channels whose **rhythms are out of sync**.
+ * - `api.eia.gov/v2/petroleum/pri/spt` (what the app used): measured frozen at 2026-11-03;
+ * - `www.eia.gov/petroleum/prices/data/12_series/D/PET_PRI_SPT_S1_D.json` (the WPSR page's own XHR):
+ *   already at 2026-11-06 at the same moment, published every workday.
  *
- * 两条链路 series 同为 `RBRTE`、单位同为 USD/bbl，**没有口径差**，只是 v2 慢。
- * 所以这里只做两件事：解析出最近 6 个交易日，按日期覆盖到 v2 历史之上。
+ * Both channels use series `RBRTE` and USD/bbl, **no definitional gap** — v2 is simply slower.
+ * So this class does two things only: parse the latest 6 trading days and overlay them by date on top of the v2 history.
  *
- * 不做 forward-fill：EIA 休市就该没有记录，拿旧收盘价重复填充会人为压低波动。
+ * No forward-fill: a closed EIA session should have no record; repeating an old close would artificially flatten volatility.
  */
 internal object KOiLEiaSpotTableParser {
 
-    /** 页面内部端点：约 2 KB、application/json、无需 key、无 WAF（实测直连 200） */
+    /** Page-internal endpoint: about 2 KB, application/json, no key, no WAF (measured 200 on a direct call) */
     const val URL = "https://www.eia.gov/petroleum/prices/data/12_series/D/PET_PRI_SPT_S1_D.json"
 
     private const val SERIES_KEY = "RBRTE"
 
-    /** 价格列之前的固定描述列：indent 类名、展示名、年份范围 */
+    /** Fixed description columns before the price columns: indent class name, display name, year range */
     private const val DESC_COLUMNS = 3
 
-    /** thead 是 `MM/dd/yy`；两位年份按 2000 起算（EIA 这份数据从 1987 起，不会撞到 19xx） */
+    /** thead is `MM/dd/yy`; two-digit years count from 2000 (this EIA series starts in 1987 and cannot collide with 19xx) */
     private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yy", Locale.US)
 
-    /** 顶层 `release_date` 是 `M/d/yyyy`，月日不补零（实测 `11/9/2026`，不是 `11/09/2026`） */
+    /** The top-level `release_date` is `M/d/yyyy`, month and day unpadded (measured `11/9/2026`, not `11/09/2026`) */
     private val RELEASE_DATE_FORMAT: DateTimeFormatter =
         DateTimeFormatter.ofPattern("M/d/yyyy", Locale.US)
 
     /**
-     * 增量数据 + 官方发布日。
+     * Incremental data plus the official release date.
      *
-     * [releaseDate] 是 EIA **发布这批数据**的日期，不是「数据截至日」——两者常差几天：
-     * 11-09 那批发布的数据，最后一天是 11-06。分开给，UI 才能写「截至 11-06 · 源端 11-09 发布」，
-     * 让用户分清「源端就是这么慢」和「App 卡住了」。
+     * [releaseDate] is the date EIA **published this batch**, not the "data through" date — the two often differ by a few days:
+     * the batch published on 11-09 ends at 11-06. Reporting them separately lets the UI say "through 11-06 · source published 11-09"
+     * so users can tell "the source is this slow" from "the app is stuck".
      */
     data class EiaSpotTable(
         val points: List<Pair<String, Double>>,
@@ -51,19 +51,19 @@ internal object KOiLEiaSpotTableParser {
     )
 
     /**
-     * 解析 JSON。任何结构异常都返回空表，不抛异常、不返回错位数据——
-     * 返回错位的日期-价格对会让预测悄悄算错，比不补数据危险得多。
+     * Parses the JSON. Any structural anomaly returns an empty table — no exceptions, no misaligned data:
+     * a misaligned date-price pair would quietly corrupt the forecast, far worse than adding no data.
      */
     fun parse(body: String): List<Pair<String, Double>> = parseWithMeta(body).points
 
     /**
-     * 同 [parse]，额外给出官方发布日。
+     * Same as [parse] but also returns the official release date.
      *
-     * 发布日过不了下面三关就置 null —— 只丢这个字段，绝不因此丢数据：
-     * 1. 字段缺失 / 不是合法 `M/d/yyyy`；
-     * 2. 一个价格点都没解析出来（「这批数据」不存在，发布日没有指代对象）；
-     * 3. 发布日早于数据最后一天（发布不可能早于数据日；出现即说明字段语义已被改掉，
-     *    照原样显示等于把一个未知说成一个具体日期）。
+     * The release date is nulled when it fails any of three checks — only that field is dropped, never the data:
+     * 1. the field is missing / not a valid `M/d/yyyy`;
+     * 2. not a single price point parsed (there is no "batch" for the date to refer to);
+     * 3. the release date precedes the last data day (a release cannot predate its data; if it does, the field's meaning has changed
+     *    and showing it verbatim would present an unknown as a specific date).
      */
     fun parseWithMeta(body: String): EiaSpotTable {
         val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
@@ -73,20 +73,20 @@ internal object KOiLEiaSpotTableParser {
             .orEmpty()
         if (thead.isEmpty()) return EiaSpotTable(emptyList())
 
-        // 按 key 找行，不按数组下标：EIA 调整 tbody 行序（按 section 分组）就会取到 WTI 那行
+        // Rows are found by key, not by array index: once EIA reorders tbody rows (grouped by section) an index would take the WTI row
         val row = (root["tbody"] as? JsonArray)
             ?.mapNotNull { it as? JsonObject }
             ?.firstNotNullOfOrNull { (it["data"] as? JsonObject)?.get(SERIES_KEY) as? JsonArray }
             ?: return EiaSpotTable(emptyList())
 
-        // 行首 DESC_COLUMNS 项固定是 [indent 类名, 展示名, 年份范围]，价格在其后，
-        // 故价格列数必须与 thead 相等。
-        // 结构判断只看「形状」，不看「值」——这是上一版的 bug 所在：
-        // 曾用「尾部 N 个全部可解析」判断对齐，结果 6 天里只要有一天是 `n/a`，
-        // 整条 RBRTE 行就被当成结构错位丢掉，App 仍然停在旧日期，比不修还差（少一天 ≠ 全丢）。
+        // The leading DESC_COLUMNS entries are fixed [indent class name, display name, year range] and prices follow,
+        // so the number of price columns must equal thead's.
+        // Structure is judged on "shape", never on "values" — that was the previous version's bug:
+        // it used "the last N entries all parse" to judge alignment, so a single `n/a` among 6 days
+        // dropped the whole RBRTE row as misaligned and the app stayed on the old date — worse than not fixing it (missing one day ≠ losing everything).
         if (row.size != DESC_COLUMNS + thead.size) return EiaSpotTable(emptyList())
-        // 描述列必须都不是价格。若连「indent_0 / Brent - Europe / 1987 - 2026」都变成数字，
-        // 说明列序已经变了，此时按位置取值必然错位，整条丢弃
+        // Description columns must never be prices. If even "indent_0 / Brent - Europe / 1987 - 2026" turned numeric,
+        // the column order has changed, positional reads are bound to misalign, and the whole row is dropped
         val descIsText = row.subList(0, DESC_COLUMNS).none { cell ->
             (cell as? JsonPrimitive)?.content?.toDoubleOrNull() != null
         }
@@ -97,7 +97,7 @@ internal object KOiLEiaSpotTableParser {
             .mapNotNull { i ->
                 val date = runCatching { LocalDate.parse(thead[i].trim(), DATE_FORMAT).toString() }
                     .getOrNull() ?: return@mapNotNull null
-                // 空串 / 非数字 / 非有限 / ≤0 只跳过当天，不连坐整条：单日缺数据不该让整段增量失效
+                // Empty string / non-numeric / non-finite / ≤0 skips only that day, never the whole row: one missing day must not invalidate the increment
                 val value = (values[i] as? JsonPrimitive)?.content?.toDoubleOrNull()
                     ?: return@mapNotNull null
                 if (!value.isFinite() || value <= 0) null else date to value
@@ -108,7 +108,7 @@ internal object KOiLEiaSpotTableParser {
         return EiaSpotTable(points, releaseDateOf(root, points))
     }
 
-    /** 取顶层 `release_date`，按上面三条不变量校验；不满足返回 null */
+    /** Reads the top-level `release_date`, validates it against the three invariants above and returns null when violated */
     private fun releaseDateOf(
         root: JsonObject,
         points: List<Pair<String, Double>>,
@@ -120,15 +120,15 @@ internal object KOiLEiaSpotTableParser {
     }
 
     /**
-     * 按**最终点集**校验发布日：发布日不可能早于该点集的最后一天，否则置 null。
+     * Validates the release date against the **final point set**: a release cannot precede the last day of that set, otherwise null.
      *
-     * 为什么 [parseWithMeta] 里校验过还要再校验一次：那里校验的是增量表**自己**的 `points`，
-     * 而调用方会把发布日挂到「v2 历史 + 增量」合并后的点集上。若 v2 反而更新
-     * （增量最后一天 11-06、v2 已到 11-10、`release_date` 是 11-09），增量自查会通过，
-     * 合并后却会出现「截至 11-10 · 源端 11-09 发布」这种自相矛盾的两个日期。
-     * 不变量属于最终结果而不是中间结果，所以合并后必须再校验一次。
+     * Why validate again when [parseWithMeta] already did: there it checks the increment table's **own** `points`,
+     * while the caller attaches the release date to the merged "v2 history + increment" set. If v2 is newer
+     * (increment ends 11-06, v2 already at 11-10, `release_date` is 11-09), the increment's self-check passes
+     * but the merge would show the contradictory "through 11-10 · source published 11-09".
+     * The invariant belongs to the final result, not to an intermediate one, so it must be checked again after merging.
      *
-     * 前置条件：[points] 按日期升序（[merge] 与 [parseWithMeta] 都保证）。
+     * Precondition: [points] is ascending by date (guaranteed by both [merge] and [parseWithMeta]).
      */
     fun resolveReleaseDate(
         releaseDate: String?,
@@ -141,11 +141,11 @@ internal object KOiLEiaSpotTableParser {
     }
 
     /**
-     * 把增量按日期覆盖到历史上。
+     * Overlays the increment onto the history by date.
      *
-     * 只在 JSON 自带的那几天覆盖，**不改写 v2 的整段历史**：EIA 修订旧值时，
-     * 回测（读固定 CSV）与线上会悄悄分叉，越多覆盖越难解释差异。
-     * 增量里出现 v2 没有的日期则直接补上——那正是这条链路存在的意义。
+     * It overwrites only the days the JSON carries and **never rewrites v2's full history**: when EIA revises old values,
+     * backtests (reading a fixed CSV) and production would quietly diverge, and the more is overwritten the harder the difference is to explain.
+     * Dates present in the increment but missing from v2 are appended — that is exactly why this channel exists.
      */
     fun merge(
         base: List<Pair<String, Double>>,
