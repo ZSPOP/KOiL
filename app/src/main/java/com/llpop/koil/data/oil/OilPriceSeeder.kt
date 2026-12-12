@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * abapi's last price ≤ the window day (the first stranded window falls back to last year's year-end price with no current-year lower bound); equal-price fake-record purge — a historical
  * fake point with isStranded=false and the same price as the previous one is deleted first (letting the stranded idempotency key through).
  *
- * Back-fill state is exposed to the settings page by the OilPriceDbSyncer facade; mechanics: docs/KOiL油价数据库机制.md.md.
+ * Back-fill state is exposed to the settings page by the OilPriceDbSyncer facade; mechanics: docs/KOiL油价数据库机制.md.
  */
 internal class OilPriceSeeder(
     private val db: AppDatabase,
