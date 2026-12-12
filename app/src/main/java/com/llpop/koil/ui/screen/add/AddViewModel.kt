@@ -14,6 +14,7 @@ import com.llpop.koil.data.location.LocationHelper
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceLookup
 import com.llpop.koil.data.settings.AppSettings
+import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.domain.logic.RecordValidator
 import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.Dispatchers
@@ -986,5 +987,5 @@ class AddViewModel(
  */
 internal fun perLiterPerTon(amountPerTon: Double, oilGrade: String): Double {
     val litersPerTon = if (oilGrade == "0") 1205.0 else 1316.0
-    return Math.round(amountPerTon / litersPerTon * 100) / 100.0
+    return NumberFormat.round2(amountPerTon / litersPerTon)
 }

@@ -173,18 +173,18 @@ object DerivedCalculator {
                     record = r,
                     distance = distance,
                     oilDays = oilDays,
-                    unitPricePayable = unitPricePayable?.round2(),
-                    unitPriceActual = unitPriceActual?.round2(),
-                    oilConsumption = oilConsumption?.round2(),
-                    costPerKm = costPerKm?.round2(),
+                    unitPricePayable = unitPricePayable?.let(NumberFormat::round2),
+                    unitPriceActual = unitPriceActual?.let(NumberFormat::round2),
+                    oilConsumption = oilConsumption?.let(NumberFormat::round2),
+                    costPerKm = costPerKm?.let(NumberFormat::round2),
                     consumptionStatus = status,
                     spanDistance = spanDistance,
                     spanOil = spanOilOut,
                     spanActual = spanActualOut,
                     shortInterval = shortInterval,
                     pendingCount = pendingCount,
-                    pendingOil = pendingOil?.round2(),
-                    pendingActual = pendingActual?.round2(),
+                    pendingOil = pendingOil?.let(NumberFormat::round2),
+                    pendingActual = pendingActual?.let(NumberFormat::round2),
                     distanceAnomaly = anomaly,
                 )
             )
@@ -233,11 +233,7 @@ object DerivedCalculator {
         return result
     }
 
-    /** 十进制四舍五入到 2 位（非有限值原样透传，避免上游 NaN 静默变 0） */
-    private fun Double.round2(): Double {
-        if (!isFinite()) return this
-        return Math.round(this * 100.0) / 100.0
-    }
+    // 派生值的 2 位舍入统一走 NumberFormat.round2（与显示口径同一套 HALF_UP），不再本地实现。
 
     /** 供 UI/导出复用的日期差（天）；非法日期返回 null */
     fun daysBetween(from: String, to: String): Long? = runCatching {
