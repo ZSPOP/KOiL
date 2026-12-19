@@ -57,7 +57,7 @@ android {
         //   1.1.19 → 1.1.20 → 1.2.0 → … → 1.20.20 → 2.0.0
         // Do not compute by hand; use scripts/bump_version.py (it only previews by default, --apply writes,
         // updating the versionName here, the release date below and the CHANGELOG section heading in one go).
-        versionName = "0.0.0"
+        versionName = "1.0.0"
 
         // The about page's "release date" row: a compile-time constant changed together with versionName on every release.
         // It does not read git commit time or build time -- that would carry the build machine's clock and zone differences into the package,
