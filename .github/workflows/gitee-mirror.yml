@@ -1,0 +1,114 @@
+# Gitee Mirror -- manual re-upload
+#
+# Mirrors Release assets already published on GitHub to Gitee.
+#
+# Why not reuse the workflow_dispatch of android-release.yml:
+#   that chain has a "fail when a Release with the same name exists" gate in the Verify step, so dispatching an existing tag
+#   (say an already published tag) exits 1 at the build gate and never reaches the mirror step; and it rebuilds and
+#   re-derives versionCode -- that is publishing again, not re-uploading.
+#   Re-uploading needs "take the existing artifact and upload it again", hence a separate chain that only downloads and mirrors.
+#
+# The mirror implementation is shared with android-release.yml through .github/scripts/gitee-mirror.sh.
+#
+# Usage: Actions -> Gitee Mirror -> Run workflow -> fill in the tag (e.g. V1.2.3).
+name: Gitee Mirror
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'GitHub Release tag to re-upload to Gitee (e.g. V1.2.3)'
+        required: true
+        type: string
+      # Which ref the script comes from. Default main = unchanged behaviour; to verify script changes in a PR point it at the branch,
+      # otherwise checkout always takes main's script and a branch dispatch reproduces the very defect being fixed.
+      script_ref:
+        description: 'Ref the script comes from (default main; use the branch name when verifying a PR)'
+        required: false
+        default: 'main'
+        type: string
+      # The two defaults below match android-release.yml; leaving them empty keeps the original behaviour exactly.
+      # They exist so cleanup can be verified without editing files: default keep=5 and dry-run, and while fewer than 5 releases
+      # exist the delete path never runs at all, i.e. zero coverage.
+      keep:
+        description: 'versions to keep on cleanup (the N highest; 0 = keep only the one just re-uploaded)'
+        required: false
+        default: '5'
+        type: string
+      dry_run:
+        description: 'cleanup runs as a dry run (true = only print the deletion list)'
+        required: false
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
+      # Orphan tag cleanup entry point. A tag with no Release left in /releases is never reached by the normal cleanup
+      # (candidates are built from /releases) and can only be named explicitly. An orphan comes from exactly that:
+      # Release deleted first, tag second, and the tag-deletion path fails.
+      # The deletion order in the script has been swapped (tag first), so no new orphans accumulate.
+      extra_tags:
+        description: 'extra orphan tags to delete, comma separated (e.g. V1.2.3,V1.2.4); empty skips this'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "gitee-mirror-${{ inputs.tag }}"
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    # 60 minutes for the whole job, checkout and APK download included. The script is told 3500 of them
+    # (KOIL_MIRROR_JOB_BUDGET below) so its arithmetic closes against what is really left, not against the raw job limit.
+    # For the 8.59MB package the printed numbers are JOB_BUDGET 3500, JOB_OVERHEAD 1155 (the sum of each non-upload phase's
+    # hard bound: metadata 300 + verification 2x240 + list 105 + 3 Release deletions 180 + 3 orphan deletions 90),
+    # UP_BUDGET 1573, retry window 772 (3500 - 1155 - 1573). Worst case: a failed attempt at 772s plus one full retry
+    # at 1573s, with 1155s of metadata, verification and cleanup: 772 + 1573 + 1155 = 3500s exactly, inside the 60-minute limit.
+    # A limit of 45 would let the retry push verification out of the job, and the run would end with only "cancelled" in the
+    # log, no cause named. Verification used to be five independent 600s probes, which could not fit at all before it
+    # became a per-URL deadline.
+    timeout-minutes: 60
+    steps:
+      # Take the script from main by default: a re-upload must use a merged, reviewed implementation.
+      # Only when verifying a PR's script changes should script_ref point at the branch, and then dry_run=true is mandatory
+      # -- otherwise an unmerged script would delete live Releases.
+      - name: Checkout scripts from ${{ inputs.script_ref || 'main' }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.script_ref || 'main' }}
+
+      - name: Download published APK from GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^V[0-9]+ ]]; then
+            echo "::error::tag must be a V tag (Vx.y.z), got ${TAG}"; exit 1
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'KOiL-*.apk' --dir .
+          ls -l KOiL-*.apk
+          APKF=$(ls KOiL-*.apk | head -1)
+          echo "KOIL_MIRROR_APK=$APKF" >> "$GITHUB_ENV"
+
+      - name: Mirror to Gitee
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ secrets.GITEE_OWNER }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+          GITEE_MIRROR_KEEP: ${{ inputs.keep }}
+          # Hard gate: script_ref other than main forces a dry run, so an unmerged script can never delete live Releases.
+          # Need an emergency re-upload because main's script is broken? A revert is cleaner and gives delete actions no opening.
+          GITEE_MIRROR_DRY_RUN: ${{ ((inputs.script_ref || 'main') != 'main' && 'true') || inputs.dry_run }}
+          GITEE_MIRROR_EXTRA_TAGS: ${{ inputs.extra_tags }}
+          TAG: ${{ inputs.tag }}
+          # The checkout and the APK download above run before this script inside the same 60 minutes, so the script is
+          # told the remainder instead of 3600; 100s bounds those two steps (a checkout of a few files and an 8.6MB asset).
+          KOIL_MIRROR_JOB_BUDGET: "3500"
+        run: bash .github/scripts/gitee-mirror.sh "$KOIL_MIRROR_APK" "$TAG"

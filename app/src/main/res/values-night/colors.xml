@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark-mode splash background: the same value as Miuix darkColorScheme's surface (pure black),
+         so the splash fading into the first Compose frame has no colour jump -->
+    <color name="KOiL_splash_background">#000000</color>
+
+    <!-- Home screen widget (dark) -->
+    <color name="koil_widget_background">#1C1C1E</color>
+    <color name="koil_widget_text">#F5F5F7</color>
+    <color name="koil_widget_text_secondary">#9A9AA0</color>
+    <color name="koil_widget_accent">#0A84FF</color>
+    <color name="koil_widget_on_accent">#FFFFFF</color>
+</resources>

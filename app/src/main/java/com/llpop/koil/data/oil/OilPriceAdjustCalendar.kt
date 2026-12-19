@@ -1,0 +1,338 @@
+package com.llpop.koil.data.oil
+
+import android.util.Log
+import androidx.room.withTransaction
+import com.llpop.koil.data.local.AppDatabase
+import com.llpop.koil.data.local.dao.KOiLPriceDao
+import com.llpop.koil.data.local.entity.KOiLPriceEntity
+import com.llpop.koil.data.settings.AppSettings
+import com.llpop.koil.util.AppClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+
+/** Maximum sensible span between two adjacent window days: normally about 14 days, at most about 24 around long holidays; beyond that the holiday set counts as broken */
+private const val MAX_WINDOW_SPAN_DAYS = 30L
+
+/** Spacing of one adjustment window: 10 workdays */
+private const val WORKDAYS_PER_WINDOW = 10
+
+/**
+ * Projects the whole year's window days from an anchor (ascending, including past and future).
+ *
+ * Rule: one window every 10 workdays, effective at 24:00, postponed at holidays, make-up workdays count as workdays.
+ * Pure function, never touches network/storage/clock (the year is passed in), so it can be unit-tested directly —
+ * this is the project's only core algorithm with no test coverage at all, and a wrong result pollutes the "adjustment count" and
+ * `purgeIllegalEffectiveDates`' whitelist of legal effective dates.
+ *
+ * @param anchor A known window day (from a data source)
+ * @param year Target year: only window days inside that year are emitted
+ * @return Ascending window days; an empty list when the anchor is invalid or the holiday set is untrustworthy (the guard bound is exhausted),
+ *   and the caller degrades to the data source's original date as "calendar not ready", **never** substituting a fallback value for a window day
+ */
+internal fun calculateAdjustWindowDates(
+    anchor: String,
+    year: Int,
+    holidaySet: Set<String>,
+    workdaySet: Set<String>,
+): List<String> {
+    val yearStart = LocalDate.of(year, 1, 1)
+    val yearEnd = LocalDate.of(year, 12, 31)
+    val anchorDate = try { LocalDate.parse(anchor) } catch (e: Exception) { return emptyList() }
+    fun isWorkday(d: LocalDate): Boolean {
+        val s = d.toString()
+        if (s in workdaySet) return true
+        if (d.dayOfWeek.value >= 6) return false
+        return s !in holidaySet
+    }
+    // Reaching the guard bound means the holiday set is no longer trustworthy (a whole year marked as holiday, or workdaySet empty
+    // and holidaySet covering the whole year). Here **no** ±14-day style value may stand in for a window day:
+    // the returned value would be written into the DataStore cache and used as the legal-date whitelist of purgeIllegalEffectiveDates,
+    // so the whole year's calendar degrades into "one window every 14 days" and both the adjustment count and the legal effective-date set go wrong.
+    // Returning null voids the whole calendar and the upper layer degrades to the data source's original date as "calendar not ready".
+    fun nextWindowDate(from: LocalDate): LocalDate? {
+        var d = from.plusDays(1); var n = 0; var guard = 0
+        while (guard++ < 400) {
+            if (isWorkday(d)) n++
+            if (n == WORKDAYS_PER_WINDOW) {
+                // Span gate: a normal window interval is about 14 days, at most about 24 around long holidays.
+                // If "the 10th workday" needs more than 30 days to arrive, workdays in this stretch were abnormally consumed
+                // (typically: upstream marks a whole year as holiday, so it has to jump out of the year to reach 10 days).
+                // The guard bound alone cannot stop this — after crossing the year the dates no longer fall in holidaySet,
+                // and the 10th workday arrives within 400 days, so "the whole stretch of windows in between vanishes".
+                return if (java.time.temporal.ChronoUnit.DAYS.between(from, d) <= MAX_WINDOW_SPAN_DAYS) d else null
+            }
+            d = d.plusDays(1)
+        }
+        return null
+    }
+    fun previousWindowDate(from: LocalDate): LocalDate? {
+        var d = from.minusDays(1); var n = 0; var guard = 0
+        while (guard++ < 400) {
+            if (isWorkday(d)) n++
+            if (n == WORKDAYS_PER_WINDOW) {
+                return if (java.time.temporal.ChronoUnit.DAYS.between(d, from) <= MAX_WINDOW_SPAN_DAYS) d else null
+            }
+            d = d.minusDays(1)
+        }
+        return null
+    }
+    val result = sortedSetOf<String>()
+    // Forward projection (including the anchor itself when it is in this year)
+    var cur = anchorDate
+    if (!cur.isBefore(yearStart) && !cur.isAfter(yearEnd)) result.add(cur.toString())
+    while (true) {
+        cur = nextWindowDate(cur) ?: return emptyList()
+        if (cur.isAfter(yearEnd)) break
+        result.add(cur.toString())
+    }
+    // Backward projection
+    cur = anchorDate
+    while (true) {
+        cur = previousWindowDate(cur) ?: return emptyList()
+        if (cur.isBefore(yearStart)) break
+        result.add(cur.toString())
+    }
+    return result.toList()
+}
+
+/**
+ * Fuel-price database window-calendar engine (split out of OilPriceDbSyncer, M-09, behaviour unchanged):
+ * - anchor chain (the apizero API is gone, 4 levels):
+ *   ① xxapi date−1 → ② ruseo date−1 (same-source backup, xxapi first) →
+ *   ③ the abapi yearly curve's latest adjustment date (effective date − 3) → ④ calculateAdjustDates locally projecting the yearly window calendar
+ * - in-memory + persisted cache reuse (a restart never degrades to empty); a cache hit still purges fake dates as usual
+ * - idempotent purge of fake effective dates (purgeIllegalEffectiveDates)
+ *
+ * Mechanism details in docs/fuel-price-database.md.
+ */
+internal class OilPriceAdjustCalendar(
+    private val network: OilPriceNetwork,
+    private val settings: AppSettings,
+    private val priceDao: KOiLPriceDao,
+    private val db: AppDatabase,
+) {
+
+    companion object {
+        /** Total budget for the whole window-calendar chain: NDRC pagination + holiday CDN may stack even in parallel, and a timeout degrades */
+        private const val ADJUST_DATES_TOTAL_TIMEOUT_MS = 20_000L
+
+        /**
+         * Automatically purges fake effective dates (deletes only "same-price isolated days").
+         *
+         * Safety gate: before deleting, confirm row by row that isStranded=false and the price is exactly equal to the previous non-stranded
+         * record of the same province and grade; a real adjustment always changes the price, and a same-price adjustment is stranded and never written as non-stranded.
+         * Any calendar offset only makes more dates suspicious; it never misjudges a "price-changing record" as deletable;
+         * before deletion the dates / province count / row count / kept row count go to the log for verification.
+         */
+        private const val AUTO_PURGE_ENABLED = true
+    }
+
+    /** Cache of the projected authoritative window days for the year (anchor = the secondary source's next_adjust_date + chinese-days holiday projection; empty on failure → degrade) */
+    @Volatile
+    private var cachedAdjustDates: List<String>? = null
+
+    /**
+     * Primary source abapi yearly curve → latest price-change day (effective date) − 3 days = the real adjustment window day.
+     * Measured (2026): all 18 price changes matched an NDRC announcement window (offset 1–4 days, the latest 4 all 3 days);
+     * returns null when the curve fails / has no change (the caller keeps degrading).
+     */
+    private suspend fun abapiAnchor(): String? {
+        val points = network.fetchYoujiaHistory(settings.koilDefaultProvince())
+        var last: Double? = null
+        var change: String? = null
+        points.forEach { pt ->
+            val p = pt.p92
+            if (p != null) {
+                if (last != null && kotlin.math.abs(p - last) > 1e-9) change = pt.date
+                last = p
+            }
+        }
+        return change?.let { runCatching { LocalDate.parse(it).minusDays(3).toString() }.getOrNull() }
+    }
+
+    /**
+     * Returns the year's authoritative window days (ascending, past and future).
+     * Anchor = the secondary source's next_adjust_date; holidays = chinese-days (holidays + make-up workdays);
+     * rule: one window every 10 workdays, effective at 24:00, postponed at holidays, make-up workdays count as workdays.
+     * It back-projects from the anchor to the year's first adjustment and forward-projects to the year's end. Cache reuse; emptyList on failure (degrade to abapi's original date).
+     */
+    suspend fun getAdjustDates(): List<String> =
+        // Total budget 20s: a timeout returns empty and the caller degrades as "calendar not ready" (abapi's original date / WAITING retry),
+        // never letting the first screen wait forever on a weak network. A cache hit is near-instant and unaffected.
+        withTimeoutOrNull(ADJUST_DATES_TOTAL_TIMEOUT_MS) { getAdjustDatesInner() } ?: emptyList()
+
+    private suspend fun getAdjustDatesInner(): List<String> {
+        // 1) In-memory cache first (also invalidated across a year boundary — an app that does not restart across New Year — cleared to go to persistence/recompute)
+        cachedAdjustDates?.let { dates ->
+            if (dates.firstOrNull()?.take(4) == AppClock.todayIn(CN_ZONE).year.toString()) return dates
+            cachedAdjustDates = null
+        }
+        // 2) Persisted cache (reuse the last projected window days after a restart, ruling out an empty degrade from a temporary secondary-source failure → fake effective dates)
+        val persisted = settings.priceDbAdjustDates.first().let { s ->
+            if (s.isBlank()) emptyList() else s.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        }
+        // Calendar of the previous year kept across a year boundary: used only as a fallback when this projection fails, never written into the cache, never used for purging
+        var staleFromLastYear: List<String>? = null
+        if (persisted.isNotEmpty()) {
+            // Year-boundary check: the cached calendar's year ≠ this year → void and recompute (after New Year it rolls to the new calendar automatically,
+            // the yearly adjustment count restarts from zero and new windows are stored incrementally, no clearing or reinstall needed)
+            val yearOfCache = persisted.firstOrNull()?.take(4)
+            val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
+            if (yearOfCache != currentYear) {
+                // Only the in-memory cache is voided, **the persisted one is not deleted**: if it were cleared first on a weak-network first launch on 1 January,
+                // a failed projection for that year would leave no calendar at all — the settings page's "next adjustment" row disappears
+                // and the adjustment count falls back to a DISTINCT count polluted by fake effective dates.
+                // The new calendar overwrites the old value when computed and written, so no up-front cleanup is needed.
+                cachedAdjustDates = null
+                staleFromLastYear = persisted
+            } else {
+                cachedAdjustDates = persisted
+                // Cache reads do no full-table DISTINCT / delete: getAdjustDates is called frequently by sync, seed decisions and
+                // settings status refreshes, and a read path that writes is both slower and harder to reason about.
+                // Cleanup moved to the maintenance entry triggered when the settings page opens; only same-price isolated days are deleted (see AUTO_PURGE_ENABLED).
+                return persisted
+            }
+        }
+        // 3) Fetch and project (only when there is no cache at all)
+        // Anchor fallback chain (the apizero API is gone; same-source backup with xxapi first):
+        // ① xxapi date−1 → ② ruseo date−1 → ③ the primary abapi yearly curve's latest adjustment date (effective date − 3 days,
+        // measured 18/18 matching NDRC announcements) → ④ NDRC announcements (title year + month/day = authoritative window day,
+        // including stranded windows; but it is a web scrape, and any change in the announcement format yields an empty fetch → skipped automatically, never affecting the main anchor)
+        // Anchor-hit source recording (multi-source consistency display) — the source follows the node actually hit
+        var anchorSource = ""
+        val anchor = network.fetchAnchorWindowDate()?.also { anchorSource = it.source }?.date
+            ?: abapiAnchor().also { if (it != null) anchorSource = "abapi" }
+            ?: runCatching { network.fetchNdrcAdjustDates() }.getOrNull()
+                ?.lastOrNull()?.also { anchorSource = "ndrc" }
+        if (anchor == null) {
+            // Never projected successfully and the secondary source failed → degrade (seedProvince uses abapi's original date).
+            // Across a year boundary the previous-year calendar can still decide "the latest window", better than coming away empty-handed, but it is not used for purging.
+            settings.setPriceDbLastAnchorSource("none")
+            return staleFromLastYear ?: emptyList()
+        }
+        settings.setPriceDbLastAnchorSource(anchorSource)
+        val todayYear = AppClock.todayIn(CN_ZONE).year
+        // Fetch holidays for this year plus one either side (back/forward projection may cross a year; a missing year is empty → that year is projected on plain workdays)
+        val holidaySet = mutableSetOf<String>()
+        val workdaySet = mutableSetOf<String>()
+        // Three years fetched in parallel: serially on a weak network, 3 years × 3 CDNs timing out level by level drags the first screen to minutes
+        coroutineScope {
+            val results = listOf(todayYear - 1, todayYear, todayYear + 1)
+                .map { y -> async { network.fetchChinaHolidays(y) } }
+                .awaitAll()
+            results.forEach { h ->
+                holidaySet.addAll(h.holidayDates)
+                workdaySet.addAll(h.workdayDates)
+            }
+        }
+        val dates = calculateAdjustWindowDates(anchor, AppClock.todayIn(CN_ZONE).year, holidaySet, workdaySet)
+        if (dates.isNotEmpty()) {
+            cachedAdjustDates = dates
+            // This single write also completes "cleanup of the previous year's cache": writing the new calendar overwrites it, so nothing is cleared first
+            settings.setPriceDbAdjustDates(dates)
+            purgeIllegalEffectiveDates(dates)
+            return dates
+        }
+        // Projection failed (bad anchor / untrustworthy holiday set): the previous-year calendar is a read-only fallback, neither cached nor used for purging
+        return staleFromLastYear ?: emptyList()
+    }
+
+    /**
+     * Idempotently purges fake effective dates: deletes isolated records whose effectiveDate is not any "window day + 1".
+     * Origin: the degraded path when the window calendar is empty writes "data source's original date + 1" as the effective date
+     * (e.g. abapi 09-26 → 09-27); left alone it pollutes both the latest effective date and the DISTINCT date count.
+     */
+    suspend fun purgeIllegalEffectiveDates(dates: List<String>) {
+        val legal = dates.map { addOneDay(it) }.toSet()
+        // Only "fake dates inside the current year's window-calendar range" are purged: effective dates from 1-1 to 12-31 of this year outside the legal window+1 set
+        // (e.g. 09-27 written by a degraded seed); dates of past years are all kept — seeding is a one-off start plus an incremental model,
+        // and after the 2026 start no reseed or clear happens in 2027, history keeps accumulating.
+        val yearStart = "${AppClock.todayIn(CN_ZONE).year}-01-01"
+        val yearEnd = "${AppClock.todayIn(CN_ZONE).year}-12-31"
+        val badDates = priceDao.distinctEffectiveDates().filter {
+            it in yearStart..yearEnd && it !in legal
+        }
+        if (badDates.isEmpty()) return
+
+        // Fetch all rows of the suspicious dates first; a query failure is only logged and nothing is deleted (cancellation must keep propagating)
+        val rows = try {
+            priceDao.getByEffectiveDates(badDates)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("KOiL", "purge detail query failed: ${e.javaClass.simpleName} ${e.message}")
+            return
+        }
+        if (rows.isEmpty()) return
+
+        // Safety gate: delete only "non-stranded + same price as the previous non-stranded record of the same province and grade" isolated fake points.
+        // A real adjustment always changes the price; a same-price adjustment is stranded (isStranded=true) and is never deleted here.
+        // A calendar offset only makes more dates suspicious; it never misjudges a "price-changing record" as a same-price fake point.
+        val suspicious = mutableListOf<KOiLPriceEntity>()
+        for (row in rows) {
+            if (row.isStranded) continue
+            val prev = try {
+                priceDao.getPriceBefore(row.province, row.grade, row.effectiveDate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("KOiL", "purge prev query failed for ${row.province}/${row.grade}/${row.effectiveDate}: ${e.javaClass.simpleName}")
+                null
+            }
+            if (prev != null && kotlin.math.abs(prev.price - row.price) <= 1e-9) {
+                suspicious.add(row)
+            }
+        }
+
+        val detail = badDates.sorted().map { date ->
+            val dayRows = rows.filter { it.effectiveDate == date }
+            val daySuspicious = suspicious.count { it.effectiveDate == date }
+            "$date=${dayRows.map { it.province }.distinct().size} provinces/${dayRows.size} rows (purgeable $daySuspicious)"
+        }.joinToString(", ")
+
+        if (!AUTO_PURGE_ENABLED) {
+            Log.w(
+                "KOiL",
+                "purge skipped (AUTO_PURGE_ENABLED=false): ${badDates.size} suspicious effective dates, " +
+                    "total ${rows.size} rows, detail=[${detail.take(400)}]",
+            )
+            return
+        }
+
+        try {
+            db.withTransaction {
+                suspicious.forEach { row ->
+                    priceDao.deleteByKey(row.province, row.grade, row.effectiveDate)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("KOiL", "purge failed: ${e.javaClass.simpleName} ${e.message}; detail=[${detail.take(400)}]")
+            return
+        }
+        Log.w(
+            "KOiL",
+            "purge applied: ${badDates.size} dates, ${rows.size} rows scanned, " +
+                "${suspicious.size} same-price isolated rows deleted, detail=[${detail.take(400)}]",
+        )
+    }
+
+    /** Public entry: purge isolated fake effective dates using the cached authoritative window calendar (idempotent; skipped when the calendar is empty).
+     *  Called immediately when the settings page opens or refreshes its status, so leftover fake dates do not skew the "price-held days" and record counts. */
+    suspend fun purgeIllegalEffectiveDatesIfReady() {
+        val dates = settings.priceDbAdjustDates.first()
+            .split(",").map { it.trim() }.filter { it.isNotBlank() }
+        // Year-boundary gate: when the persisted calendar is still last year's, all its "legal effective dates" fall in last year,
+        // and using it as the whitelist would judge every effective date of this year illegal (only the safety gate kept it from deleting everything).
+        // Once the new calendar is written this passes naturally.
+        if (dates.isNotEmpty() && dates.first().take(4) == AppClock.todayIn(CN_ZONE).year.toString()) {
+            purgeIllegalEffectiveDates(dates)
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only the two directories holding the update package are exposed, never all of files/cache:
+  once FileProvider exposes its root, any app that can read our ContentProvider can walk the private files.
+  ApkUpdater prefers getExternalFilesDir(null)/updates and falls back to cacheDir/updates when external storage is unavailable.
+-->
+<paths>
+    <external-files-path name="updates" path="updates/" />
+    <cache-path name="updates_cache" path="updates/" />
+</paths>

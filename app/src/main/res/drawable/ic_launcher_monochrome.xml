@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Foreground layer of the themed icon (the Android 13+ monochrome icon).
+  The system tints every shape drawn here (following the wallpaper or theme), so it can only be a pure white outline,
+  with no gradients or multiple colours. The shape is the K path from the main icon's foreground, with the stroke turned white too so the outline closes.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M 41.28,39.20 L 50.34,39.20 L 46.22,56.57 L 63.80,39.20 L 73.34,39.20 L 60.45,51.59 L 66.72,68.80 L 56.32,68.80 L 52.93,58.77 L 42.49,68.80 L 34.18,68.80 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.95"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+</vector>

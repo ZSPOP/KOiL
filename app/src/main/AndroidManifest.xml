@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      miuix-blur-android 0.9.4 declares minSdk=33; this project is also 33, so no extra allowance is needed.
+      Glass goes through the native blur API throughout, with no fallback path on older versions.
+    -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Location fallback chain GPS > IP > built-in default province (docs section 17.6: province-level reverse lookup needs only ACCESS_COARSE_LOCATION) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Price adjustment reminders (runtime notification permission on Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      In-app update: launches the system installer once the APK is downloaded. Android 8+ requires this permission, and the user must
+      still grant this app "install unknown apps" manually; ApkUpdater checks canRequestPackageInstalls() first and jumps to the
+      grant page instead of letting the installer fail with a bare "not installed".
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!--
+      Local reminders (monthly report / price window day): AlarmManager alarms are cleared by the system on reboot and on app upgrade,
+      so they must be rescheduled at both moments or the user stops receiving reminders after installing a new version.
+      Note: SCHEDULE_EXACT_ALARM is deliberately not requested: that needs a manual trip to system settings;
+      permission-free setAndAllowWhileIdle is used instead (still wakes in Doze, within a minute or so).
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
+      Queries: before jumping to "app notification settings", SettingsScreen pre-checks the handler with resolveActivity;
+      under Android 11+ package visibility an undeclared <queries> always returns null and the pre-check always falls back.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_SETTINGS" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".KOiLApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/koil_app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.KOiL.Starting">
+
+        <!--
+          The back chain uses the Activity's own NavigationEventDispatcher
+          (it is the OnBackPressedDispatcher event pipeline, already wired to window.onBackInvokedDispatcher in onCreate).
+          A dispatcher of our own is isolated from the platform back chain, so a BackHandler inside a screen never receives back events.
+        -->
+
+        <!--
+          Post-install cleanup: right after the system replaces this package, the APK kept in files/updates is dead weight.
+          exported=false because the broadcast is protected and only the system may send it.
+        -->
+        <receiver
+            android:name=".data.update.UpdateInstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <!--
+                  PACKAGE_REPLACED carries the data uri "package:<name>", and a filter with no <data> only matches broadcasts that have
+                  no data at all - so without this scheme the receiver is never started. One scheme covers every package; onReceive
+                  compares the reported package with our own, which keeps the applicationId in a single place (.test builds included).
+                -->
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          FileProvider: the installer must read the APK in our private directory, and handing out file:// throws
+          FileUriExposedException on Android 7+. authorities uses ${applicationId}, so debug and release do not collide.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!--
+          configChanges handles locale / layoutDirection only: a language switch no longer recreates the Activity.
+          In-app copy is refreshed immediately by MainScreen overriding the Configuration through a CompositionLocal,
+          and a recreation would only add a pointless cold start (a splash frame and lost, unsubmitted backfill input).
+          uiMode is not handled: dark mode still goes through a system recreation, so theme state cannot drift from the framework.
+        -->
+        <!--
+          Reminder alarm targets: the custom action is delivered explicitly by PendingIntent; BOOT_COMPLETED / MY_PACKAGE_REPLACED
+          reschedule alarms after a reboot or an upgrade (alarms do not survive a reboot, so this gap must be closed). exported=false does not stop system broadcasts.
+        -->
+        <receiver
+            android:name=".data.reminder.KOiLAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.KOiL.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Home screen widget: this month's fuel cost + the 92# price + record one -->
+        <receiver
+            android:name=".widget.MonthSpendWidgetReceiver"
+            android:exported="true"
+            android:label="@string/koil_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/month_spend_widget_info" />
+            <!-- The miuiWidget marker is deliberately not declared.
+                 Once declared, HyperOS files it under the MIUI widget system (MiuiWidgetManager), a card without Xiaomi widget review is never
+                 listed, and the "Android widgets" entry stops listing it too;
+                 the result is that neither entry shows it. The native AppWidget channel is what makes it available immediately. -->
+        </receiver>
+
+    </application>
+
+</manifest>

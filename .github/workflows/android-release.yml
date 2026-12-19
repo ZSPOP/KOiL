@@ -1,0 +1,348 @@
+# KOiL Release
+#
+# Trigger: push of a capital-V tag only (matching the App versionName style).
+#   Split from android-build.yml because with tags and branches sharing one paths-ignore: '**.md',
+#   a tag pushed on a docs-only commit is skipped wholesale by the path filter and its Release silently never appears.
+#   After the split a tag build never carries a path filter, so docs changes cannot affect a release.
+# Artifact: KOiL-Vx.y.z-vcN-release.apk published automatically as a GitHub Release (release-signed; signing material injected from
+#   GitHub Secrets; any missing Secret fails the run, and the production certificate fingerprint is asserted before upload/publish,
+#   never a silent debug fallback).
+# versionCode: injects KOIL_CI_VERSION_CODE = largest Build run_number + released version count + 1,
+#   strictly interleaved with android-build.yml numbers and never colliding; derivation in the Resolve versionCode step below.
+#
+# Signing material lives only in GitHub Secrets: SIGNING_KEYSTORE_B64 (base64 of the keystore),
+#   SIGNING_PROPERTIES (the full keystore.properties). A local build still uses the two workspace files (gitignored).
+name: Release
+
+on:
+  push:
+    tags: ['V*']
+
+# Releases must be serial: the group is a constant, not ${{ github.ref }}.
+# A tag is part of the ref, so using the ref as the group lets "push two tags at once" land in two groups and build concurrently.
+# Both concurrent builds read the same snapshot (released version count, largest Build run_number) and derive the same number;
+# Verify only compares "this package vs the snapshot", never "one run vs another", so both pass and two production packages ship with
+# the same versionCode -- they cannot be recalled once public and only the next release can overwrite them. This gap was found in this review.
+# cancel-in-progress stays false: a release cancelled by a later tag is worse than arriving late (half a release cannot be judged).
+# Known trade-off: a group holds at most "1 running + 1 queued"; pushing 3 tags at once gets the queued one evicted by the new run.
+# So the process still pushes one tag at a time.
+concurrency:
+  group: "${{ github.workflow }}-release"
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  # actions: write is required by the re-dispatch step below: gh workflow run refuses with 403 without it.
+  # The token belongs to this job, and dispatching the mirror workflow is the only action it performs.
+  actions: write
+
+jobs:
+  release-apk:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    # A backstop only: every step below has its own bound. Measured on V1.0.5 (run 49277075002): build and publish finish
+    # in ~5.3 min, the mirror takes ~10.3 min, the whole job ~15.6 min -- the single place these wall-clock numbers live.
+    # Same 60 as gitee-mirror.yml, but not the same envelope: this job also builds, which is why it hands the mirror
+    # KOIL_MIRROR_JOB_BUDGET=2600 (60 min minus the ~5.3 min before the mirror, with the rest left as slack).
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install SDK packages (runner ships an SDK; use the bundled sdkmanager to add platform 37 + build-tools 37)
+        run: |
+          SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          ln -sfn "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37.0" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission
+        run: chmod +x gradlew .github/scripts/gradle-with-retry.sh
+
+      # Release gate 1: both signing Secrets must exist and restore cleanly; a missing one fails the run,
+      # so incomplete signing material cannot silently fall back to a debug signature and publish a Release anyway.
+      - name: Restore signing keystore from secrets
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_B64" ] || [ -z "$SIGNING_PROPERTIES" ]; then
+            echo "::error::signing Secrets missing: SIGNING_KEYSTORE_B64 / SIGNING_PROPERTIES must both be configured"
+            exit 1
+          fi
+          mkdir -p keystore
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > keystore/koil-release.keystore
+          printf '%s' "$SIGNING_PROPERTIES" > keystore.properties
+          if [ ! -s keystore/koil-release.keystore ] || ! grep -q 'storePassword' keystore.properties; then
+            echo "::error::failed to restore signing material (empty keystore, or properties without storePassword)"
+            exit 1
+          fi
+          echo "keystore restored from Secrets"
+
+      # The one versionCode rule: increase only, always above any distributed package, and never equal to a Build package.
+      # github.run_number cannot be used directly: a Release is its own workflow and its run_number restarts at 1.
+# Shares the "released version count N" offset with android-build.yml:
+#   Build number = run_number + N (see the Resolve step of android-build.yml)
+#   Release number = build_max_run_number + N + 1
+# At release time the number is exactly "the number the next Build will get + 1", so the two lines strictly interleave and never share a number.
+# Switching to max(largest released, run_number) + k would let the released number lead after a release, and every later Build with a smaller
+# run would land on the same value, so consecutive builds are bound to collide -- which is why this step does not use a watermark.
+      - name: Resolve versionCode from published releases and Build runs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Both inputs (Release list, Build run list) are fetched once before the build, and the snapshot is reused by Verify.
+          # A read failure must fail loudly: Release number = BUILD_MAX + released count + 1, so reading either as 0 yields a
+          # far smaller number that the fallback below raises to MAX+1 -- which may be exactly the next Build number, a direct collision.
+          # A production package is public and cannot be withdrawn, so here "unreadable means 0" is even more unacceptable than on the Build side.
+          # Merge the paginated pages with jq -s 'add': the shape of gh's multi-page output on array endpoints varies by version
+          # (2.86 merges pages into one array; with --jq it prints one array per page), and slurp + add holds for both.
+          # stderr is captured separately: on failure the real gh reason (403 / 502 / network) must be printed, or there is no way to tell retry from permission fix.
+          ERR=$(mktemp)
+          if ! RELEASE_PAGES=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate 2>"$ERR"); then
+            echo "::error::failed to read the Release list (gh api exited non-zero): $(tr '\n' ' ' < "$ERR" | head -c 500)"
+            exit 1
+          fi
+          # An empty body is also "unreadable": when gh exits 0 with an empty body, jq -s yields null through add, `// []` becomes an empty array,
+          # REL_COUNT and MAX both degrade to 0, and the Release number becomes BUILD_MAX + 0 + 1, possibly colliding with a Build number.
+          if [ -z "$(printf '%s' "$RELEASE_PAGES" | tr -d '[:space:]')" ]; then
+            echo "::error::the Release list came back empty (gh api exited 0 without a body); cannot derive versionCode"
+            exit 1
+          fi
+          # Do not write `add // []`: a literal null would be coerced into an empty array, REL_COUNT and MAX both become 0,
+          # the same consequence as an empty body (the Release number may hit the next Build number).
+          # Here the add result must be an array; null / object / string all fail.
+          if ! RELEASES=$(printf '%s' "$RELEASE_PAGES" \
+               | jq -s -e 'add | if type == "array" then . else error("not an array") end | map(select(.draft == false and .prerelease == false))'); then
+            echo "::error::failed to parse the Release list (the body is not a JSON array, or is null); cannot derive versionCode"
+            exit 1
+          fi
+          REL_COUNT=$(printf '%s' "$RELEASES" | jq 'length')
+          # Take the asset name rather than the whole asset object: browser_download_url also contains -vcN, so an asset rename yields a different number.
+          # A parse failure must not be silent -- reading it as 0 disables the gate; only "no asset carrying -vcN" should be 0.
+          # Note: an asset that exists but lacks name also lands on 0 without an error (jq prints the literal "null", which has no -vcN).
+          # A GitHub asset always has a name; a missing name can only come from a trimmed synthetic response, so it is treated as
+          # "no parsable number" -- deliberately different from "parse failure" above, so a structural anomaly and "no assets" stay distinct.
+          if ! ASSET_NAMES=$(printf '%s' "$RELEASES" | jq -r '.[] | (.assets // [])[].name'); then
+            echo "::error::failed to parse the Release asset names (malformed assets field); cannot derive the largest published versionCode"
+            exit 1
+          fi
+          MAX_PUBLISHED=$(printf '%s\n' "$ASSET_NAMES" | grep -oE -- '-vc[0-9]+' | sed 's/-vc//' | sort -n | tail -1 || true)
+          MAX_PUBLISHED=${MAX_PUBLISHED:-0}
+
+          if ! RUN_NUMBERS=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --paginate \
+               --jq '.workflow_runs[] | select(.name == "Build") | .run_number' 2>"$ERR"); then
+            echo "::error::failed to read the Build run list (gh api exited non-zero): $(tr '\n' ' ' < "$ERR" | head -c 500)"
+            exit 1
+          fi
+          BUILD_MAX=$(printf '%s\n' "$RUN_NUMBERS" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          if [ -z "$BUILD_MAX" ]; then
+            # Both causes must be printed: the debugging directions differ completely, and only saying "workflow name changed" sends people to rename it.
+            echo "::error::no run_number in the Build run list. Common causes: (1) this repository never ran the Build workflow (main only ever got docs commits skipped by paths-ignore); (2) the Build workflow was renamed, so name == \"Build\" matches nothing."
+            exit 1
+          fi
+
+          RAW=$(( BUILD_MAX + REL_COUNT + 1 ))
+          NEXT=$RAW
+          if [ "$NEXT" -le "$MAX_PUBLISHED" ]; then
+            echo "::warning::derived number $NEXT does not exceed the largest published $MAX_PUBLISHED (Build records or the Release list disagree); falling back to $MAX_PUBLISHED+1"
+            NEXT=$(( MAX_PUBLISHED + 1 ))
+          fi
+          # The fallback only raises the injected number, not RAW: the Verify "RAW > snapshot MAX" assertion still fails,
+          # so a genuinely inconsistent range is stopped after this point and no possibly colliding number is published.
+          echo "KOIL_CI_VERSION_CODE=$NEXT" >> "$GITHUB_ENV"
+          echo "KOIL_CI_VERSION_CODE_RAW=$RAW" >> "$GITHUB_ENV"
+          echo "KOIL_CI_MAX_PUBLISHED=$MAX_PUBLISHED" >> "$GITHUB_ENV"
+          echo "versionCode = largest Build $BUILD_MAX + $REL_COUNT released version(s) + 1 = $NEXT (raw planned $RAW, largest published $MAX_PUBLISHED)"
+
+      - name: Build Release APK
+        # Retry wrapper: same rules as android-build.yml (the Build #73 dependency-flake guard)
+        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --no-daemon --console=plain
+
+      # Release gate 2: the artifact must be production-signed; it also validates the tag format, tag vs versionName,
+      # every version segment 0..20 with a major of at least 1, strictly above the highest existing tag, tag commit being an ancestor of main, absence of a same-named Release,
+      # versionCode not below the largest published value, and KOIL_RELEASE_DATE equal to the tag commit date (or the day after).
+      # All of it sits before Publish, so nothing failing these reaches a public channel.
+      - name: Verify release signing and tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          APKSIGNER=$(ls -1 "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found ($SDK_ROOT/build-tools/*/apksigner)"
+            exit 1
+          fi
+          AAPT2=$(ls -1 "$SDK_ROOT"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 not found ($SDK_ROOT/build-tools/*/aapt2)"
+            exit 1
+          fi
+          VC=$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          if [ -z "$VC" ]; then
+            echo "::error::cannot read versionCode from the APK"; exit 1
+          fi
+          echo "VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          EXPECTED="cc962f1e2524ba8273c9d668436e9926d8a056e49b816e680c730518d46ffe4b"
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK" 2>&1 || true)
+          ACTUAL=$(printf '%s\n' "$CERT_OUT" | sed -n 's/^.*SHA-256 digest: //p' | sed -n '1p' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::release APK certificate fingerprint mismatch: expected $EXPECTED, actual ${ACTUAL:-<empty>} (most likely a debug signature)"
+            exit 1
+          fi
+          echo "signing fingerprint verified: $ACTUAL"
+
+          # Two versionCode assertions, both baselines from the Resolve snapshot; this step no longer re-queries:
+          #   1. the number in the APK must equal the Resolve plan -- catches a hand-pinned number, an un-injected env, a misread aapt;
+          #   2. the raw plan (RAW before any raise) must exceed the largest published value at build start -- catches the Build records /
+          #      Release list being read as 0, and a wrong range rule.
+          # 2 compares RAW rather than NEXT because the fallback raises an anomalous number to MAX+1, and comparing the raised value always
+          # holds, effectively no assertion, letting through the very "range collapse" it must catch.
+          PLANNED="${KOIL_CI_VERSION_CODE:-}"
+          RAW="${KOIL_CI_VERSION_CODE_RAW:-}"
+          SNAPSHOT_MAX="${KOIL_CI_MAX_PUBLISHED:-}"
+          if [ -z "$PLANNED" ] || [ -z "$RAW" ] || [ -z "$SNAPSHOT_MAX" ]; then
+            echo "::error::versionCode snapshots not injected (PLANNED=${PLANNED:-<empty>} RAW=${RAW:-<empty>} MAX=${SNAPSHOT_MAX:-<empty>}); was the Resolve step skipped?"
+            exit 1
+          fi
+          if [ "$VC" != "$PLANNED" ]; then
+            echo "::error::APK versionCode $VC != planned $PLANNED (a hand-pinned number in app/build.gradle.kts, or a misread aapt2)"
+            exit 1
+          fi
+          echo "versionCode matches the plan: $VC"
+
+          # Release-date consistency: "release date" is a hand-written constant (KOIL_RELEASE_DATE in app/build.gradle.kts),
+          # and forgetting to change it at release time puts a wrong date on the About page with nothing to stop it.
+          # It is compared against the tag commit date: the commit day or the day after is allowed, covering cross-day releases such as
+          # "bump at 23:59, tag at 00:10". The tag itself is a bare version (V1.2.3) with no date, so only the commit date can be compared.
+          #
+          # The value must anchor on the buildConfigField line: an earlier version used `grep -m1 'KOIL_RELEASE_DATE.*'`,
+          # which took the first line mentioning the literal -- anyone adding a comment above the constant that names it
+          # would grab the wrong line, produce a false report, and report nothing useful.
+          # `|| true` is not a safety net: Actions bash runs with `-eo pipefail`, so a failed extraction makes the assignment return non-zero,
+          # set -e terminates on the spot, and the [ -z ] branch below becomes dead code that never runs.
+          REL_DATE=$(grep -m1 -oE '^[[:space:]]*buildConfigField\("String",[[:space:]]*"KOIL_RELEASE_DATE",[[:space:]]*"\\?"[0-9]{4}-[0-9]{2}-[0-9]{2}' app/build.gradle.kts \
+            | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+          if [ -z "$REL_DATE" ]; then
+            echo "::error::no buildConfigField KOIL_RELEASE_DATE found in app/build.gradle.kts (the date must be written as YYYY-MM-DD)"
+            exit 1
+          fi
+          TAG_COMMIT_DATE=$(TZ=Asia/Shanghai git log -1 --format=%cd --date=format:'%Y-%m-%d' "$GITHUB_SHA")
+          LATEST_ALLOWED=$(TZ=Asia/Shanghai date -d "$TAG_COMMIT_DATE +1 day" +%Y-%m-%d)
+          if [ "$REL_DATE" != "$TAG_COMMIT_DATE" ] && [ "$REL_DATE" != "$LATEST_ALLOWED" ]; then
+            echo "::error::KOIL_RELEASE_DATE=$REL_DATE does not match the tag commit date $TAG_COMMIT_DATE (allowed: $TAG_COMMIT_DATE or $LATEST_ALLOWED) -- was the release date left unchanged?"
+            exit 1
+          fi
+          echo "release date matches the tag commit date: $REL_DATE"
+          if [ "$RAW" -le "$SNAPSHOT_MAX" ]; then
+            echo "::error::raw planned $RAW <= largest published at build start $SNAPSHOT_MAX (were the Build records or Release list read as 0? was the range rule changed?)"
+            exit 1
+          fi
+          echo "versionCode verified: $VC (raw plan $RAW > largest published at build start $SNAPSHOT_MAX)"
+
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::tag must be V<number>.<number>.<number>, got $TAG"; exit 1; }
+          VN=$(awk -F'"' '/^[[:space:]]*versionName[[:space:]]*=/ {print $2; exit}' app/build.gradle.kts)
+          [ "$VN" = "${TAG#V}" ] || {
+            echo "::error::tag $TAG does not match versionName ${VN:-<empty>}; fix app/build.gradle.kts first"; exit 1; }
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VN"
+          for SEG in "$MAJOR" "$MINOR" "$PATCH"; do
+            if ! [[ "$SEG" =~ ^[0-9]+$ ]] || [ "$SEG" -gt 20 ]; then
+              echo "::error::each version segment must be 0..20 (the base-20 advance rule), got $VN"; exit 1
+            fi
+          done
+          if [ "$MAJOR" -lt 1 ]; then
+            echo "::error::the major version must be at least 1, got $VN"; exit 1
+          fi
+          LATEST=$(git tag --list 'V*' --sort=-v:refname | grep -v -x "$TAG" | head -1 || true)
+          if [ -n "$LATEST" ]; then
+            PREV="${LATEST#V}"
+            if [ "$VN" = "$PREV" ] || [ "$(printf '%s\n%s\n' "$PREV" "$VN" | sort -V | tail -1)" != "$VN" ]; then
+              echo "::error::version rollback forbidden: $VN must be strictly above the highest existing tag $PREV"; exit 1
+            fi
+          fi
+          if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+            echo "::error::cannot resolve origin/main; cannot confirm the tag commit is on main"; exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::the commit the tag points at is not an ancestor of main; merge main before tagging"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; pushing a duplicate tag would overwrite the assets, use a new version"; exit 1
+          fi
+          echo "tag verified: $TAG (versionName $VN)"
+
+      # Publish the Release automatically; the asset is the APK itself, downloaded directly without unpacking.
+      # The asset name carries the versionCode (-vcN): a second identifier for users, and the comparison basis of the next release's
+      # "versionCode may only move forward" assertion, readable without downloading the APK.
+      - name: Rename APK for release
+        run: cp app/build/outputs/apk/release/app-release.apk "KOiL-${GITHUB_REF_NAME}-vc${VERSION_CODE}-release.apk"
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: KOiL-*.apk
+          generate_release_notes: true
+
+      # Mirror to the Gitee Release: a direct download channel for mainland users. The implementation and cleanup policy both live in
+      # .github/scripts/gitee-mirror.sh -- shared with the manual re-upload of gitee-mirror.yml,
+      # so the automatic mirror and the re-upload path cannot drift apart. The script itself guarantees any failure is a warning only,
+      # so no continue-on-error is needed here.
+      - name: Mirror APK to Gitee Release
+        # id: mirror -- the script writes mirror_failed=1 into this step's outputs on any failure, and the next step
+        # re-dispatches the dedicated mirror job when it is set.
+        id: mirror
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ secrets.GITEE_OWNER }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+          # keep the most recent N versions; the rest become cleanup candidates.
+          GITEE_MIRROR_KEEP: "5"
+          # Cleanup is enabled: keep=5, and anything beyond is deleted from oldest to newest by version (sort -V).
+          #
+          # Why it is safe to turn on now: cleanup only deletes once more than `keep` releases exist, and this baseline
+          # repository holds a single release, so DEL_N < 0 and the "no cleanup needed" early exit still runs. The first real
+          # deletion waits for the sixth release. Changing in this window carries zero risk -- even a wrong deletion can be re-uploaded by dispatch
+          # (about 8 minutes per upload, a bounded cost).
+          #
+          # The downside: leaving "true" forever means "automatic cleanup" never takes effect and someone must edit the workflow each time,
+          # which is not automatic cleanup but a manual task.
+          #
+          # Note: this is the default of the automatic release chain; inputs.dry_run in gitee-mirror.yml is a manual
+          # dispatch input (default true), so the two have different semantics and changing one does not affect the other.
+          GITEE_MIRROR_DRY_RUN: "false"
+          # The build and publish above measure ~5.3 min of this job's 60, so the mirror may not spend the full 3600:
+          # it is told 2600 and derives the upload budget and retry window from that. The arithmetic stays closed
+          # instead of silently borrowing the build's time. Wall-clock figures live in the job comment above.
+          KOIL_MIRROR_JOB_BUDGET: "2600"
+        run: bash .github/scripts/gitee-mirror.sh "KOiL-${GITHUB_REF_NAME}-vc${VERSION_CODE}-release.apk" "${GITHUB_REF_NAME}"
+
+      # Recovery for the automatic chain. It deliberately does not retry inside this job: the 60 minutes are shared with
+      # the build, and a second full upload would push verification out of the window -- that is how a run ends with only
+      # "cancelled" and no cause. Instead the mirror script reports failure through its step output and the dedicated
+      # 60-minute job is dispatched for the same tag: it retries once internally, and goes red if it still fails, so a
+      # "green release with no APK on Gitee" can no longer be left silent.
+      - name: Re-dispatch the Gitee mirror
+        if: steps.mirror.outputs.mirror_failed == '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "the Gitee mirror failed; dispatching gitee-mirror.yml for ${GITHUB_REF_NAME}"
+          gh workflow run gitee-mirror.yml -f tag="${GITHUB_REF_NAME}" -f dry_run=false

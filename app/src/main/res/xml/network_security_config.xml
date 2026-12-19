@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext network policy:
+  every data source uses HTTPS, so cleartext HTTP is banned globally with no domain exception.
+  The file is kept instead of dropping the attribute: an explicit declaration survives future targetSdk changes better than a platform default, and gives real exceptions somewhere to live later.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
