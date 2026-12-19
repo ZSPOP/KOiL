@@ -6,7 +6,7 @@ For maintainers. Records the widget's implementation basis and why it is "not fo
 
 - Widget: Glance 1.2.0, `widget/MonthSpendWidget` + `MonthSpendWidgetReceiver`
 - Layout: `res/layout/month_spend_widget.xml`, info definition `res/xml/month_spend_widget_info.xml` (minWidth 300dp)
-- Display: this month's amount paid, the 92# reference price, and the date and amount of the latest fill-up; the "Record one" button at the bottom right jumps straight to the add page with `ACTION_ADD_RECORD`
+- Display: this month's fuel cost, the 92# price, and the date and amount of the latest fill-up; the "Log" button at the bottom right jumps straight to the add page with `ACTION_ADD_RECORD`
 - Data basis matches the pages: `recordDao.sumActual(thisMonth)`, `PriceLookup.referencePrice(...)`
 - Refresh: no Flow subscription. `updateAll` is called once on launch and once after every record insert/update/delete; members are snapshots, not live streams
 - Colours: two sets, `values/colors.xml` and `values-night/colors.xml`, read through the public `ColorProvider(Color(context.getColor(...)))`

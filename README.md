@@ -45,8 +45,8 @@ In-app "Settings → About → Check for updates" compares against the latest ve
 
 ### Home screen and shortcuts
 
-- Long-press the app icon's "Record one" to jump straight to the add page
-- Home screen widget: this month's amount paid, the 92# reference price and a "Record one" entry, refreshed as records change
+- Long-press the app icon's "Log fill-up" shortcut to jump straight to the add page
+- Home screen widget: this month's fuel cost, the 92# price and a "Log" button, refreshed as records change
   (on HyperOS add it under "Android widgets"; unreviewed third-party cards never appear under "MIUI widgets")
 
 ### Data export

@@ -16,8 +16,8 @@ First public release.
   one-tap updates and incremental seeding
 - Adjustment windows: calendar with reminders, and crude estimation from EIA
   Brent spot degrading to Tencent futures
-- Home screen widget: this month's amount paid, the 92# reference price and a
-  "Record one" entry; long-press the icon's "Record one" to jump straight in
+- Home screen widget: this month's fuel cost, the 92# price and a "Log" button;
+  the long-press launcher shortcut "Log fill-up" jumps straight to the add page
 - CSV export/import, JSON full backup with versioned restore, and WebDAV sync
   with tombstone-based conflict merging
 - Light and dark themes; Simplified Chinese, Traditional Chinese and English
