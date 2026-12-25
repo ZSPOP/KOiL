@@ -41,7 +41,10 @@ class PriceWindowChainTest {
     fun `offset legacy effective date maps back to its authoritative window`() {
         val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
 
-        val mapped = storedWindowDates(listOf("2026-01-23", "2026-01-07"), windows)
+        val mapped = storedWindowDates(
+            listOf("2026-01-23", "2026-01-07", "2026-02-20"),
+            windows,
+        )
         val missing = missingSettledWindowEffectiveDates(
             windowDates = windows,
             storedEffectiveDates = listOf("2026-01-23"),

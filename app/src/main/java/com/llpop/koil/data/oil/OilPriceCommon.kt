@@ -22,6 +22,9 @@ internal val CN_ZONE: java.time.ZoneId = java.time.ZoneId.of("Asia/Shanghai")
 /** One date format for the whole chain (formerly OilPriceDbSyncer.DATE_FMT) */
 internal val KOIL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
+/** Maximum plausible lag for a legacy stored date after the final window in an archived calendar. */
+private const val LEGACY_LAST_WINDOW_GRACE_DAYS = 7L
+
 /** Normalization: corrects abapi's lagging date to "the nearest authoritative window day ≤ it"; keeps the original date when the window is empty or not found (degradation) */
 internal fun adjustToWindow(date: String, adjustDates: List<String>): String {
     if (adjustDates.isEmpty()) return date
@@ -94,7 +97,7 @@ internal fun occurredWindowDates(
  *
  * Current rows use window day + 1, while older degraded builds could store the window day itself or a lagging source
  * date. Mapping through the authoritative calendar prevents those offset-but-real rows from being treated as missing.
- * Dates before the first supplied window are ignored rather than mapped to an unrelated boundary window.
+ * Dates before the first window, or implausibly late dates after the final archived window, are ignored.
  */
 internal fun storedWindowDates(
     storedEffectiveDates: Collection<String>,
@@ -106,8 +109,16 @@ internal fun storedWindowDates(
     return storedEffectiveDates.mapNotNull { effectiveDate ->
         // Canonical rows use window day + 1, while legacy source dates can be the window day itself or lag by a few days.
         // Snapping the stored date directly to the latest policy window <= it covers both representations.
-        adjustToWindow(effectiveDate, sortedWindows)
-            .takeIf { it in authoritative }
+        val mappedWindow = adjustToWindow(effectiveDate, sortedWindows)
+        if (mappedWindow !in authoritative) return@mapNotNull null
+        val mappedIndex = sortedWindows.binarySearch(mappedWindow)
+        val nextWindow = sortedWindows.getOrNull(mappedIndex + 1)
+        // The last archived window has no next boundary. Reject implausibly late dirty dates instead of letting them
+        // prove that the final window was collected; normal source lag and the New Year effective day fit this grace.
+        val upperBound = nextWindow ?: runCatching {
+            LocalDate.parse(mappedWindow).plusDays(LEGACY_LAST_WINDOW_GRACE_DAYS).toString()
+        }.getOrNull()
+        if (upperBound != null && effectiveDate > upperBound) null else mappedWindow
     }.toSet()
 }
 
