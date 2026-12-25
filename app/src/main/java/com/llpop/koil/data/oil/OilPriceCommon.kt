@@ -44,6 +44,12 @@ internal fun reverseOpeningHeldPrice(price: Double?, change: Double?): Double? {
     return held.takeIf { it > 0.0 && kotlin.math.abs(change) < price }
 }
 
+/** First usable positive finite held price among source, reversed-opening and local-database candidates. */
+internal fun firstValidHeldPrice(vararg candidates: Double?): Double? =
+    candidates.firstNotNullOfOrNull { candidate ->
+        candidate?.takeIf { it.isFinite() && it > 0.0 }
+    }
+
 /** Authoritative window day recovered from the stored effective trading day (effective day - 1). */
 internal fun windowDateFromEffective(effectiveDate: String): String? =
     try { LocalDate.parse(effectiveDate).minusDays(1).toString() } catch (e: Exception) { null }
@@ -53,11 +59,13 @@ internal fun windowYearFromEffective(effectiveDate: String): String? =
     windowDateFromEffective(effectiveDate)?.take(4)
 
 /**
- * Leading windows that can be reconstructed from the first source point's own signed change.
+ * Leading windows whose missing hold row may use the price reversed from the first source change.
  *
- * The reversed pre-change price only describes the price immediately before that first observed point. It must not be
- * copied across an unknown number of earlier windows; therefore only the mapped first window (when the source change is
- * zero) and its immediately preceding window are eligible.
+ * The reversed pre-change price describes the holding price immediately before the first observed source point.
+ * The source date lags the policy window, so its mapped window is eligible as a candidate until the real change row
+ * occupies the same effective-date key; the immediately preceding window is the last earlier window that can share
+ * that holding price. The caller still checks the primary key and the grade-specific recovered value. The price must
+ * never be copied across an unknown number of earlier windows.
  */
 internal fun leadingOpeningRecoveryWindows(
     windowDates: List<String>,
@@ -73,17 +81,47 @@ internal fun leadingOpeningRecoveryWindows(
     }
 }
 
-/** Effective dates whose window day has already passed and whose effective day is before [today]. */
+/** Window days whose policy moment (24:00 at the end of the window day) has already passed on [today]. */
+internal fun occurredWindowDates(
+    windowDates: Collection<String>,
+    today: LocalDate,
+): List<String> = windowDates.filter { window ->
+    runCatching { LocalDate.parse(window) }.getOrNull()?.isBefore(today) == true
+}
+
+/**
+ * Maps stored effective dates back to authoritative window days.
+ *
+ * Current rows use window day + 1, while older degraded builds could store the window day itself or a lagging source
+ * date. Mapping through the authoritative calendar prevents those offset-but-real rows from being treated as missing.
+ * Dates before the first supplied window are ignored rather than mapped to an unrelated boundary window.
+ */
+internal fun storedWindowDates(
+    storedEffectiveDates: Collection<String>,
+    windowDates: Collection<String>,
+): Set<String> {
+    if (windowDates.isEmpty()) return emptySet()
+    val sortedWindows = windowDates.toList().sorted()
+    val authoritative = sortedWindows.toSet()
+    return storedEffectiveDates.mapNotNull { effectiveDate ->
+        // Canonical rows use window day + 1, while legacy source dates can be the window day itself or lag by a few days.
+        // Snapping the stored date directly to the latest policy window <= it covers both representations.
+        adjustToWindow(effectiveDate, sortedWindows)
+            .takeIf { it in authoritative }
+    }.toSet()
+}
+
+/** Effective dates whose effective day is before [today] and whose window has no stored row. */
 internal fun missingSettledWindowEffectiveDates(
     windowDates: Collection<String>,
     storedEffectiveDates: Collection<String>,
     today: LocalDate,
 ): List<String> {
-    val stored = storedEffectiveDates.toSet()
+    val storedWindows = storedWindowDates(storedEffectiveDates, windowDates)
     return windowDates.mapNotNull { window ->
         val effective = addOneDay(window)
         val effectiveDate = try { LocalDate.parse(effective) } catch (e: Exception) { return@mapNotNull null }
-        if (effectiveDate.isBefore(today) && effective !in stored) effective else null
+        if (effectiveDate.isBefore(today) && window !in storedWindows) effective else null
     }
 }
 

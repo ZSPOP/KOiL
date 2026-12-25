@@ -9,7 +9,9 @@ import com.llpop.koil.data.oil.PriceDbFailure
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.data.oil.decodePriceDbOutcome
 import com.llpop.koil.data.oil.missingSettledWindowEffectiveDates
+import com.llpop.koil.data.oil.occurredWindowDates
 import com.llpop.koil.data.oil.resolveNextWindowDate
+import com.llpop.koil.data.oil.storedWindowDates
 import com.llpop.koil.data.oil.windowDateFromEffective
 import com.llpop.koil.data.oil.windowYearFromEffective
 import com.llpop.koil.data.local.dao.KOiLPriceDao
@@ -297,7 +299,10 @@ internal class PriceDbStatusEngine(
         // Fetch the library's distinct effective days once: used both for the "adjustment count" fallback and for "has this window adjusted",
         // replacing the former N queries of "one getByDate per window"
         val presentDates = priceDao.distinctEffectiveDates()
-        val presentDateSet = presentDates.toHashSet()
+        val todayDate = LocalDate.parse(light.todayStr)
+        val currentYear = light.todayStr.take(4)
+        val currentCalendarDates = light.windowDates.filter { it.startsWith(currentYear) }
+        val windowCalendars = settings.priceDbWindowCalendars.first()
         // Collected periods + earliest effective day: both from the library's distinct effective days, used by the settings card's main block "N periods collected · start to now".
         // Do not reuse adjustmentCount — that is "the authoritative windows that occurred this year", a different basis from the start date,
         // and pairing it with a cross-year start date contradicts itself (e.g. "23 periods · since 1996-03").
@@ -325,31 +330,49 @@ internal class PriceDbStatusEngine(
         } else {
             presentDates.filter { windowYearFromEffective(it) == mainYear }
         }
-        val mainPeriods = mainYearDates.distinct().size
+        val yearCalendar = windowCalendars[mainYear]
+            ?: light.windowDates.filter { it.startsWith(mainYear) }
+        val occurredYearWindows = if (yearCalendar.isEmpty()) {
+            emptyList()
+        } else if (mainYear == currentYear) {
+            occurredWindowDates(yearCalendar, todayDate)
+        } else {
+            yearCalendar
+        }
+        // The main number is the number of policy windows that have occurred in the selected window year.
+        // Stored dates are only the degraded fallback when that year's authoritative calendar is unavailable.
+        val mainPeriods = if (occurredYearWindows.isNotEmpty()) {
+            occurredYearWindows.size
+        } else {
+            mainYearDates.distinct().size
+        }
         // Denominator: the **whole year's** window count for that year (including future windows), not "occurred" — see PriceDbStatus.mainWindowTotal.
-        // After New Year the old year's calendar is void; when unavailable it degrades to 0 and the main block reports only "N periods collected" without forcing a ratio.
-        val mainWindowTotal = light.windowDates.count { it.startsWith(mainYear) }
-        val mainWindowMonths = mainYearDates.mapNotNull(::windowDateFromEffective).sorted()
+        // After New Year the old year's calendar is archived; when unavailable it degrades to 0 and the main block reports only "N periods collected".
+        val mainWindowTotal = yearCalendar.size
+        val mainWindowMonths = if (yearCalendar.isNotEmpty()) {
+            occurredYearWindows.sorted()
+        } else {
+            mainYearDates.mapNotNull(::windowDateFromEffective).sorted()
+        }
         val mainFirstMonth = mainWindowMonths.minOrNull()?.take(7) ?: ""
         val mainLastMonth = mainWindowMonths.maxOrNull()?.take(7) ?: ""
         // Adjustment count: prefer the number of window days that occurred this year in the "authoritative adjustment window calendar" (including stranded windows),
         // falling back to the library's distinct effective-day count only when the calendar is empty
         // (DISTINCT effectiveDate can be polluted by downgraded fake effective days and must not be the adjustment-count basis)
         // A window day before 24:00 does not count as occurred → strictly < today (today's window day not counted, avoiding "21 adjustments on the 29th")
-        val adjustmentCount = if (light.windowDates.isNotEmpty()) {
-            light.windowDates.count { it < light.todayStr }
+        val adjustmentCount = if (currentCalendarDates.isNotEmpty()) {
+            occurredWindowDates(currentCalendarDates, todayDate).size
         } else {
-            presentDates.size
+            presentDates.count { windowYearFromEffective(it) == currentYear }
         }
 
         // Completeness gap: the threshold = "windows already adjusted" (excluding stranded windows — a stranded window writes no record,
         // and counting it makes every province a few short and reports false alarms), tolerating a 2-window data-fetch gap (province sources occasionally miss a window)
         // Whether the window adjusted: window day + 1 has a record in the library (effective day = window day + 1 day)
         // The gap threshold likewise uses strictly < today (today's window day not counted)
-        val adjustedWindowCount = light.windowDates.count { w ->
-            val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull()
-            w < light.todayStr && eff != null && eff in presentDateSet
-        }
+        val storedCurrentWindows = storedWindowDates(presentDates, currentCalendarDates)
+        val adjustedWindowCount = occurredWindowDates(currentCalendarDates, todayDate)
+            .count { it in storedCurrentWindows }
         // Coverage: one GROUP BY aggregate gets the date coverage of all provinces, replacing the previous 31 COUNTs.
         // When the calendar is not ready it must not always return 0 — "first install / weak network stuck fetching the calendar" is exactly the case needing the hint,
         // here the threshold degrades to 1, i.e. "a province with no record at all": even without the window calendar one can see the country is not covered.
@@ -436,7 +459,7 @@ internal class PriceDbStatusEngine(
             val rows = homeRows.ifEmpty { priceDao.getByProvinceGrade(home, FuelGrades.GAS92) }
             val yearRows = rows.filter { windowYearFromEffective(it.effectiveDate) == mainYear }
             val agg = computePriceAdjustItems(rows, yearRows)
-            val calendarWindows = light.windowDates.filter { it.startsWith(mainYear) }
+            val calendarWindows = yearCalendar
             val missingWindows = if (calendarWindows.isEmpty()) {
                 emptyList()
             } else {

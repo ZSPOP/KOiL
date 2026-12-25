@@ -65,6 +65,17 @@ class PriceDbMaintenanceRobolectricTest {
     private fun price(province: String, grade: String, date: String, value: Double) =
         KOiLPriceEntity(province, grade, date, value, "test", false)
 
+    @Test
+    fun `window calendars remain archived by policy year after the current key rolls over`() = runBlocking {
+        settings.setPriceDbAdjustDates(listOf("2026-12-24"))
+        settings.setPriceDbAdjustDates(listOf("2027-01-05"))
+
+        val calendars = settings.priceDbWindowCalendars.first()
+
+        assertEquals(listOf("2026-12-24"), calendars["2026"])
+        assertEquals(listOf("2027-01-05"), calendars["2027"])
+    }
+
     /** ===== A province with empty data must enter the failure list ===== */
     @Test
     fun `a province with empty data is recorded as a top-up failure, not swallowed as success`() = runBlocking {

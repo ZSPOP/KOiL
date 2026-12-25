@@ -88,8 +88,11 @@ internal class OilPriceSeeder(
     suspend fun initPriceDb() {
         if (priceDao.count() > 0) return
         val home = settings.koilDefaultProvince()
-        // Fetches NDRC's current-year authoritative window days (empty on failure → seedProvince degrades to abapi's original date)
-        val adjustDates = calendar.getAdjustDates()
+        val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
+        // Only a current-year authoritative calendar may normalize source dates. Without it the retry loop waits;
+        // writing raw lagging source dates would create the fake effective dates this pipeline later has to purge.
+        val adjustDates = calendar.getAdjustDates().filter { it.take(4) == currentYear }
+        if (adjustDates.isEmpty()) return
         seedProvince(home, adjustDates)
     }
 
@@ -103,11 +106,18 @@ internal class OilPriceSeeder(
      *         the caller's retry loop uses this to decide "done" vs "keep waiting" and must not treat it as blanket success.
      */
     suspend fun seedRemainingProvinces(): Boolean {
-        if (priceDao.count() == 0) return false
+        if (priceDao.count() == 0) {
+            initPriceDb()
+            if (priceDao.count() == 0) return false
+        }
         // Mutex: the launch fallback and the tail of checkAndUpdate may fire together, and only one may run
         if (!seedLock.compareAndSet(false, true)) return false
         try {
-            val adjustDates = calendar.getAdjustDates()
+            val todayDate = AppClock.todayIn(CN_ZONE)
+            val currentYear = todayDate.year.toString()
+            // A stale previous-year projection is useful for rolling window display, but it must never map new
+            // current-year source points onto old effective-date keys. Seeding waits for the current-year calendar.
+            val adjustDates = calendar.getAdjustDates().filter { it.take(4) == currentYear }
             if (adjustDates.isEmpty()) {
                 // No seeding while the calendar is not ready (fake effective dates), but the state must be reported —
                 // otherwise both the retry loop and the user think "back-fill is done", which is exactly the most common first-install / weak-network blocker.
@@ -117,7 +127,7 @@ internal class OilPriceSeeder(
             // Expected coverage = the number of past window days (including stranded windows, which should have holding records after seeding);
             // each province is fetched independently and a failure does not affect the others
             // A window day is not past before 24:00 → strictly < today (a window day that is today is not counted in the expected coverage)
-            val threshold = adjustDates.count { it < AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT) }
+            val threshold = adjustDates.count { it < todayDate.format(KOIL_DATE_FMT) }
             lastSeedAttemptAt = AppClock.millis()
             seedState = SeedState.RUNNING
             seedTotal = PROVINCES.size
@@ -256,13 +266,16 @@ internal class OilPriceSeeder(
         // Within a province and grade, ordered ascending by effectiveDate (the SQL already sorts), used to take "the latest row < eff"
         val byGrade = rows.groupBy { it.grade }
         val byKey = rows.associateBy { it.grade to it.effectiveDate }
+        val storedWindowsByGrade = byGrade.mapValues { (_, gradeRows) ->
+            storedWindowDates(gradeRows.map { it.effectiveDate }, adjustDates)
+        }
         // A window day is not past before 24:00 → strictly < today (today's window is not judged as a gap, avoiding a spurious back-fill)
         return adjustDates.filter { it < today }.any { w ->
             val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull() ?: return@any false
             grades.any { key ->
                 val e = byKey[key to eff]
                 when {
-                    e == null -> true
+                    e == null -> w !in storedWindowsByGrade[key].orEmpty()
                     !e.isStranded -> {
                         // Compare with "the previous window's price" rather than "the latest price ≤ eff": the latter (getLatestPrice) would return e itself,
                         // the primary key guarantees one row per day → the difference is always 0 → every real adjustment is misjudged as a gap and all 31 provinces are re-seeded over and over.
@@ -371,13 +384,22 @@ internal class OilPriceSeeder(
             }
             // —— Back-filling stranded windows (stranding seeding) ——
             // A past window with no effective record in that window = stranded: insert a holding-price record (isStranded=true).
-            // The holding price = abapi's last price ≤ the window day (for a stranded first window (e.g. 1-06) that is last year's year-end price,
-            // i.e. abapi's first current-year point 1-01, which falls inside yearStart..w); idempotent: rows already present and this run's change points are skipped.
+            // The holding price comes from the last source point at or before the window, the first point's reversible change,
+            // or an already stored prior-year/prior-window row. Idempotent: existing rows and this run's pending rows are skipped.
             // A window day is not past before 24:00 → strictly < today (today's window is not back-filled early,
             // otherwise a stranded "effective next day" record would appear during the window day itself, treating the window day as effective from 00:00)
             fun hasChange(g: String, eff: String) = entities.any {
                 !it.isStranded && it.province == province && it.grade == g && it.effectiveDate == eff
             }
+            suspend fun storedHeldPrice(g: String, window: String): Double? =
+                try {
+                    priceDao.getLatestPrice(province, g, window)?.price?.takeIf { it > 0.0 }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("KOiL", "opening held-price lookup failed for $province/$g/$window: ${e.message}")
+                    null
+                }
             // Only windows whose "effective date has passed" are back-filled (window day + 1 < today). The effective day itself is not: youjia lags 1–2 days and
             // a window taking effect today still shows the previous round's price in its curve, so back-filling would write a wrong holding-price record
             // (past case: the 11-12 window took effect on 11-13, the site still showed 8.91 → the database ended up with "11-13 stranded 8.91").
@@ -391,10 +413,14 @@ internal class OilPriceSeeder(
                 // Without either basis the window stays missing instead of inventing a price.
                 val keptPoint = orderedPoints.lastOrNull { it.date <= w && !it.date.isBlank() }
                 val canRecoverOpening = keptPoint == null && w in openingRecoveryWindows
-                val held92 = keptPoint?.p92 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS92] else null
-                val held95 = keptPoint?.p95 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS95] else null
-                val held98 = keptPoint?.p98 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS98] else null
-                val held0 = keptPoint?.p0 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.DIESEL0] else null
+                val opening92 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS92] else null
+                val opening95 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS95] else null
+                val opening98 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS98] else null
+                val opening0 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.DIESEL0] else null
+                val held92 = firstValidHeldPrice(keptPoint?.p92, opening92) ?: storedHeldPrice(FuelGrades.GAS92, w)
+                val held95 = firstValidHeldPrice(keptPoint?.p95, opening95) ?: storedHeldPrice(FuelGrades.GAS95, w)
+                val held98 = firstValidHeldPrice(keptPoint?.p98, opening98) ?: storedHeldPrice(FuelGrades.GAS98, w)
+                val held0 = firstValidHeldPrice(keptPoint?.p0, opening0) ?: storedHeldPrice(FuelGrades.DIESEL0, w)
                 // Stranding back-fill: only past windows "not present in the database" (hasChange prevents duplicating this run's new change points);
                 // existing rows (adjustment or stranded) are never deleted or touched — deleting an existing adjustment record would strand everything.
                 if (held92 != null && !hasChange(FuelGrades.GAS92, eff) && ("$province|${FuelGrades.GAS92}|$eff") !in existing) {

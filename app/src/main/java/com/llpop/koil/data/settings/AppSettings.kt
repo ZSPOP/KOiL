@@ -96,6 +96,7 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_DB_NEXT_ADJUSTMENT = stringPreferencesKey("KOiL-price-db-next-adjustment")
         private val KEY_PRICE_DB_PREV_ADJUSTMENT = stringPreferencesKey("KOiL-price-db-prev-adjustment")
         private val KEY_PRICE_DB_ADJUST_DATES = stringPreferencesKey("KOiL-price-db-adjust-dates")
+        private const val PRICE_DB_ADJUST_DATES_YEAR_PREFIX = "KOiL-price-db-adjust-dates-year-"
         // ---- Crude estimate (local fallback, no paid third-party forecast): EIA official Brent spot price, daily ----
         private val KEY_EIA_API_KEY = stringPreferencesKey("KOiL-eia-api-key")
         private val KEY_EIA_ENABLED = booleanPreferencesKey("KOiL-eia-enabled")
@@ -517,12 +518,44 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_NOTIFICATION_PERMISSION_REQUESTED] = requested }
     }
 
-    /** Computed authoritative window dates for the year (comma-separated yyyy-MM-dd, persisted for reuse; still valid after a restart, ruling out an empty fallback when a secondary source fails) */
+    /** Computed authoritative window dates for the current projection year (comma-separated yyyy-MM-dd). */
     val priceDbAdjustDates: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_ADJUST_DATES] ?: "" }
+
+    /**
+     * Window calendars archived by policy year. The current key remains the fast path used by sync and reminders;
+     * year-specific keys let the adjustment-record page reconcile a past year after the annual projection rolls over.
+     */
+    val priceDbWindowCalendars: Flow<Map<String, List<String>>> =
+        context.KOiLDataStore.data
+            .map { prefs ->
+                val archived = prefs.asMap().entries.mapNotNull { entry ->
+                    val name = entry.key.name
+                    if (!name.startsWith(PRICE_DB_ADJUST_DATES_YEAR_PREFIX)) return@mapNotNull null
+                    val year = name.removePrefix(PRICE_DB_ADJUST_DATES_YEAR_PREFIX)
+                    val raw = entry.value as? String ?: return@mapNotNull null
+                    year to parseStoredWindowDates(raw)
+                }.toMap().toMutableMap()
+                parseStoredWindowDates(prefs[KEY_PRICE_DB_ADJUST_DATES])
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { dates -> archived[dates.first().take(4)] = dates }
+                archived.filterKeys { it.length == 4 && it.all(Char::isDigit) }
+            }
+            .distinctUntilChanged()
+
     suspend fun setPriceDbAdjustDates(dates: List<String>) {
-        context.KOiLDataStore.edit { it[KEY_PRICE_DB_ADJUST_DATES] = dates.joinToString(",") }
+        val byYear = dates.groupBy { it.take(4) }
+        context.KOiLDataStore.edit { prefs ->
+            prefs[KEY_PRICE_DB_ADJUST_DATES] = dates.joinToString(",")
+            byYear.forEach { (year, yearDates) ->
+                prefs[stringPreferencesKey(PRICE_DB_ADJUST_DATES_YEAR_PREFIX + year)] =
+                    yearDates.joinToString(",")
+            }
+        }
     }
+
+    private fun parseStoredWindowDates(raw: String?): List<String> =
+        raw?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
 
     /** EIA official API key (the user's registered key built in as default, editable in settings) — primary source for the crude estimate */
     val eiaApiKey: Flow<String> =

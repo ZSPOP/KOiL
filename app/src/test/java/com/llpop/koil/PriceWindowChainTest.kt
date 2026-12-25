@@ -1,9 +1,12 @@
 package com.llpop.koil
 
 import com.llpop.koil.data.local.entity.KOiLPriceEntity
+import com.llpop.koil.data.oil.firstValidHeldPrice
 import com.llpop.koil.data.oil.leadingOpeningRecoveryWindows
 import com.llpop.koil.data.oil.missingSettledWindowEffectiveDates
+import com.llpop.koil.data.oil.occurredWindowDates
 import com.llpop.koil.data.oil.reverseOpeningHeldPrice
+import com.llpop.koil.data.oil.storedWindowDates
 import com.llpop.koil.data.oil.windowYearFromEffective
 import com.llpop.koil.ui.screen.settings.computePriceAdjustItems
 import org.junit.Assert.assertEquals
@@ -32,6 +35,42 @@ class PriceWindowChainTest {
         )
 
         assertEquals(listOf("2026-01-07"), missing)
+    }
+
+    @Test
+    fun `offset legacy effective date maps back to its authoritative window`() {
+        val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
+
+        val mapped = storedWindowDates(listOf("2026-01-23", "2026-01-07"), windows)
+        val missing = missingSettledWindowEffectiveDates(
+            windowDates = windows,
+            storedEffectiveDates = listOf("2026-01-23"),
+            today = LocalDate.of(2026, 2, 5),
+        )
+
+        assertEquals(setOf("2026-01-06", "2026-01-20"), mapped)
+        assertEquals(listOf("2026-01-07", "2026-02-04"), missing)
+    }
+
+    @Test
+    fun `occurred windows use the policy window day rather than future planned dates`() {
+        val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
+
+        assertEquals(
+            listOf("2026-01-06"),
+            occurredWindowDates(windows, LocalDate.of(2026, 1, 20)),
+        )
+        assertEquals(
+            listOf("2026-01-06", "2026-01-20"),
+            occurredWindowDates(windows, LocalDate.of(2026, 1, 21)),
+        )
+    }
+
+    @Test
+    fun `held price fallback skips invalid source and opening values`() {
+        assertEquals(6.73, firstValidHeldPrice(null, -1.0, 6.73))
+        assertEquals(6.79, firstValidHeldPrice(6.79, 6.73, 6.70))
+        assertNull(firstValidHeldPrice(null, 0.0, Double.NaN))
     }
 
     @Test

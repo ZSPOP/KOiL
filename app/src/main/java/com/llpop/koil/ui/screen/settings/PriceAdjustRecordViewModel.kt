@@ -67,7 +67,7 @@ data class PriceAdjustRecordParams(
     val province: String,
     val grade: String,
     val year: String,
-    val dates: String,
+    val calendarsByYear: Map<String, List<String>>,
 )
 
 class PriceAdjustRecordViewModel(
@@ -85,8 +85,8 @@ class PriceAdjustRecordViewModel(
         provinceFlow,
         gradeFlow,
         yearFlow,
-        settings.priceDbAdjustDates,
-    ) { p, g, y, d -> PriceAdjustRecordParams(p, g, y, d) }
+        settings.priceDbWindowCalendars,
+    ) { p, g, y, calendars -> PriceAdjustRecordParams(p, g, y, calendars) }
         .flatMapLatest { params ->
             priceDao.observeByProvinceGrade(params.province, params.grade).map { records ->
                 buildUiState(params, records)
@@ -189,9 +189,9 @@ class PriceAdjustRecordViewModel(
 
         // Stranded count = the number of isStranded records in the selected year (counted straight after storage, no window difference / detection needed)
         val strandedCount = yearRecords.count { it.isStranded }
-        val calendarWindows = params.dates.split(",")
-            .map { it.trim() }
-            .filter { it.startsWith(params.year) }
+        val calendarWindows = params.calendarsByYear[params.year]
+            ?.filter { it.startsWith(params.year) }
+            .orEmpty()
         val missingWindowCount = if (calendarWindows.isEmpty()) {
             0
         } else {
