@@ -1,0 +1,26 @@
+name: Verify release APK
+description: >-
+  Read the versionCode out of the built APK, prove it is signed with the production certificate, and assert that the
+  number is both the one this run planned and higher than everything already published. Shared by android-build.yml
+  (push to main) and android-release.yml (tag), which ran this block verbatim twice.
+
+inputs:
+  apk-path:
+    description: APK to verify, relative to the workspace.
+    required: false
+    default: app/build/outputs/apk/release/app-release.apk
+
+outputs:
+  version-code:
+    description: versionCode read from the APK.
+    value: ${{ steps.verify.outputs.version-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Verify signing and versionCode
+      id: verify
+      shell: bash
+      run: bash "${{ github.action_path }}/verify.sh"
+      env:
+        APK: ${{ inputs.apk-path }}

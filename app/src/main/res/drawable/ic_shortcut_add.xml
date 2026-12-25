@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  "Log fill-up" shortcut icon: brand blue circle plus a white plus.
+  A single-colour cut-out cannot be used: the launcher does not tint shortcut icons, so a single-colour path renders
+  as a black circle with a hole and looks like a black blob on a light home screen. Hard-coded colours are used here, two solid layers stacked.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#0071E3"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11,7h2v4h4v2h-4v4h-2v-4H7v-2h4z" />
+</vector>

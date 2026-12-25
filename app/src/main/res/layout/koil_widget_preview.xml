@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The preview in the widget picker (previewLayout takes priority from API 31+, and HyperOS reads it too).
+  A static PNG is deliberately avoided: it can only bake glyphs with the build machine's font, which does not match MiSans on a real device;
+  inflating through the system here keeps font, text size and dark mode identical to the device.
+  The content is sample data mirroring the real widget's elements (month label plus 92# on the top row, a large amount, the "Log" button).
+  One deliberate difference: a weighted Space pins the button to the bottom here so the preview fills the card, while the real
+  composition keeps it at the right end of the amount row.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/koil_widget_preview_bg"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/koil_widget_preview_month"
+            android:textColor="@color/koil_widget_text_secondary"
+            android:textSize="12sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/koil_widget_preview_price"
+            android:textColor="@color/koil_widget_text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/koil_widget_preview_amount"
+        android:textColor="@color/koil_widget_text"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <Space
+        android:layout_width="1dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:background="@drawable/koil_widget_preview_button"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="7dp"
+        android:text="@string/koil_widget_add"
+        android:textColor="@color/koil_widget_on_accent"
+        android:textSize="12sp" />
+</LinearLayout>

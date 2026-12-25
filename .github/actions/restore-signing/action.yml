@@ -1,0 +1,31 @@
+name: Restore the release signing material
+description: >
+  Writes keystore/koil-release.keystore and keystore.properties from the two Secrets and fails the
+  run when either is missing or the restored material is unusable.
+
+  Shared by the main build and the release job so that the APK verified on main and the APK
+  published from the tag are signed by the same material. The failure mode this prevents is silent:
+  without this check a missing Secret would let the build fall back to a debug signature and still
+  produce a green run with an installable-looking artifact.
+
+  Composite actions cannot read the secrets context, so the caller passes the two values in through
+  env: they are read from SIGNING_KEYSTORE_B64 and SIGNING_PROPERTIES.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore signing keystore from secrets
+      shell: bash
+      run: |
+        if [ -z "${SIGNING_KEYSTORE_B64:-}" ] || [ -z "${SIGNING_PROPERTIES:-}" ]; then
+          echo "::error::signing Secrets missing: SIGNING_KEYSTORE_B64 / SIGNING_PROPERTIES must both be configured"
+          exit 1
+        fi
+        mkdir -p keystore
+        printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > keystore/koil-release.keystore
+        printf '%s' "$SIGNING_PROPERTIES" > keystore.properties
+        if [ ! -s keystore/koil-release.keystore ] || ! grep -q 'storePassword' keystore.properties; then
+          echo "::error::failed to restore signing material (empty keystore, or properties without storePassword)"
+          exit 1
+        fi
+        echo "keystore restored from Secrets"

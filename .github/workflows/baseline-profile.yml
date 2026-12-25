@@ -1,0 +1,140 @@
+# KOiL Baseline Profile
+#
+# Two triggers: manual (workflow_dispatch) and a monthly schedule.
+# Deliberately outside the PR path: emulator recording burns a dozen minutes, too costly for every PR.
+# The scheduled one only records when the startup path really changed in the last 32 days (see the gate step):
+# re-recording without changes yields a profile identical to the one in the repo, pure waste of emulator quota.
+# KDoc: see BaselineProfileGenerator in :baselineprofile.
+#
+# Artifact: the generated baseline profile rules, uploaded as the artifact "baseline-profile".
+# A maintainer takes it back, commits it into the app module's baselineProfiles directory, and it then ships inside the
+# release package as assets/dexopt/baseline.prof for the system to AOT after install.
+#
+# Read-only throughout: this workflow does not push, tag or publish a Release; output goes to artifacts only.
+name: Baseline Profile
+
+on:
+  workflow_dispatch:
+  schedule:
+    # runs automatically on the 1st of each month at 03:00 UTC (11:00 Beijing time)
+    - cron: "0 3 1 * *"
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate on emulator
+    runs-on: ubuntu-latest
+    # Cold-run measurement: emulator boot 2-3 min + release packaging 10 min + recording 3-5 min
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # the gate uses git log over a 32-day window, and a shallow clone shows only one commit
+          fetch-depth: 0
+
+      # On a scheduled run, decide first whether the startup path really changed in the recent window; manual runs always proceed.
+      # The window is 32 days: adjacent cron intervals vary between 28 and 31 days, and a 30-day window misses the first two days in 31-day months
+      - name: Decide whether recording is needed
+        id: gate
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "manual trigger, recording directly"
+            exit 0
+          fi
+          CHANGED=$(git log --since="32 days ago" --oneline -- app/src app/build.gradle.kts settings.gradle.kts baselineprofile gradle/libs.versions.toml)
+          if [ -n "$CHANGED" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "changes in the last 32 days, re-recording needed:"
+            echo "$CHANGED"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "no startup-path change in the last 32 days, skipping this recording"
+          fi
+
+      - name: Note skipped
+        if: steps.gate.outputs.run == 'false'
+        run: echo "::notice::no change in app/src / build scripts / baselineprofile / libs.versions.toml in the last 32 days, not re-recording"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Same convention as android-build.yml: the runner ships an SDK, add platform 37.0 + build-tools 37.0.0,
+      # and link 37.0 as 37 (miuix requires compileSdk 37 with a minorApiLevel)
+      - name: Install SDK packages
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          ln -sfn "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37.0" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37"
+
+      - name: Set up Gradle
+        if: steps.gate.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission
+        if: steps.gate.outputs.run == 'true'
+        run: chmod +x gradlew
+
+      # the emulator needs KVM; /dev/kvm on GitHub ubuntu runners is not writable by the current user by default
+      - name: Enable KVM
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # a runner without a GPU uses software rendering; disabling animations is a prerequisite of macrobenchmark (otherwise frame data is polluted)
+      - name: Generate baseline profile on emulator
+        if: steps.gate.outputs.run == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./gradlew :app:generateReleaseBaselineProfile --no-daemon --console=plain
+
+      # the artifact path is decided by the plugin, so print it before uploading in case the artifact is empty yet the step claims success.
+      # always: even on failure, this is the first-hand material for diagnosis
+      - name: Locate generated profile
+        if: always() && steps.gate.outputs.run == 'true'
+        run: |
+          echo "== baselineProfiles =="
+          find app \( -path "*baselineProfiles*" -o -name "baseline-prof.txt" \) | sort
+
+      # on a failed recording Gradle only says "There were failing tests" and the reason sits in the report;
+      # without this step a single failure means burning another dozen minutes just to see the message
+      - name: Upload test reports
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-test-reports
+          if-no-files-found: ignore
+          path: |
+            baselineprofile/build/reports/androidTests/**
+            baselineprofile/build/outputs/androidTest-results/**
+            baselineprofile/build/outputs/connected_android_test_additional_output/**
+
+      - name: Upload profile
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile
+          # fail when there is no artifact: an empty run passing would make people believe it has been recorded
+          if-no-files-found: error
+          path: |
+            app/src/**/baselineProfiles/**
+            app/build/generated/**/baselineProfiles/**

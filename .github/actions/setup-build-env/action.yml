@@ -1,0 +1,37 @@
+name: Set up the Android build environment
+description: >
+  JDK 21, the SDK packages this project pins, the Gradle cache, and the wrapper's executable bit.
+  The pr-check, build-apk and release-apk jobs each carried a verbatim copy of this block, so a
+  change to the pinned platform or build-tools version had to be made in three places -- and the
+  one that was missed built against a different SDK than the others, silently. One copy now.
+
+  No secret and no write permission appears here: pr-check calls this while compiling code from
+  an external pull request, so the whole workflow that contains pr-check stays read-only.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 21
+
+    # The runner image ships an SDK; use its bundled sdkmanager to add exactly what the project
+    # pins. The android-37 symlink is for the directory name AGP resolves against; the platform is
+    # installed as android-37.0 (minor API level), so without the link the build looks for a
+    # directory that does not exist.
+    - name: Install SDK packages
+      shell: bash
+      run: |
+        SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+        yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+        "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+        ln -sfn "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37.0" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/platforms/android-37"
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+
+    - name: Grant execute permission
+      shell: bash
+      run: chmod +x gradlew .github/scripts/gradle-with-retry.sh

@@ -1,0 +1,70 @@
+# Dependency and CI version watch.
+#
+# One purpose only: make breaking changes such as "upstream deleted a module / renamed a package" show up as a PR
+# instead of blowing up the next App build. This has already happened once with miuix (miuix-navigation3-ui -> miuix-nav).
+#
+# Policy:
+# - aggregate once every Monday instead of one PR per update (`groups`); updates of one ecosystem share a PR so the review surface stays small.
+# - aggregate minor/patch only: major updates stay outside every group and get their own PR (breaking changes must be read separately).
+# - at most 5 open PRs per ecosystem; beyond that no new PR is opened, to avoid a backlog.
+# - open PRs only, never auto-merge: version bumps still need a human to read the changelog and merge.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Group by ecosystem, one PR per group (a dozen androidx packages each opening a PR nobody reads).
+      # update-types limited to minor/patch: major updates fall outside the group and get their own PR.
+      androidx:
+        patterns:
+          - "androidx.*"
+          - "com.google.android.*"
+        update-types: ["minor", "patch"]
+      kotlin-and-ksp:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
+        update-types: ["minor", "patch"]
+      other:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "androidx.*"
+          - "com.google.android.*"
+          - "org.jetbrains.kotlin*"
+          - "com.google.devtools.ksp*"
+        update-types: ["minor", "patch"]
+    ignore:
+      # gradle-wrapper must be upgraded by hand; handing it to the bot only buys one red run a week.
+      # Why: the `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` points at a Tencent Cloud mirror
+      # (a trade-off made when services.gradle.org kept returning 504 for 9.8.2) and pins `distributionSha256Sum`.
+      # the dependabot wrapper updater only knows the official URL and its built-in hashes: it does not recognize a mirror URL,
+      # and it cannot derive the sha of the mirror file -> every run reports `unknown_error` (measured 1998-11-17, a recorded CI run).
+      # Upgrading the wrapper means changing the URL and the sha256 in the same commit, which a bot cannot do.
+      - dependency-name: "gradle-wrapper"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]

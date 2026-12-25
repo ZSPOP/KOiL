@@ -1,0 +1,18 @@
+*.apk
+*.zip
+build/
+.gradle/
+.kotlin/
+local.properties
+keystore/
+keystore.properties
+.tmp-tool-results/
+cd2026.json
+
+# Bytecode caches produced by running Python scripts
+__pycache__/
+*.pyc
+
+# Local build logs and temporary directories
+build-tmp/
+*.log
