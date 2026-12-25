@@ -124,6 +124,7 @@ class SettingsViewModel(
         val mainYearUpCount: Int = 0,
         val mainYearDownCount: Int = 0,
         val mainYearStrandedCount: Int = 0,
+        val mainYearStatisticsComplete: Boolean = true,
         /** The last few sync flows (newest first), used by the "diagnostics & sync" page */
         val syncHistory: List<SyncLogEntry> = emptyList(),
         /** Whether the crude source (EIA) is configured and enabled — used by the diagnostics page's "source" third row */

@@ -37,6 +37,56 @@ internal fun addOneDay(date: String): String {
     return try { LocalDate.parse(date).plusDays(1).toString() } catch (e: Exception) { date }
 }
 
+/** Recovers the held price before a source point when the source supplies that point's signed adjustment. */
+internal fun reverseOpeningHeldPrice(price: Double?, change: Double?): Double? {
+    if (price == null || change == null || !price.isFinite() || !change.isFinite()) return null
+    val held = price - change
+    return held.takeIf { it > 0.0 && kotlin.math.abs(change) < price }
+}
+
+/** Authoritative window day recovered from the stored effective trading day (effective day - 1). */
+internal fun windowDateFromEffective(effectiveDate: String): String? =
+    try { LocalDate.parse(effectiveDate).minusDays(1).toString() } catch (e: Exception) { null }
+
+/** Policy year that owns a stored effective date. A window on 12-31 takes effect on 01-01 but belongs to the previous window year. */
+internal fun windowYearFromEffective(effectiveDate: String): String? =
+    windowDateFromEffective(effectiveDate)?.take(4)
+
+/**
+ * Leading windows that can be reconstructed from the first source point's own signed change.
+ *
+ * The reversed pre-change price only describes the price immediately before that first observed point. It must not be
+ * copied across an unknown number of earlier windows; therefore only the mapped first window (when the source change is
+ * zero) and its immediately preceding window are eligible.
+ */
+internal fun leadingOpeningRecoveryWindows(
+    windowDates: List<String>,
+    firstSourceDate: String?,
+): Set<String> {
+    if (firstSourceDate.isNullOrBlank() || windowDates.isEmpty()) return emptySet()
+    val mappedWindow = adjustToWindow(firstSourceDate, windowDates)
+    val index = windowDates.indexOf(mappedWindow)
+    if (index < 0) return emptySet()
+    return buildSet {
+        add(mappedWindow)
+        if (index > 0) add(windowDates[index - 1])
+    }
+}
+
+/** Effective dates whose window day has already passed and whose effective day is before [today]. */
+internal fun missingSettledWindowEffectiveDates(
+    windowDates: Collection<String>,
+    storedEffectiveDates: Collection<String>,
+    today: LocalDate,
+): List<String> {
+    val stored = storedEffectiveDates.toSet()
+    return windowDates.mapNotNull { window ->
+        val effective = addOneDay(window)
+        val effectiveDate = try { LocalDate.parse(effective) } catch (e: Exception) { return@mapNotNull null }
+        if (effectiveDate.isBefore(today) && effective !in stored) effective else null
+    }
+}
+
 /**
  * Whether the live source may correct the database's "latest effective date".
  *

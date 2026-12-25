@@ -483,6 +483,7 @@
     <string name="koil_pdb_year_dialog_open">查看年度漲跌</string>
     <string name="koil_pdb_net_up">上漲 ¥%1$.2f</string>
     <string name="koil_pdb_net_down">下調 ¥%1$.2f</string>
+    <string name="koil_pdb_stats_pending">待校驗</string>
     <string name="koil_pdb_flat">維持不變</string>
     <string name="koil_pdb_first_base">基準價</string>
     <plurals name="koil_pdb_incomplete">

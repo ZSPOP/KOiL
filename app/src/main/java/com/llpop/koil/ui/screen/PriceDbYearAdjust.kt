@@ -31,7 +31,11 @@ import com.llpop.koil.ui.theme.KOiLType
 internal fun MainYearAdjustContent(status: PriceDbStatus) {
     // Net change = cumulative raised − cumulative lowered. Zero also renders as "up ¥0.00", keeping the detail page's summary card wording.
     val net = status.mainYearRise - status.mainYearFall
-    val valueColor = if (net >= 0) KOiLColors.PriceUp else KOiLColors.PriceDown
+    val valueColor = when {
+        !status.mainYearStatisticsComplete -> MiuixTheme.colorScheme.onBackgroundVariant
+        net >= 0 -> KOiLColors.PriceUp
+        else -> KOiLColors.PriceDown
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -44,7 +48,9 @@ internal fun MainYearAdjustContent(status: PriceDbStatus) {
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                text = if (net >= 0) {
+                text = if (!status.mainYearStatisticsComplete) {
+                    stringResource(R.string.koil_pdb_stats_pending)
+                } else if (net >= 0) {
                     stringResource(R.string.koil_pdb_net_up, net)
                 } else {
                     stringResource(R.string.koil_pdb_net_down, -net)

@@ -500,6 +500,7 @@
     <string name="koil_pdb_year_dialog_open">View yearly change</string>
     <string name="koil_pdb_net_up">Up ¥%1$.2f</string>
     <string name="koil_pdb_net_down">Down ¥%1$.2f</string>
+    <string name="koil_pdb_stats_pending">Pending verification</string>
     <string name="koil_pdb_flat">Unchanged</string>
     <string name="koil_pdb_first_base">Baseline</string>
     <plurals name="koil_pdb_incomplete">

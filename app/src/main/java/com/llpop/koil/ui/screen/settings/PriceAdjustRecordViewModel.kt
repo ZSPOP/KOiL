@@ -21,7 +21,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import com.llpop.koil.data.oil.CN_ZONE
 import com.llpop.koil.data.oil.FuelGrades
+import com.llpop.koil.data.oil.missingSettledWindowEffectiveDates
+import com.llpop.koil.data.oil.windowYearFromEffective
 
 /** One price-adjustment record (including the change against the previous one); stranded entries are filled in by the display layer (the window passed but the price did not change) */
 data class PriceAdjustItem(
@@ -55,6 +58,8 @@ data class PriceAdjustRecordUiState(
     val netChange: Double = 0.0,    // net change = total rise − total drop
     val latestPrice: Double? = null,
     val latestDate: String? = null,
+    val missingWindowCount: Int = 0,
+    val statisticsComplete: Boolean = true,
 )
 
 /** Detail page parameters (province + grade + year + window calendar) */
@@ -167,10 +172,12 @@ class PriceAdjustRecordViewModel(
         params: PriceAdjustRecordParams,
         records: List<KOiLPriceEntity>,
     ): PriceAdjustRecordUiState {
-        // Year filter: shows the selected year's records by default; after New Year the current year starts from zero and one can look back
-        val yearRecords = records.filter { it.effectiveDate.startsWith(params.year) }
-        // Selectable years: the years the library really has records for this province and grade (descending)
-        val years = records.map { it.effectiveDate.take(4) }.distinct().sortedDescending()
+        // A window on 12-31 takes effect on 01-01 but belongs to the policy year that produced it.
+        val yearRecords = records.filter { windowYearFromEffective(it.effectiveDate) == params.year }
+        // Selectable years: the policy years represented by stored windows (descending).
+        val years = records.mapNotNull { windowYearFromEffective(it.effectiveDate) }
+            .distinct()
+            .sortedDescending()
         // Rise / drop and stranded entry computation is extracted into the pure function computePriceAdjustItems (no Android dependency, unit-testable),
         // the O(n) monotonic-pointer implementation unchanged
         val agg = computePriceAdjustItems(records, yearRecords)
@@ -182,6 +189,19 @@ class PriceAdjustRecordViewModel(
 
         // Stranded count = the number of isStranded records in the selected year (counted straight after storage, no window difference / detection needed)
         val strandedCount = yearRecords.count { it.isStranded }
+        val calendarWindows = params.dates.split(",")
+            .map { it.trim() }
+            .filter { it.startsWith(params.year) }
+        val missingWindowCount = if (calendarWindows.isEmpty()) {
+            0
+        } else {
+            missingSettledWindowEffectiveDates(
+                windowDates = calendarWindows,
+                storedEffectiveDates = yearRecords.map { it.effectiveDate },
+                today = AppClock.todayIn(CN_ZONE),
+            ).size
+        }
+        val hasUnclassifiedOpeningAdjustment = items.any { !it.isStranded && it.diff == null }
 
         return PriceAdjustRecordUiState(
             province = params.province,
@@ -197,6 +217,8 @@ class PriceAdjustRecordViewModel(
             netChange = rise - fall,
             latestPrice = items.lastOrNull()?.price,
             latestDate = items.lastOrNull()?.date,
+            missingWindowCount = missingWindowCount,
+            statisticsComplete = missingWindowCount == 0 && !hasUnclassifiedOpeningAdjustment,
         )
     }
 }

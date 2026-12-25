@@ -313,7 +313,16 @@ internal class OilPriceSeeder(
             val entities = mutableListOf<KOiLPriceEntity>()
             // The last seen price per grade: the key is the grade (92/95/98/0), and the first sighting also writes a row
             val lastPriceByGrade = mutableMapOf<String, Double>()
-            points.forEach { pt ->
+            val orderedPoints = points.sortedBy { it.date }
+            val firstPoint = orderedPoints.firstOrNull()
+            val openingPriceByGrade = mapOf(
+                FuelGrades.GAS92 to reverseOpeningHeldPrice(firstPoint?.p92, firstPoint?.change92),
+                FuelGrades.GAS95 to reverseOpeningHeldPrice(firstPoint?.p95, firstPoint?.change95),
+                FuelGrades.GAS98 to reverseOpeningHeldPrice(firstPoint?.p98, firstPoint?.change98),
+                FuelGrades.DIESEL0 to reverseOpeningHeldPrice(firstPoint?.p0, firstPoint?.change0),
+            )
+            val openingRecoveryWindows = leadingOpeningRecoveryWindows(adjustDates, firstPoint?.date)
+            orderedPoints.forEach { pt ->
                 if (pt.date.isBlank()) return@forEach
                 // Only the current year from 1 January to today is kept (user-facing basis: the first fetch covers this year's adjustments)
                 if (pt.date < yearStart || pt.date > today) return@forEach
@@ -377,24 +386,28 @@ internal class OilPriceSeeder(
                 runCatching { LocalDate.parse(w).plusDays(1).toString() < today }.getOrDefault(false)
             }.forEach { w ->
                 val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull() ?: return@forEach
-                // The holding price is abapi's last price ≤ the window day, with no "from 1 January this year" lower bound:
-                // for a stranded first window (e.g. 1-06) abapi's current-year curve has no point before 1-06 (measured first point 01-23),
-                // so it falls back to last year's last adjustment point (1997-12-24 ¥6.73) = last year's year-end price
-                val keptPoint = points.lastOrNull { it.date <= w && !it.date.isBlank() }
-                if (keptPoint == null) return@forEach
+                // The holding price is abapi's last price ≤ the window day. When the yearly curve starts after an early
+                // stranded window, reverse the first point's source-provided change to recover the price carried into it.
+                // Without either basis the window stays missing instead of inventing a price.
+                val keptPoint = orderedPoints.lastOrNull { it.date <= w && !it.date.isBlank() }
+                val canRecoverOpening = keptPoint == null && w in openingRecoveryWindows
+                val held92 = keptPoint?.p92 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS92] else null
+                val held95 = keptPoint?.p95 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS95] else null
+                val held98 = keptPoint?.p98 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS98] else null
+                val held0 = keptPoint?.p0 ?: if (canRecoverOpening) openingPriceByGrade[FuelGrades.DIESEL0] else null
                 // Stranding back-fill: only past windows "not present in the database" (hasChange prevents duplicating this run's new change points);
                 // existing rows (adjustment or stranded) are never deleted or touched — deleting an existing adjustment record would strand everything.
-                if (keptPoint.p92 != null && !hasChange(FuelGrades.GAS92, eff) && ("$province|${FuelGrades.GAS92}|$eff") !in existing) {
-                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS92, eff, keptPoint.p92, "ndrc-window stranded hold (abapi)", false, true))
+                if (held92 != null && !hasChange(FuelGrades.GAS92, eff) && ("$province|${FuelGrades.GAS92}|$eff") !in existing) {
+                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS92, eff, held92, "ndrc-window stranded hold (abapi)", false, true))
                 }
-                if (keptPoint.p95 != null && !hasChange(FuelGrades.GAS95, eff) && ("$province|${FuelGrades.GAS95}|$eff") !in existing) {
-                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS95, eff, keptPoint.p95, "ndrc-window stranded hold (abapi)", false, true))
+                if (held95 != null && !hasChange(FuelGrades.GAS95, eff) && ("$province|${FuelGrades.GAS95}|$eff") !in existing) {
+                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS95, eff, held95, "ndrc-window stranded hold (abapi)", false, true))
                 }
-                if (keptPoint.p98 != null && !hasChange(FuelGrades.GAS98, eff) && ("$province|${FuelGrades.GAS98}|$eff") !in existing) {
-                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS98, eff, keptPoint.p98, "ndrc-window stranded hold (abapi)", false, true))
+                if (held98 != null && !hasChange(FuelGrades.GAS98, eff) && ("$province|${FuelGrades.GAS98}|$eff") !in existing) {
+                    entities.add(KOiLPriceEntity(province, FuelGrades.GAS98, eff, held98, "ndrc-window stranded hold (abapi)", false, true))
                 }
-                if (keptPoint.p0 != null && !hasChange(FuelGrades.DIESEL0, eff) && ("$province|${FuelGrades.DIESEL0}|$eff") !in existing) {
-                    entities.add(KOiLPriceEntity(province, FuelGrades.DIESEL0, eff, keptPoint.p0, "ndrc-window stranded hold (abapi)", false, true))
+                if (held0 != null && !hasChange(FuelGrades.DIESEL0, eff) && ("$province|${FuelGrades.DIESEL0}|$eff") !in existing) {
+                    entities.add(KOiLPriceEntity(province, FuelGrades.DIESEL0, eff, held0, "ndrc-window stranded hold (abapi)", false, true))
                 }
             }
             if (entities.isEmpty()) return@withTransaction 0

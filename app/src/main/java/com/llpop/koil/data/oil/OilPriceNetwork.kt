@@ -124,6 +124,16 @@ open class OilPriceNetwork internal constructor(
         val p95: List<Double> = emptyList(),
         val p98: List<Double> = emptyList(),
         val p0: List<Double> = emptyList(),
+        val history: List<YoujiaHistoryEntry> = emptyList(),
+    )
+
+    @Serializable
+    private data class YoujiaHistoryEntry(
+        val date: String? = null,
+        val c92: Double? = null,
+        val c95: Double? = null,
+        val c98: Double? = null,
+        val c0: Double? = null,
     )
 
     suspend fun fetchFromYoujia(province: String): OilPriceResponse {
@@ -179,6 +189,10 @@ open class OilPriceNetwork internal constructor(
         val p95: Double?,
         val p98: Double?,
         val p0: Double?,
+        val change92: Double? = null,
+        val change95: Double? = null,
+        val change98: Double? = null,
+        val change0: Double? = null,
     )
 
     /**
@@ -193,14 +207,23 @@ open class OilPriceNetwork internal constructor(
             val body = client.get(url).bodyAsText()
             val resp = json.decodeFromString<YoujiaChartResponse>(body)
             if (resp.dates.isEmpty()) return emptyList()
+            val changesByDate = resp.history.mapNotNull { entry ->
+                val date = entry.date?.let(OilPriceDateUtil::normalize) ?: return@mapNotNull null
+                date to entry
+            }.toMap()
             resp.dates.mapIndexedNotNull { i, date ->
                 val norm = OilPriceDateUtil.normalize(date) ?: return@mapIndexedNotNull null
+                val change = changesByDate[norm]
                 YoujiaHistoryPoint(
                     date = norm,
                     p92 = resp.p92.getOrNull(i),
                     p95 = resp.p95.getOrNull(i),
                     p98 = resp.p98.getOrNull(i),
                     p0 = resp.p0.getOrNull(i),
+                    change92 = change?.c92,
+                    change95 = change?.c95,
+                    change98 = change?.c98,
+                    change0 = change?.c0,
                 )
             }
         } catch (e: CancellationException) {
