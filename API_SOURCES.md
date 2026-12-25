@@ -45,7 +45,9 @@ After the fix:
 // The dedicated forecast endpoint /api/oil-price-forecast is paid on the same origin and is not integrated.
 
 // Primary youjia.abapi.cn GET /api/chart-data.php?province=广东&range=year
-// Returns { "dates": [...], "p92": [...], "p95": [...], "p98": [...], "p0": [...] }
+// Returns { "dates": [...], "p92": [...], "p95": [...], "p98": [...], "p0": [...],
+//           "history": [{ "date": "yyyy-MM-dd", "c92": signed CNY/L change, "c95": ..., "c98": ..., "c0": ... }] }
+// The c* value belongs to the same lagging source date; subtract it from that point's price only to recover the held price before the first observed adjustment.
 
 // Anchor source xxapi GET https://v2.xxapi.cn/api/oilPrice → { "code":0, "data":[{ "regionName":"广东", "date":"2026-10-16", "n92":8.63, ... }] }
 // Anchor source ruseo GET https://api.ruseo.cn/api/oilprice → { "code":0, "data":{ "list":[{ "region":"广东", "date":"2026-10-16", "gasoline_92":8.63, ... }] } }

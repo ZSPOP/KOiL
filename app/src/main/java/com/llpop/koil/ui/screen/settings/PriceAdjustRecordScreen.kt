@@ -366,12 +366,20 @@ KOiLScreenScaffold(
                         SummaryCell(
                             modifier = Modifier.weight(1f),
                             label = stringResource(R.string.koil_pdb_net_change),
-                            value = if (state.netChange >= 0) {
+                            value = if (!state.statisticsComplete) {
+                                stringResource(R.string.koil_pdb_stats_pending)
+                            } else if (state.netChange >= 0) {
                                 stringResource(R.string.koil_pdb_net_up, state.netChange)
                             } else {
                                 stringResource(R.string.koil_pdb_net_down, -state.netChange)
                             },
-                            valueColor = if (state.netChange >= 0) UpColor else DownColor,
+                            valueColor = if (!state.statisticsComplete) {
+                                MiuixTheme.colorScheme.onBackgroundVariant
+                            } else if (state.netChange >= 0) {
+                                UpColor
+                            } else {
+                                DownColor
+                            },
                         )
                     }
             // The divider between the two cells (latest price / net change) and the three cells (up / down / stranded):
