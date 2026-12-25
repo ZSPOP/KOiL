@@ -16,56 +16,83 @@ import java.time.LocalDate
 
 class PriceWindowChainTest {
 
+    private val firstWindow = LocalDate.of(2030, 2, 5)
+    private val secondWindow = firstWindow.plusDays(14)
+    private val thirdWindow = secondWindow.plusDays(14)
+    private val windows = listOf(firstWindow, secondWindow, thirdWindow).map { it.toString() }
+
+    private fun effectiveDate(window: LocalDate): String = window.plusDays(1).toString()
+
     private fun record(date: String, price: Double, stranded: Boolean = false) =
         KOiLPriceEntity("GD", "92", date, price, "test", false, stranded)
 
     @Test
     fun `new year effective date still belongs to the previous policy window year`() {
-        assertEquals("2026", windowYearFromEffective("2027-01-01"))
-        assertEquals("2026", windowYearFromEffective("2026-12-25"))
+        assertEquals("2030", windowYearFromEffective("2031-01-01"))
+        assertEquals("2030", windowYearFromEffective(effectiveDate(firstWindow)))
         assertNull(windowYearFromEffective("not-a-date"))
     }
 
     @Test
     fun `missing settled windows exclude today future and stored effective dates`() {
         val missing = missingSettledWindowEffectiveDates(
-            windowDates = listOf("2026-01-06", "2026-01-20", "2026-02-03"),
-            storedEffectiveDates = listOf("2026-01-21"),
-            today = LocalDate.of(2026, 1, 21),
+            windowDates = windows,
+            storedEffectiveDates = listOf(effectiveDate(secondWindow)),
+            today = secondWindow.plusDays(1),
         )
 
-        assertEquals(listOf("2026-01-07"), missing)
+        assertEquals(listOf(effectiveDate(firstWindow)), missing)
     }
 
     @Test
     fun `offset legacy effective date maps back to its authoritative window`() {
-        val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
-
         val mapped = storedWindowDates(
-            listOf("2026-01-23", "2026-01-07", "2026-02-20"),
-            windows,
+            storedEffectiveDates = listOf(
+                secondWindow.plusDays(3).toString(),
+                effectiveDate(firstWindow),
+            ),
+            windowDates = windows,
         )
         val missing = missingSettledWindowEffectiveDates(
             windowDates = windows,
-            storedEffectiveDates = listOf("2026-01-23"),
-            today = LocalDate.of(2026, 2, 5),
+            storedEffectiveDates = listOf(secondWindow.plusDays(3).toString()),
+            today = thirdWindow.plusDays(2),
         )
 
-        assertEquals(setOf("2026-01-06", "2026-01-20"), mapped)
-        assertEquals(listOf("2026-01-07", "2026-02-04"), missing)
+        assertEquals(
+            setOf(firstWindow.toString(), secondWindow.toString()),
+            mapped,
+        )
+        assertEquals(
+            listOf(effectiveDate(firstWindow), effectiveDate(thirdWindow)),
+            missing,
+        )
+    }
+
+    @Test
+    fun `late date after final archived window is accepted only within source lag grace`() {
+        val withinGrace = storedWindowDates(
+            storedEffectiveDates = listOf(thirdWindow.plusDays(7).toString()),
+            windowDates = windows,
+        )
+        val beyondGrace = storedWindowDates(
+            storedEffectiveDates = listOf(thirdWindow.plusDays(8).toString()),
+            windowDates = windows,
+        )
+
+        assertEquals(setOf(thirdWindow.toString()), withinGrace)
+        assertEquals(emptySet<String>(), beyondGrace)
     }
 
     @Test
     fun `occurred windows use the policy window day rather than future planned dates`() {
-        val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
-
         assertEquals(
-            listOf("2026-01-06"),
-            occurredWindowDates(windows, LocalDate.of(2026, 1, 20)),
+            listOf(firstWindow.toString()),
+            occurredWindowDates(windows, secondWindow),
         )
         assertEquals(
-            listOf("2026-01-06", "2026-01-20"),
-            occurredWindowDates(windows, LocalDate.of(2026, 1, 21)),
+            listOf(firstWindow.toString(), secondWindow.toString()),
+            occurredWindowDates(windows, secondWindow.plusDays(1)),
         )
     }
 
@@ -87,18 +114,19 @@ class PriceWindowChainTest {
 
     @Test
     fun `opening recovery does not copy one baseline across many unknown early windows`() {
-        val windows = listOf("2026-01-06", "2026-01-20", "2026-02-03")
+        val recoverable = leadingOpeningRecoveryWindows(
+            windowDates = windows,
+            firstSourceDate = secondWindow.plusDays(3).toString(),
+        )
 
-        val recoverable = leadingOpeningRecoveryWindows(windows, "2026-01-23")
-
-        assertEquals(setOf("2026-01-06", "2026-01-20"), recoverable)
+        assertEquals(setOf(firstWindow.toString(), secondWindow.toString()), recoverable)
     }
 
     @Test
     fun `reconstructed opening stranded window lets the first adjustment count`() {
         val records = listOf(
-            record("2026-01-07", 6.73, stranded = true),
-            record("2026-01-21", 6.79),
+            record(effectiveDate(firstWindow), 6.73, stranded = true),
+            record(effectiveDate(secondWindow), 6.79),
         )
 
         val agg = computePriceAdjustItems(records, records)
@@ -110,7 +138,7 @@ class PriceWindowChainTest {
 
     @Test
     fun `an unresolved first adjustment remains unclassified instead of being counted`() {
-        val records = listOf(record("2026-01-21", 6.79))
+        val records = listOf(record(effectiveDate(secondWindow), 6.79))
 
         val agg = computePriceAdjustItems(records, records)
 
