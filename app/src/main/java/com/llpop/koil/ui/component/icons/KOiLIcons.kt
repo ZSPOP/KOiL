@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.CollapseList
@@ -101,6 +102,7 @@ object KOiLIcons {
     val PageUp: ImageVector by lazy { MiuixIcons.Symbol.PageUp.toImageVector() }
     val Import: ImageVector by lazy { MiuixIcons.Symbol.Import.toImageVector() }
     val Backup: ImageVector by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
+    val BackupData: ImageVector by lazy { MiuixIcons.Symbol.BackupData.toImageVector() }
     val MoveFile: ImageVector by lazy { MiuixIcons.Symbol.MoveFile.toImageVector() }
 
     // ---- Business icons ----
