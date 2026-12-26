@@ -346,13 +346,9 @@ internal fun PdbStatsGrid(
         // Left: two description rows. Row 1 is the year basis, row 2 merges the "start / end months"
         // formerly pinned at both ends and "collected N/M" into one sentence — the vertical layout has no third row slot,
         // so the two pieces must share a row, otherwise the upper block gains a row and the total height breaks.
-        // The left column's two rows are glued to the glyph of "23", not its line box: the number is 46sp with a 60dp line height,
-        // the glyph leaves about 9.5dp blank above and below inside the box. If the column height were 60dp, SpaceBetween would only push
-        // the rows to that line box's edges, and visually each row shrinks inward, looking aligned to the middle of 23
-        // — that is why neither the top nor the bottom was glued before.
-        // So the column height takes the glyph height ≈ 41dp (60 − 2×9.5), and each row's line height equals its font size
-        // (the line box no longer exceeds the glyph by half a line): row 1's glyph top then really presses on 23's glyph top,
-        // and row 2's glyph bottom really presses on 23's glyph bottom.
+        // The compact column separates the two description rows with SpaceBetween and is centered by the parent
+        // against the period number's 62sp line box. Each text row keeps a tight line height so the two lines do not
+        // carry extra line-box padding into this fixed slot.
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -456,14 +452,13 @@ internal fun PdbStatsGrid(
         ) {
             Text(
                 text = status.mainPeriods.toString(),
-                fontSize = KOiLType.DisplayXXLarge,
+                fontSize = KOiLType.DisplayHero,
                 fontWeight = FontWeight.SemiBold,
-                // 46sp number with letter spacing tightened by 0.8sp: a three-digit period count must fit the fixed-width block
+                // 48sp number with letter spacing tightened by 0.8sp: a three-digit period count must fit the fixed-width block.
                 letterSpacing = (-0.8).sp,
                 color = numberColor,
-                // Line height given as the glyph's real height (a 46sp system font line height is about 60sp);
-                // below that Text still takes the line height and clips the glyph bottom.
-                lineHeight = KOiLLineHeight.LineSixty,
+                // Use the same compact real-glyph line height as the home oil-price hero.
+                lineHeight = KOiLLineHeight.LineSixtyTwo,
                 maxLines = 1,
                 modifier = Modifier.alignByBaseline(),
             )
@@ -522,9 +517,8 @@ internal fun PdbStatPills(
     pillHeight: Dp,
     onOpenRecords: (() -> Unit)?,
 ) {
-    // —— The three below: equal-width horizontal, bar height the exact same geometry as the home page's right column ——
-    // height (150 − 2×8)/3 ≈ 44.67dp, gap 8dp, pixel-identical to the "latest price" card's right column;
-    // one horizontal, one vertical, same bar height, so the two cards share the same vertical rhythm.
+    // Three equal-width cells with an 8dp gap. Their taller two-line slot is intentionally separate from the
+    // single-line quote rows in the latest-price card.
     Row(
         modifier = Modifier
             .fillMaxWidth()

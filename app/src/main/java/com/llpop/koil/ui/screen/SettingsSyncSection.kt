@@ -5,17 +5,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextOverflow
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +38,7 @@ import com.llpop.koil.R
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLGlassDialog
 import com.llpop.koil.ui.component.KOiLSpace
+import com.llpop.koil.ui.screen.settings.SyncUiState
 import com.llpop.koil.ui.screen.settings.SyncViewModel
 import com.llpop.koil.ui.theme.KOiLColors
 import org.koin.androidx.compose.koinViewModel
@@ -74,6 +78,49 @@ private fun syncFailureReason(reason: String): String = when {
 }
 
 /**
+ * Persistent summary for the cloud-sync switch subtitle.
+ *
+ * Transient operation results are consumed as snackbars at the route scope, while this line keeps state that must remain
+ * visible after configuration changes, background failures, or process recreation.
+ */
+@Composable
+internal fun syncPanelSubtitle(state: SyncUiState): String {
+    val configured = state.configured
+    return when {
+        // When the password cannot be decrypted every other state is fake (lastStatus may still sit at the last successful backup)
+        state.passwordInvalid -> stringResource(R.string.koil_sync_status_password_invalid)
+        !configured -> stringResource(R.string.koil_sync_status_not_configured)
+        state.busy -> stringResource(R.string.koil_sync_status_busy)
+        state.lastStatus.startsWith("restore@") ->
+            stringResource(
+                R.string.koil_sync_status_restore,
+                state.lastStatus.substringAfter("restore@"),
+            )
+        // A restore with inserted=0: state "nothing to restore" explicitly and do not share wording with a real restore
+        state.lastStatus.startsWith("restore-none@") ->
+            stringResource(
+                R.string.koil_sync_status_restore_none,
+                state.lastStatus.substringAfter("restore-none@"),
+            )
+        state.lastStatus.startsWith("ok@") ->
+            stringResource(R.string.koil_sync_status_ok, state.lastStatus.substringAfter("ok@"))
+        state.lastStatus.startsWith("fail:") -> {
+            // The data layer stores only keys; human wording is produced here (otherwise English / Traditional Chinese users would see a Chinese sentence)
+            val reason = state.lastStatus.substringAfter("fail:")
+            if (reason == "conflict") {
+                stringResource(R.string.koil_sync_reconcile_stale)
+            } else if (reason == "corrupt") {
+                // The cloud copy was written by another version: automatic push will not overwrite it, and the user decides in the reconcile panel
+                stringResource(R.string.koil_sync_status_corrupt)
+            } else {
+                stringResource(R.string.koil_sync_status_fail, syncFailureReason(reason))
+            }
+        }
+        else -> stringResource(R.string.koil_sync_status_never)
+    }
+}
+
+/**
  * The cloud-sync card (Nutstore WebDAV: automatic private-data backup / restore) (split out in M-07).
  * Moved out of the SettingsScreen main function wholesale, behaviour unchanged; showDataIoDialog is lifted to page level to be shared by dialogs.
  */
@@ -83,44 +130,17 @@ internal fun SyncPanelBody() {
         val syncVm: SyncViewModel = koinViewModel()
         val syncUi by syncVm.uiState.collectAsStateWithLifecycle()
 
-        // The status decision comes before the switch row: the badge hangs to the right of the "cloud sync" title, on the same line as the switch.
-        // Only the data layer's computed configured (three valid settings) counts; the UI no longer assembles the decision itself.
-        val configured = syncUi.configured
-        val statusText = when {
-            // When the password cannot be decrypted every other state is fake (lastStatus may still sit at the last successful backup)
-            syncUi.passwordInvalid -> stringResource(R.string.koil_sync_status_password_invalid)
-            !configured -> stringResource(R.string.koil_sync_status_not_configured)
-            syncUi.busy -> stringResource(R.string.koil_sync_status_busy)
-            syncUi.lastStatus.startsWith("restore@") ->
-                stringResource(
-                    R.string.koil_sync_status_restore,
-                    syncUi.lastStatus.substringAfter("restore@"),
-                )
-            // A restore with inserted=0: state "nothing to restore" explicitly and do not share wording with a real restore
-            syncUi.lastStatus.startsWith("restore-none@") ->
-                stringResource(
-                    R.string.koil_sync_status_restore_none,
-                    syncUi.lastStatus.substringAfter("restore-none@"),
-                )
-            syncUi.lastStatus.startsWith("ok@") ->
-                stringResource(R.string.koil_sync_status_ok, syncUi.lastStatus.substringAfter("ok@"))
-            syncUi.lastStatus.startsWith("fail:") -> {
-                // The data layer stores only keys; human wording is produced here (otherwise English / Traditional Chinese users would see a Chinese sentence)
-                val reason = syncUi.lastStatus.substringAfter("fail:")
-                if (reason == "conflict") {
-                    stringResource(R.string.koil_sync_reconcile_stale)
-                } else if (reason == "corrupt") {
-                    // The cloud copy was written by another version: automatic push will not overwrite it, and the user decides in the reconcile panel
-                    stringResource(R.string.koil_sync_status_corrupt)
-                } else {
-                    stringResource(R.string.koil_sync_status_fail, syncFailureReason(reason))
-                }
-            }
-            else -> stringResource(R.string.koil_sync_status_never)
-        }
-        val healthy = configured && !syncUi.passwordInvalid
-        val unhealthy = !healthy || syncUi.lastStatus.startsWith("fail:")
-        Column(modifier = Modifier.padding(horizontal = KOiLSpace.CardInset, vertical = KOiLSpace.GroupGap)) {
+        val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
+
+        Column(
+            modifier = Modifier.padding(
+                start = KOiLSpace.CardInset,
+                end = KOiLSpace.CardInset,
+                bottom = KOiLSpace.CardInset,
+            ),
+        ) {
+                // The switch row already supplies the standard 16dp bottom inside margin; do not add another top gap here.
+                // The panel bottom uses the same card inset as every other settings row.
                 // -- Two common actions: the very pairing of "auto update / update now" above --
                 // Left, "restore from cloud" = 14% primary tint + primary text (tappable, secondary, no longer a disabled-looking grey block);
                 // right, "back up now" = the card's only solid primary + white text
@@ -190,42 +210,13 @@ internal fun SyncPanelBody() {
                             maxLines = 1,
                         )
                     }
-                }
-
-                // Local copy count: shared by the status-row badge and the entry below
-                val backupCount by syncVm.backupCount.collectAsStateWithLifecycle()
-
-                Spacer(Modifier.height(10.dp))
-                // -- Status row: time on the left, the local-backup badge right-aligned (where "manage" used to be) --
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = statusText,
-                        fontSize = KOiLType.BodySmall,
-                        color = if (unhealthy) KOiLColors.Warning
-                        else MiuixTheme.colorScheme.onBackgroundVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // Local backup: the same material as the "connected" badge (unified capsule base + primary text),
-                    // and the badge itself is the entry, opening the copy list
                     if (backupCount > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        KOiLGlassCapsule(
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            onClick = { syncVm.loadLocalBackups() },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.koil_sync_backup_restore_entry, backupCount),
-                                fontSize = KOiLType.BodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = KOiLColors.Primary,
-                                maxLines = 1,
-                            )
-                        }
+                        LocalBackupEntryButton(
+                            count = backupCount,
+                            onClick = syncVm::loadLocalBackups,
+                        )
                     }
                 }
-
             }
 
         // Cloud-sync result hints are consumed at the Route.Main scope (MainScreen), not here: this panel is only composed
@@ -296,6 +287,55 @@ internal fun SyncPanelBody() {
                     }
                 }
     }
+    }
+}
+
+/**
+ * Compact entry for pre-overwrite local cloud snapshots. It only appears when at least one snapshot exists;
+ * the count badge distinguishes it from the ordinary cloud backup action without adding another text row.
+ */
+@Composable
+private fun LocalBackupEntryButton(
+    count: Int,
+    onClick: () -> Unit,
+) {
+    val description = stringResource(R.string.koil_sync_backup_restore_entry, count)
+    Box(contentAlignment = Alignment.TopEnd) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(KOiLColors.Primary.copy(alpha = 0.14f))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = description,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = KOiLIcons.BackupData,
+                contentDescription = null,
+                tint = KOiLColors.Primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .offset(x = 5.dp, y = (-5).dp)
+                .clip(CircleShape)
+                .background(KOiLColors.Primary)
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = count.toString(),
+                color = Color.White,
+                fontSize = KOiLType.Micro,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
     }
 }
 

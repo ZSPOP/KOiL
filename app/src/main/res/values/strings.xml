@@ -260,9 +260,6 @@
     <string name="koil_pdb_provinces">Provinces</string>
     <string name="koil_pdb_grades">Grades</string>
     <string name="koil_pdb_records">Records</string>
-    <!-- Abbreviation past ten thousand (10000 -> 10.0K): the cell fits only four digits, so abbreviating removes the upper bound -->
-    <string name="koil_pdb_count_wan">%1$sK</string>
-
     <!-- Latest-price main cell, bottom line: comparison basis and change -->
     <string name="koil_home_price_up">Up ¥%1$s</string>
     <string name="koil_home_price_down">Down ¥%1$s</string>

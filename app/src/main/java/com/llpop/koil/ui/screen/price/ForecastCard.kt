@@ -1,5 +1,6 @@
 package com.llpop.koil.ui.screen.price
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -35,10 +37,12 @@ import com.llpop.koil.data.oil.forecastAdvice
 import com.llpop.koil.data.oil.forecastDirection
 import com.llpop.koil.ui.component.KOiLGlassCapsule
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
+import com.llpop.koil.ui.component.KOiLSpace
 import com.llpop.koil.ui.component.fontScaled
 import com.llpop.koil.ui.component.icons.KOiLIcons
 import com.llpop.koil.ui.screen.add.AddUiState
 import com.llpop.koil.ui.theme.KOiLColors
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import com.llpop.koil.util.AppClock
@@ -53,16 +57,11 @@ private val ForecastBottomTextStyle = TextStyle(
     platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
 
-/**
- * Optical drop for the metric values.
- *
- * Every cell uses the same content inset on all four sides, but the gap a reader sees is the inset plus the part of the
- * font line box left empty below the glyphs, and that empty descent grows with the font size: at 17sp the numerals leave
- * about 1.4dp more space under them than the 11sp label leaves above it. Dropping the numerals by that difference makes the
- * gap under them read the same as the gap above the label, so the numbers sit on the same optical inset as the caption of
- * the neighbouring cell.
- */
-private val ForecastValueOpticalDrop = 1.4.dp
+// The 10.5sp caveat and the 14sp status text have different line-box descents even with font padding removed.
+// Lift the caveat slightly so its CJK glyph bottom shares the left bottom row's optical baseline.
+private val ForecastCaveatOpticalLift = 1.dp
+private val ForecastInlineTriangleWidth = 14.dp
+private val ForecastInlineTriangleHeight = 12.dp
 
 /**
  * Home price forecast card.
@@ -332,6 +331,7 @@ private fun ForecastHeroCell(
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.offset(y = -ForecastCaveatOpticalLift),
             )
         }
     }
@@ -347,20 +347,29 @@ private fun ForecastAmountRow(
 ) {
     Row(verticalAlignment = Alignment.Bottom) {
         if (showArrow) {
-            Text(
-                text = if (arrowPointsUp) "↑" else "↓",
-                fontSize = 22.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
+            // The triangle base anchors to the numeral's visual midline: up occupies the upper half and down the lower half.
+            val triangleAnchorOffset = if (arrowPointsUp) {
+                -ForecastInlineTriangleHeight / 2
+            } else {
+                ForecastInlineTriangleHeight / 2
+            }
+            ForecastDirectionTriangle(
+                pointsUp = arrowPointsUp,
                 color = tone,
-                maxLines = 1,
-                modifier = Modifier.alignByBaseline(),
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .offset(y = triangleAnchorOffset)
+                    .size(
+                        width = ForecastInlineTriangleWidth,
+                        height = ForecastInlineTriangleHeight,
+                    ),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(5.dp))
         }
         Text(
             text = amount,
-            fontSize = 36.sp,
+            fontSize = KOiLType.DisplayHero,
+            lineHeight = KOiLLineHeight.LineSixtyTwo,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.8).sp,
             color = tone,
@@ -377,6 +386,29 @@ private fun ForecastAmountRow(
             maxLines = 1,
             modifier = Modifier.alignByBaseline(),
         )
+    }
+}
+
+@Composable
+private fun ForecastDirectionTriangle(
+    pointsUp: Boolean,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val path = Path().apply {
+            if (pointsUp) {
+                moveTo(size.width / 2f, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+            } else {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width / 2f, size.height)
+            }
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }
 
@@ -501,6 +533,9 @@ private fun ForecastMetricCell(
     valueFontWeight: FontWeight = FontWeight.SemiBold,
     smallValue: Boolean = false,
 ) {
+    // The compact branch is CJK status text whose em box already reaches the optical bottom line.
+    // The numeral drop is only for the larger date/number style; applying it to 14sp text lowers it relative to its neighbour.
+    val valueOpticalDrop = if (smallValue) 0.dp else KOiLSpace.MetricValueOpticalDrop
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -518,7 +553,7 @@ private fun ForecastMetricCell(
                 color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = ForecastValueOpticalDrop),
+                modifier = Modifier.offset(y = valueOpticalDrop),
             )
         }
     }

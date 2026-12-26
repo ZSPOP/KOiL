@@ -25,4 +25,7 @@ object KOiLSpace {
 
     /** Left/right padding between sheet content and the sheet's edge, also the horizontal room for dividers and the bottom button row */
     val SheetInset = 16.dp
+
+    /** Optical downward correction for 17sp metric numerals against the top caption rhythm. */
+    val MetricValueOpticalDrop = 1.4.dp
 }

@@ -2,6 +2,7 @@ package com.llpop.koil.ui.screen.settings
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.llpop.koil.R
@@ -11,6 +12,7 @@ import com.llpop.koil.ui.screen.SettingRow
 import com.llpop.koil.ui.screen.SettingSwitchRow
 import com.llpop.koil.ui.screen.SyncPanelBody
 import com.llpop.koil.ui.screen.SyncStatusBadge
+import com.llpop.koil.ui.screen.syncPanelSubtitle
 import top.yukonga.miuix.kmp.basic.SmallTitle
 
 /**
@@ -69,7 +71,7 @@ internal fun LazyListScope.dataSyncSection(
                 add(CardItem("syncSwitch") {
                     SettingSwitchRow(
                         title = stringResource(R.string.koil_sync_switch),
-                        subtitle = stringResource(R.string.koil_sync_switch_sub),
+                        subtitle = syncSwitchSubtitle(sync),
                         checked = sync.enabled,
                         onCheckedChange = { on ->
                             // No longer passing the default value down as a draft: the effective config is backed by
@@ -106,4 +108,16 @@ internal fun LazyListScope.dataSyncSection(
             }
         },
     )
+}
+
+@Composable
+private fun syncSwitchSubtitle(sync: SyncUiState): String {
+    val showPersistentStatus = sync.enabled ||
+        sync.passwordInvalid ||
+        sync.lastStatus.startsWith("fail:webdav:auth_denied")
+    return if (showPersistentStatus) {
+        syncPanelSubtitle(sync)
+    } else {
+        stringResource(R.string.koil_sync_switch_sub)
+    }
 }

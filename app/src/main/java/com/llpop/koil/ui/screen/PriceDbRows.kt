@@ -3,10 +3,13 @@ package com.llpop.koil.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,11 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.llpop.koil.R
 import com.llpop.koil.data.oil.PriceDbOutcome
 import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLSpace
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.llpop.koil.ui.screen.settings.SettingsUiState
 import com.llpop.koil.ui.screen.settings.formatCheckedText
@@ -33,7 +40,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
-import java.util.Locale
+import java.text.NumberFormat
+import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.theme.KOiLType
 import androidx.compose.runtime.getValue
 
@@ -119,10 +127,17 @@ internal fun PriceDbAutoUpdateRow(
     )
 }
 
+/** Fixed height for the two-line metric capsules, matching the forecast metric grid rows. */
+internal val StatPillHeight = 66.dp
+
+/** Grid-cell inset shared with the home forecast metric cells. */
+private val StatPillCellPadding = 10.dp
+
 /**
- * The capsules in the right column of the main-plus-secondary grid: one metric per row (icon + name + value on the right).
- * The height takes no fixed value and is split evenly by the outer Column's weight, so the three are always equal — the grid's total height is still decided by the main block's three rows,
- * and this round only unifies the corners without adding height to the grid.
+ * The compact metric capsules under the price-library summary: label on the first line and the full count on the second.
+ *
+ * The label stays in the top slot and the value in the bottom slot, matching the forecast metric-cell rhythm.
+ * The label row is left-aligned while the value is centered within the cell.
  */
 @Composable
 internal fun StatPillItem(
@@ -136,7 +151,7 @@ internal fun StatPillItem(
     // otherwise a rectangular ripple flashes inside the rounding. pressable comes before clip, so the press stays rounded.
     val pillInteraction = remember { MutableInteractionSource() }
     val pillPressFeedback = remember { SinkFeedback() }
-    Row(
+    Column(
         modifier = modifier
             .then(
                 if (onClick != null) {
@@ -163,56 +178,39 @@ internal fun StatPillItem(
                     Modifier
                 },
             )
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(StatPillCellPadding),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = KOiLColors.Primary,
-            modifier = Modifier.size(13.dp),
-        )
-        // As the main block's row: the icon box still has slack and 7dp reads like 10dp, so it is pulled to 4dp.
-        Spacer(Modifier.width(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = KOiLColors.Primary,
+                modifier = Modifier.size(13.dp),
+            )
+            // As the main block's row: the icon box still has slack and 7dp reads like 10dp, so it is pulled to 4dp.
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                fontSize = KOiLType.CaptionLarge,
+                lineHeight = KOiLLineHeight.LineFifteen,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                maxLines = 1,
+            )
+        }
         Text(
-            text = label,
-            fontSize = KOiLType.BodySmall,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = countText(value),
-            fontSize = KOiLType.Title,
+            text = remember(value) { NumberFormat.getIntegerInstance().format(value) },
+            fontSize = KOiLType.TitleLarge,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = KOiLSpace.MetricValueOpticalDrop),
         )
     }
-}
-
-/**
- * The record row's value string: abbreviated past ten thousand.
- *
- * The usable width inside the cell is only about 48dp (a 16sp semi-bold digit is ~9.3dp wide + icon 13 / gap 7 + the two-character label 24),
- * and four digits is the limit of the current geometry. The count grows with period × province × grade together (2852 = 31×4×23,
- * plus a fixed 124 per period) and passes ten thousand within two years, so it cannot wait to overflow before being fixed:
- * below ten thousand it shows exactly as before, above it the abbreviated ten-thousand form (1.0 / 12), keeping the character count constant so neither cell width nor row height moves.
- */
-@Composable
-private fun countText(value: Int): String {
-    if (value < 10_000) return value.toString()
-    val wrapper = stringResource(R.string.koil_pdb_count_wan)
-    // Below a hundred thousand keep one decimal (1.2), above it round (12) — one more digit would hit the right padding.
-    // The decimal is computed before choosing the tier: "%.1f" of 99,500..99,999 is "10.0" itself,
-    // while a full hundred thousand writes "10", and one number in two forms ("10.0" / "10") would look like two magnitudes.
-    // This tier therefore rounds to whole ten thousands, matching the hundred-thousand-plus form.
-    val oneDecimal = String.format(Locale.US, "%.1f", value / 10_000.0)
-    val body = when {
-        oneDecimal == "10.0" -> "10"
-        value < 100_000 -> oneDecimal
-        else -> (value / 10_000).toString()
-    }
-    return String.format(Locale.US, wrapper, body)
 }
 
 /**

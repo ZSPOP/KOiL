@@ -66,26 +66,19 @@ internal fun PriceDbSection(
             }
             val presentation = rememberPriceDbPresentation(priceDbStatus)
 
-            // Vertical spacing between blocks in the card: taken straight from the official row's vertical insideMargin (12dp),
+            // Vertical spacing between blocks in the card: taken straight from the official row's vertical insideMargin (16dp),
             // rather than inventing another number. That way the block spacing shares its source with the gaps between the official rows "auto-update" / "API",
             // so the card has only one row rhythm and no section is loose while another is tight.
             val rowGap = with(androidx.compose.ui.platform.LocalDensity.current) {
                 BasicComponentDefaults.InsideMargin.calculateTopPadding()
             }
-            // The pill height is derived from this old fixed value: (150 − 2×8)/3 ≈ 44.67dp,
-            // pixel-identical to a single item in the "latest price" card's right column. The upper block no longer consumes it (cardMainHeight decides now),
-            // so it is kept only as "the base of that original geometry"; do not use it to compute the whole card height.
-            val CardGridHeight = 150.dp
-            // Row spacing inside the grid: the finalized mock is 7dp. It is one step tighter than the card's block spacing (12dp),
-            // so the gaps between the three capsules are not stretched apart — after tightening the capsules get taller: that is "narrower gaps", not "taller blocks".
-            // The left main block's three rows use the same value, the two side slots stay equal height and the rows do not misalign.
-            val gridGap = 7.dp
-            // The upper block ("2026 adjustments + 23") takes its height from content and no longer stretches to 150dp:
-            // the left column's two rows take 41dp (the glyph height of 46sp digits), 18dp padding above and below → 77dp.
-            // 65dp (12dp above and below) looked almost edge-to-edge on device, too tight; the original 97.3dp left 28dp empty on both sides.
-            // 77 is the step between them, and still not the same height as the "latest price" card's right column —
-            // the two cards' grids were never the same thing (one 1+3 vertical, one 1+3 horizontal), so they need not both reach 150.
-            val cardMainHeight = fontScaled(77.dp)
+            // The two-line stat cells use their own taller fixed slot. Their label keeps the old top rhythm instead of
+            // recentering both lines inside the former ~44.67dp single-line slot.
+            val statPillHeight = fontScaled(StatPillHeight)
+            // The upper block ("2026 adjustments + 25") uses a compact slot in the merged sync card.
+            // The 48sp count reserves a 62sp line height; 70dp leaves 4dp of layout slack while keeping the
+            // glyph's internal line spacing. The older 77dp slot read too loose once the three stat cells sat below it.
+            val cardMainHeight = fontScaled(70.dp)
             Column {
                 // Card header after merging "recent sync": the former standalone card's header row plus the line under it move to the card top,
                 // so every section of this card uses the same divider grammar (one line under the header, one under status→flow, one under flow→sources).
@@ -108,9 +101,8 @@ internal fun PriceDbSection(
                     ),
                 ) {
                     PdbIncompleteHint(priceDbStatus)
-                    // The grid's top padding from the card top uses rowGap (12dp): on device the block top to card top measured ≈13dp
-                    // (1dp card stroke + 12dp), the same step as the header container's top=13dp, so no separate number is needed.
-                    // Do not lower it further — at 8dp the block almost sits on the card's rounded top, tighter than the header.
+                    // The grid's top padding from the card top uses rowGap (16dp): on device the block top to card top includes
+                    // the 1dp card stroke, matching the official row rhythm. Do not lower it to a smaller custom step.
                     Spacer(Modifier.height(rowGap))
 
                     PdbStatsGrid(
@@ -126,7 +118,7 @@ internal fun PriceDbSection(
 
                     PdbStatPills(
                         status = priceDbStatus,
-                        pillHeight = (fontScaled(CardGridHeight) - fontScaled(16.dp)) / 3,
+                        pillHeight = statPillHeight,
                         onOpenRecords = onOpenRecords,
                     )
 
