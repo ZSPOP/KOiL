@@ -242,10 +242,6 @@ fun PriceHomeScreen(
         // number), so they now have separate entries - the forecast in the top bar, the library in its own status row.
         // With the gesture gone the list keeps the system overscroll again: the refresh layer was what used to eat it.
         val homeContentPadding = pageContentPadding(innerPadding, extraBottom = bottomPadding)
-        val verticalPadding = PaddingValues(
-            top = homeContentPadding.calculateTopPadding(),
-            bottom = homeContentPadding.calculateBottomPadding(),
-        )
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -256,7 +252,9 @@ fun PriceHomeScreen(
                     topAppBarScrollBehavior = scrollBehavior,
                 )
                 .imePadding(),
-            contentPadding = verticalPadding,
+            // Keep horizontal insets here as well: groupedCardItems only owns the 12dp card margin, while the
+            // expanded navigation rail and landscape system bars are folded into pageContentPadding.
+            contentPadding = homeContentPadding,
         ) {
             // Fuel price 4-grid: one card per group
             groupedCardItems(

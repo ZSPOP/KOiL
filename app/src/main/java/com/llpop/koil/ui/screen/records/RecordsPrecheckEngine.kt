@@ -97,11 +97,11 @@ internal class RecordsPrecheckEngine(
             if (mileage != null) {
                 sameDayExists = sameDay.any { it.mileage == mileage }
             }
-            // 3) Mileage chain: same-day records participate in id order, not just the cross-day prev/next.
-            //    The edit target's id is fixed → the previous neighbour = the largest of the same-day ids that are smaller, the next neighbour = the smallest of those that are larger.
+            // 3) Mileage chain: an edit stays inside the record's current mileage gap. Unlike a new backfill row,
+            //    changing one reading must not cross and reorder the other same-day fill events.
             val chain = MileageChain.forEdit(
-                sameDayById = sameDay,
-                editingId = r.id,
+                existingMileage = r.mileage,
+                sameDayExcludingEdited = sameDay,
                 beforeDate = recordDao.getBeforeDate(date),
                 afterDate = recordDao.getAfterDate(date),
             )
@@ -234,10 +234,11 @@ internal class RecordsPrecheckEngine(
             if (mileage != null) {
                 sameDayExists = sameDay.any { it.mileage == mileage }
             }
-            // 3) Mileage chain: a back-entered new record's id is necessarily greater than every existing record, so the same-day chain tail is the last same-day row;
-            //    with other same-day records, the new mileage must be greater than the same-day maximum, otherwise a negative-mileage segment is derived.
+            // 3) Mileage chain: select the gap around the entered mileage. A lower same-day reading backfilled after
+            //    a larger one is inserted before it in mileage order instead of being forced after the current maximum.
             val chain = MileageChain.forBackfill(
-                sameDayById = sameDay,
+                candidateMileage = mileage?.takeIf { it > 0 },
+                sameDayByMileage = sameDay,
                 beforeDate = recordDao.getBeforeDate(date),
                 afterDate = recordDao.getAfterDate(date),
             )

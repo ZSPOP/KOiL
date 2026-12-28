@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -661,8 +662,12 @@ internal fun EditField(
             state.setTextAndPlaceCursorAtEnd(value)
         }
     }
+    // The text snapshot is collected once for the field's lifetime, so the callback has to be read through a
+    // refreshed holder: a stale lambda would push its own older value back into the caller right after a write
+    // from outside (candidate chips, fill suggestions), undoing what the caller just set.
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.drop(1).collect { onValueChange(it) }
+        snapshotFlow { state.text.toString() }.drop(1).collect { currentOnValueChange(it) }
     }
     // The same palette as the settings page: the default glass surface base + a primary border on focus, and the error state swaps only the red
     val tfColors = if (error) {

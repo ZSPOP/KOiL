@@ -76,6 +76,10 @@ android {
         release {
             // Release signing (when keystore.properties exists); otherwise debug signing
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            // Published release APKs target 64-bit ARM devices only. Debug builds keep all ABIs for emulators and local testing.
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             // Test package switch (-PkoilTestApk): separate `.test` package name plus the -test version name suffix, coexisting with the release build
             if (project.hasProperty("koilTestApk")) {
                 applicationIdSuffix = ".test"
@@ -207,6 +211,15 @@ dependencies {
 
     // Home screen widget (Glance: this month's fuel cost + the 92# price + the "Log" button)
     implementation(libs.androidx.glance.appwidget)
+
+    // OCR entry assist: camera capture and on-device Chinese text recognition.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.text.recognition.chinese)
+    // Keeps the shared Play-services recognizer on the latest patch instead of the version the
+    // bundled artifact pins; the model still ships inside the APK.
+    implementation(libs.mlkit.text.recognition.chinese.gms)
 
     // Tests
     testImplementation(libs.junit)

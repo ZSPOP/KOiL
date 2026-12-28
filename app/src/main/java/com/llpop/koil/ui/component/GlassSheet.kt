@@ -75,6 +75,7 @@ fun KOiLFormSheet(
     endAction: (@Composable () -> Unit)? = null,
     onConfirm: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
+    renderInRootScaffold: Boolean = true,
     /**
      * A full-width action bar that stays at the sheet's bottom (the blue Done in the official demo).
      *
@@ -118,6 +119,7 @@ fun KOiLFormSheet(
         onDismissRequest = onDismissRequest,
         backdrop = host.backdrop,
         modifier = modifier,
+        renderInRootScaffold = renderInRootScaffold,
         // As in the official demo: the header (handle + title + actions on both sides) floats above the body, and the body passes under the title when scrolling,
         // with the gradient blur band pressing on the part passing through. When omitted (default false) the header owns a row and the body always sits below the title,
         // so the content never shows passing under the title

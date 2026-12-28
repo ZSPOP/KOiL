@@ -3,14 +3,15 @@ package com.llpop.koil.domain.logic
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
 
 /**
- * Mileage-chain neighbours for several records on the same day.
+ * Mileage-chain neighbours for records on the same day.
  *
- * The sort policy is `inChronologicalOrder()` = `compareBy(reoilDate).thenBy(id)`,
- * so records of the same day must enter the chain in id order, never in mileage order:
- * - backfill: the new record has the largest id, so it always comes after all same-day records and its previous neighbour is the last one of that day;
- * - edit: the id is fixed, so the previous neighbour is the largest smaller same-day id and the next neighbour is the smallest larger one.
+ * The chronological policy is date first and mileage within a date. Neighbours are therefore selected by the
+ * candidate mileage, not by insertion id: a backfilled lower reading can be inserted before an existing larger one.
  *
- * [sameDayById] must be the same-day records in ascending id order (the DAO query already guarantees that).
+ * [sameDayByMileage] must be the same-day records in ascending mileage order (the DAO query guarantees that).
+ * New backfill rows have no established position, so their gap is selected from the entered mileage. Existing
+ * edits keep the position implied by their stored mileage: changing a reading must not silently swap two fills'
+ * full-tank and consumption order.
  */
 object MileageChain {
 
@@ -54,23 +55,40 @@ object MileageChain {
             (date == earliest.reoilDate && mileage != null && mileage < earliest.mileage)
     }
 
-    fun forBackfill(
-        sameDayById: List<KOiLRecordEntity>,
-        beforeDate: KOiLRecordEntity?,
-        afterDate: KOiLRecordEntity?,
-    ): Neighbors = Neighbors(
-        prev = sameDayById.lastOrNull() ?: beforeDate,
-        next = afterDate,
-    )
-
-    fun forEdit(
-        sameDayById: List<KOiLRecordEntity>,
-        editingId: Long,
+    fun forCandidate(
+        candidateMileage: Double?,
+        sameDayByMileage: List<KOiLRecordEntity>,
         beforeDate: KOiLRecordEntity?,
         afterDate: KOiLRecordEntity?,
     ): Neighbors {
-        val prevSameDay = sameDayById.lastOrNull { it.id < editingId }
-        val nextSameDay = sameDayById.firstOrNull { it.id > editingId }
+        val validMileage = candidateMileage?.takeIf { it > 0 }
+        val prevSameDay = validMileage?.let { mileage ->
+            sameDayByMileage.lastOrNull { it.mileage < mileage }
+        }
+        val nextSameDay = validMileage?.let { mileage ->
+            sameDayByMileage.firstOrNull { it.mileage > mileage }
+        }
+        return Neighbors(
+            prev = prevSameDay ?: beforeDate,
+            next = nextSameDay ?: afterDate,
+        )
+    }
+
+    fun forBackfill(
+        candidateMileage: Double?,
+        sameDayByMileage: List<KOiLRecordEntity>,
+        beforeDate: KOiLRecordEntity?,
+        afterDate: KOiLRecordEntity?,
+    ): Neighbors = forCandidate(candidateMileage, sameDayByMileage, beforeDate, afterDate)
+
+    fun forEdit(
+        existingMileage: Double,
+        sameDayExcludingEdited: List<KOiLRecordEntity>,
+        beforeDate: KOiLRecordEntity?,
+        afterDate: KOiLRecordEntity?,
+    ): Neighbors {
+        val prevSameDay = sameDayExcludingEdited.lastOrNull { it.mileage < existingMileage }
+        val nextSameDay = sameDayExcludingEdited.firstOrNull { it.mileage > existingMileage }
         return Neighbors(
             prev = prevSameDay ?: beforeDate,
             next = nextSameDay ?: afterDate,

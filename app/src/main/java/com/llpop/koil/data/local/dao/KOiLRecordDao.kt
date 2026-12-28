@@ -39,12 +39,12 @@ interface KOiLRecordDao {
     // getPage / getFirstPage removed — the list page uses a full Flow + LazyColumn, so cursor pagination has no caller.
     // Room still generates a Dao implementation and query validation for them, making it pure dead code.
 
-    /** The latest record (for "last fill-up" and similar) */
-    @Query("SELECT * FROM koil_record ORDER BY reoilDate DESC, id DESC LIMIT 1")
+    /** The latest record by date and same-day mileage (for "last fill-up" and similar) */
+    @Query("SELECT * FROM koil_record ORDER BY reoilDate DESC, mileage DESC, id DESC LIMIT 1")
     suspend fun getLatest(): KOiLRecordEntity?
 
     /** Live observation of the latest record (the home page's "last fill-up" card stays subscribed and refreshes on any add/edit/delete) */
-    @Query("SELECT * FROM koil_record ORDER BY reoilDate DESC, id DESC LIMIT 1")
+    @Query("SELECT * FROM koil_record ORDER BY reoilDate DESC, mileage DESC, id DESC LIMIT 1")
     fun observeLatest(): Flow<KOiLRecordEntity?>
 
     /**
@@ -63,24 +63,33 @@ interface KOiLRecordDao {
     @Query("SELECT SUM(actualAmount) FROM koil_record WHERE reoilDate >= :start AND reoilDate < :end")
     suspend fun sumActual(start: String, end: String): Double?
 
-    /** The earliest record (for date validation: a back entry/edit cannot precede it; when editing, the caller excludes the record itself) */
-    @Query("SELECT * FROM koil_record ORDER BY reoilDate ASC, id ASC LIMIT 1")
+    /** The earliest record by date and same-day mileage (for first-baseline validation; editing excludes the target itself) */
+    @Query("SELECT * FROM koil_record ORDER BY reoilDate ASC, mileage ASC, id ASC LIMIT 1")
     suspend fun getEarliest(): KOiLRecordEntity?
 
-    /** The nearest record before a given date (< date, replicating the web checkMileageChain prev) */
-    @Query("SELECT * FROM koil_record WHERE reoilDate < :date ORDER BY reoilDate DESC, id DESC LIMIT 1")
+    /** The chronologically last record before a given date (< date): the previous date's largest mileage */
+    @Query(
+        "SELECT * FROM koil_record WHERE reoilDate < :date " +
+            "ORDER BY reoilDate DESC, mileage DESC, id DESC LIMIT 1",
+    )
     suspend fun getBeforeDate(date: String): KOiLRecordEntity?
 
-    /** The nearest record after a given date (> date, replicating the web checkMileageChain next) */
-    @Query("SELECT * FROM koil_record WHERE reoilDate > :date ORDER BY reoilDate ASC, id ASC LIMIT 1")
+    /** The chronologically first record after a given date (> date): the next date's smallest mileage */
+    @Query(
+        "SELECT * FROM koil_record WHERE reoilDate > :date " +
+            "ORDER BY reoilDate ASC, mileage ASC, id ASC LIMIT 1",
+    )
     suspend fun getAfterDate(date: String): KOiLRecordEntity?
 
-    /** All records of a given date (several in one day: duplicate test + mileage-chain neighbours ordered by id) */
-    @Query("SELECT * FROM koil_record WHERE reoilDate = :date ORDER BY id ASC")
+    /** All records of a given date in physical mileage order (duplicate test + dynamic mileage neighbours) */
+    @Query("SELECT * FROM koil_record WHERE reoilDate = :date ORDER BY mileage ASC, id ASC")
     suspend fun getSameDayRecords(date: String): List<KOiLRecordEntity>
 
-    /** All records of a given date excluding a given id (edit validation: no duplicate test against itself; same-day neighbours ordered by id) */
-    @Query("SELECT * FROM koil_record WHERE reoilDate = :date AND id != :excludeId ORDER BY id ASC")
+    /** All records of a given date excluding a given id, ordered by mileage for edit validation */
+    @Query(
+        "SELECT * FROM koil_record WHERE reoilDate = :date AND id != :excludeId " +
+            "ORDER BY mileage ASC, id ASC",
+    )
     suspend fun getSameDayRecordsExcluding(date: String, excludeId: Long): List<KOiLRecordEntity>
 
     /** Exact same-day same-mileage duplicate detection (pre-check) */
@@ -94,7 +103,10 @@ interface KOiLRecordDao {
      * records compared with the totals; every current caller spans `1970-01-01..2999-12-31`, where the two are equal,
      * but the window is stated once and in one direction so a future month-range call cannot silently differ.
      */
-    @Query("SELECT * FROM koil_record WHERE reoilDate >= :start AND reoilDate < :end ORDER BY reoilDate ASC")
+    @Query(
+        "SELECT * FROM koil_record WHERE reoilDate >= :start AND reoilDate < :end " +
+            "ORDER BY reoilDate ASC, mileage ASC, id ASC",
+    )
     suspend fun getRange(start: String, end: String): List<KOiLRecordEntity>
 
     @Query("SELECT COUNT(*) FROM koil_record")
