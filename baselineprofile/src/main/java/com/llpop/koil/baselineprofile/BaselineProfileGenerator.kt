@@ -92,7 +92,10 @@ class BaselineProfileGenerator {
         const val PACKAGE = "com.llpop.koil"
         // Idle wait ceiling: continuous animations and frame callbacks in Compose on an emulator easily make the default 10s sit on the boundary
         const val FOREGROUND_IDLE_MS = 10_000L
-        // The only two runtime permissions in the KOiL manifest; without them the first-launch dialog blocks the foreground
+        // The two runtime permissions the startup path asks for; without granting them the first-launch dialog steals the
+        // foreground and the first-screen match fails. The camera permission the capture assist added is deliberately left
+        // out: this recording never opens the capture dialog, and a journey that does should handle the request on screen
+        // rather than start from a pre-granted state.
         val RUNTIME_PERMISSIONS = listOf(
             "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.POST_NOTIFICATIONS",

@@ -2,7 +2,7 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
-## Unreleased
+## 1.1.2
 
 - Added capture assist: photograph a printed receipt or the odometer and the volume, amount, grade and mileage are read on the device and offered as editable values, with the receipt's other amounts one tap away and the receipt-then-odometer session filling both at once.
 - Gallery import and manual entry remain available, and a receipt dated before today opens the backfill sheet with that date instead of writing today's record.
