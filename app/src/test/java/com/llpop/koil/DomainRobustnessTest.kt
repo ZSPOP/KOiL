@@ -315,13 +315,29 @@ class DomainRobustnessTest {
     }
 
     @Test
-    fun `time ordering sorts by date then by id`() {
+    fun `time ordering sorts by date then same-day mileage`() {
         val raw = listOf(
             rec(9, "1998-03-23", 11_000.0),
             rec(5, "1998-03-22", 10_500.0),
             rec(3, "1998-03-22", 10_000.0),
         )
         assertEquals(listOf(3L, 5L, 9L), raw.inChronologicalOrder().map { it.id })
+    }
+
+    @Test
+    fun `same-day mileage ordering does not follow backfill insertion id`() {
+        val raw = listOf(
+            rec(9, "1998-03-22", 52_000.0, oil = 40.0),
+            rec(12, "1998-03-22", 48_000.0, oil = 30.0),
+        )
+
+        val ordered = raw.inChronologicalOrder()
+        assertEquals(listOf(12L, 9L), ordered.map { it.id })
+
+        val derived = DerivedCalculator.compute(raw, 20.0)
+        assertEquals(listOf(12L, 9L), derived.map { it.record.id })
+        assertEquals(4_000.0, derived[1].distance!!, 1e-9)
+        assertEquals(1.0, derived[1].oilConsumption!!, 1e-9)
     }
 
     @Test
@@ -350,47 +366,80 @@ class DomainRobustnessTest {
     }
 
     @Test
-    fun `a same-day back-entry must exceed the same-day maximum mileage`() {
-        // the day already has 50000 (id=2), and a back-entered new record necessarily has a larger id and sorts after it;
-        // 45000 falls into the gap between the cross-day prev/next but still derives a negative segment, so it must be blocked.
+    fun `a lower same-day backfill can be inserted before an existing larger reading`() {
+        // The larger reading was saved first and therefore has the smaller id. Backfilling 45000 is still a valid
+        // earlier physical fill and must use the cross-day lower bound and the same-day upper bound.
         val sameDay = listOf(rec(2, "1998-03-05", 50_000.0))
         val chain = MileageChain.forBackfill(
-            sameDayById = sameDay,
+            candidateMileage = 45_000.0,
+            sameDayByMileage = sameDay,
             beforeDate = rec(1, "1998-03-01", 30_000.0),
             afterDate = rec(4, "1998-03-10", 60_000.0),
         )
-        assertNotNull(MileageChain.conflict(45_000.0, chain))
-        assertEquals("prev", MileageChain.conflict(45_000.0, chain)!!.type)
-        assertNull(MileageChain.conflict(51_000.0, chain))
+        assertEquals(30_000.0, chain.prev!!.mileage, 0.0)
+        assertEquals(50_000.0, chain.next!!.mileage, 0.0)
+        assertNull(MileageChain.conflict(45_000.0, chain))
+
+        val belowLower = MileageChain.forBackfill(29_000.0, sameDay, rec(1, "1998-03-01", 30_000.0), null)
+        assertEquals("prev", MileageChain.conflict(29_000.0, belowLower)!!.type)
+
+        val aboveUpper = MileageChain.forBackfill(61_000.0, sameDay, null, rec(4, "1998-03-10", 60_000.0))
+        assertEquals("next", MileageChain.conflict(61_000.0, aboveUpper)!!.type)
     }
 
     @Test
-    fun `same-day editing judges by the id neighbours before and after`() {
-        // editing id=2 (same-day 50000) → prev takes the previous day's 30000, next takes the same-day id=3's 60000.
-        // 45000 should pass (sorted: 30000, 45000, 60000, ascending); 70000 should be blocked by next.
+    fun `same-day backfill selects the gap around the entered mileage`() {
+        val sameDay = listOf(
+            rec(2, "1998-03-05", 48_000.0),
+            rec(4, "1998-03-05", 52_000.0),
+        )
+        val before = rec(1, "1998-03-01", 30_000.0)
+        val after = rec(5, "1998-03-10", 60_000.0)
+
+        val middle = MileageChain.forBackfill(50_000.0, sameDay, before, after)
+        assertEquals(48_000.0, middle.prev!!.mileage, 0.0)
+        assertEquals(52_000.0, middle.next!!.mileage, 0.0)
+        assertNull(MileageChain.conflict(50_000.0, middle))
+
+        val firstGap = MileageChain.forBackfill(47_000.0, sameDay, before, after)
+        assertEquals(30_000.0, firstGap.prev!!.mileage, 0.0)
+        assertEquals(48_000.0, firstGap.next!!.mileage, 0.0)
+        assertNull(MileageChain.conflict(47_000.0, firstGap))
+
+        val lastGap = MileageChain.forBackfill(53_000.0, sameDay, before, after)
+        assertEquals(52_000.0, lastGap.prev!!.mileage, 0.0)
+        assertEquals(60_000.0, lastGap.next!!.mileage, 0.0)
+        assertNull(MileageChain.conflict(53_000.0, lastGap))
+    }
+
+    @Test
+    fun `same-day editing stays inside the record's current mileage neighbours`() {
+        // The edited record currently has 50000; its same-day upper neighbour is 60000. A lower correction is valid,
+        // but crossing the upper fill is blocked so an edit cannot silently swap the two fill events.
         val sameDayExcluding = listOf(rec(3, "1998-03-05", 60_000.0))
         val chain = MileageChain.forEdit(
-            sameDayById = sameDayExcluding,
-            editingId = 2,
+            existingMileage = 50_000.0,
+            sameDayExcludingEdited = sameDayExcluding,
             beforeDate = rec(1, "1998-03-01", 30_000.0),
             afterDate = null,
         )
+        assertEquals(30_000.0, chain.prev!!.mileage, 0.0)
+        assertEquals(60_000.0, chain.next!!.mileage, 0.0)
         assertNull(MileageChain.conflict(45_000.0, chain))
         assertNotNull(MileageChain.conflict(70_000.0, chain))
         assertEquals("next", MileageChain.conflict(70_000.0, chain)!!.type)
     }
 
     @Test
-    fun `editing a middle same-day record prefers same-day id neighbours over cross-day ones`() {
-        // same-day id=2 50000, id=4 70000; editing id=3. The neighbours must be 50000/70000,
-        // not fall back to the cross-day 30000/80000.
+    fun `editing a middle same-day record prefers its mileage neighbours over cross-day ones`() {
+        // The edited record currently has 60000 between same-day 50000 and 70000, not cross-day 30000/80000.
         val sameDayExcluding = listOf(
             rec(2, "1998-03-05", 50_000.0),
             rec(4, "1998-03-05", 70_000.0),
         )
         val chain = MileageChain.forEdit(
-            sameDayById = sameDayExcluding,
-            editingId = 3,
+            existingMileage = 60_000.0,
+            sameDayExcludingEdited = sameDayExcluding,
             beforeDate = rec(1, "1998-03-01", 30_000.0),
             afterDate = rec(5, "1998-03-10", 80_000.0),
         )
