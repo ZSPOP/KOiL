@@ -21,7 +21,7 @@ Data lives only on the device by default. When you need several devices you can 
 
 Tagged releases publish `KOiL-V<version>-vc<versionCode>-release.apk` on GitHub Releases and mirror the asset to Gitee. Before the first tag is pushed from this baseline, build from source with the instructions below.
 
-Requires Android 13 (API 33) or above. A same-signature build can install over a compatible older build, but the system does not allow a downgrade install.
+Requires Android 13 (API 33) or above. Release APKs carry `arm64-v8a` only, because the on-device recognition model ships inside the APK and a multi-ABI build would carry it several times; debug builds keep every ABI for emulators. A same-signature build can install over a compatible older build, but the system does not allow a downgrade install.
 
 The in-app update checker remains available under "Settings → About → Check for updates" and reads the configured release metadata.
 
@@ -34,6 +34,13 @@ The in-app update checker remains available under "Settings → About → Check 
 - Fuel consumption and cost per kilometre are derived automatically, with month-over-month and trend statistics
 - The overview summarises by month, with month-over-month price and volume statistics
 - The home page's "this month's fuel cost / last month's fuel cost" pair is tappable and opens that month's detail: each record with its month-over-month change, date chain and the mean of the last 5 valid consumption figures
+
+### Capture assist
+
+- On-device capture assist: photograph the printed receipt or the odometer and the volume, amount, grade and mileage are read and filled in for you to confirm, with the other amount candidates on the receipt one tap away
+- One session covers a fill-up: after the receipt, "Continue" moves to the odometer, and the two results are applied together or separately
+- A receipt dated before today opens the backfill sheet with that date instead of writing today's record
+- Gallery import and manual entry stay available; capture never writes a record itself, it only fills the form
 
 ### Fuel prices and adjustment windows
 
@@ -73,6 +80,7 @@ The in-app update checker remains available under "Settings → About → Check 
 | Item | Purpose | Notes |
 |---|---|---|
 | Coarse location | recommend the province you are in | only `ACCESS_COARSE_LOCATION` is requested; it may be denied, and then the province is chosen manually |
+| Camera | read a receipt or an odometer from a photo | optional: the feature is declared with `required="false"`, so a device without a camera can still install, and gallery import works when the permission is denied |
 | Notifications | adjustment-window reminders and the monthly fuel-cost report on the 1st | governed by the master "system notifications" switch |
 | Network · fuel price sources | fetch public quotes | EIA Brent spot, degrading to Tencent futures on failure |
 | Network · GitHub | check for updates | reads Release metadata |
@@ -95,6 +103,7 @@ Fuel prices, adjustment windows and crude estimates are for reference only and a
 | Architecture | single-module MVVM + Repository, Koin 4.2.2 |
 | Local storage | Room 2.8.5 + DataStore |
 | Network | Ktor 3.6.2 |
+| Recognition | CameraX 1.7.0 + ML Kit text recognition (Chinese, bundled model), on-device |
 | Build | AGP 9.5.3 / Gradle 9.9.3 / JDK 21 |
 | Platform | minSdk 33 (Android 13) / targetSdk 37 |
 
@@ -125,7 +134,7 @@ Releases, version numbers and signing are covered in [docs/release-and-versionin
 
 ```
 app/src/main/java/com/llpop/koil
-├── data/       Room, DataStore, price sources, WebDAV, update check
+├── data/       Room, DataStore, price sources, WebDAV, update check, on-device OCR
 ├── domain/     record derivation and business rules
 ├── ui/         Compose pages, components and theme
 ├── di/         Koin dependency injection
@@ -162,6 +171,7 @@ A local package whose `versionCode` is below the installed version is refused by
 - [API_SOURCES.md](API_SOURCES.md) — fuel price data sources and endpoints
 - [docs/fuel-price-database.md](docs/fuel-price-database.md) — price database sync, window calendar and degradation behaviour
 - [docs/cloud-sync-design.md](docs/cloud-sync-design.md) — WebDAV backup/restore and conflict-merge basis
+- [docs/ocr-capture-design.md](docs/ocr-capture-design.md) — on-device capture assist: recognition pipeline, classification, confirmation and capture layout
 - [docs/release-and-versioning.md](docs/release-and-versioning.md) — release process, version numbers and signing
 
 ## Contributing
