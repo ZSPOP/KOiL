@@ -64,6 +64,17 @@
 -keep class com.llpop.koil.data.local.entity.** { *; }
 -dontwarn androidx.room.paging.**
 
+# ===== ML Kit text recognition =====
+# ML Kit registers components and instantiates its recognizer runtime through reflection/JNI.
+# R8 shrinking/optimization can leave the registrar present while removing or inlining the internal
+# component graph, which surfaces as an internal NullPointerException when getClient() is called.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text** { *; }
+-keep class com.google.firebase.components.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.internal.mlkit_vision_text**
+-dontwarn com.google.firebase.components.**
+
 # ===== Other common false positives =====
 -dontwarn javax.annotation.**
 -dontwarn org.slf4j.**

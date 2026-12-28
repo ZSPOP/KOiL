@@ -8,6 +8,7 @@
     -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Location fallback chain GPS > IP > built-in default province (docs section 17.6: province-level reverse lookup needs only ACCESS_COARSE_LOCATION) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Price adjustment reminders (runtime notification permission on Android 13+) -->
@@ -86,10 +87,10 @@
         </provider>
 
         <!--
-          configChanges handles locale / layoutDirection only: a language switch no longer recreates the Activity.
-          In-app copy is refreshed immediately by MainScreen overriding the Configuration through a CompositionLocal,
-          and a recreation would only add a pointless cold start (a splash frame and lost, unsubmitted backfill input).
-          uiMode is not handled: dark mode still goes through a system recreation, so theme state cannot drift from the framework.
+          Language, layout direction, rotation, foldable size, split-screen size and density changes are handled in place.
+          Compose and BoxWithConstraints re-layout directly; recreating here would dismiss an active OCR session when the
+          system photo picker returns with a different orientation or display configuration.
+          uiMode is intentionally not handled: dark mode still goes through a system recreation, so theme state cannot drift.
         -->
         <!--
           Reminder alarm targets: the custom action is delivered explicitly by PendingIntent; BOOT_COMPLETED / MY_PACKAGE_REPLACED
@@ -106,7 +107,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="locale|layoutDirection"
+            android:configChanges="locale|layoutDirection|orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.KOiL.Starting"

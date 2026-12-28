@@ -7,6 +7,7 @@ import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
+import com.llpop.koil.data.ocr.OcrBackfillDraft
 import com.llpop.koil.data.oil.FuelGrades
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.settings.AppSettings
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 // RecordWithDerived / ConsumptionStatus / computeDerived all go through
@@ -42,6 +44,30 @@ private const val MIN_DISTANCE = DerivedCalculator.MIN_DISTANCE
 /** Trend point sampling cap — with a huge number of records, sample evenly so the whole set never reaches the UI */
 private const val MAX_TREND_POINTS = 60
 private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+/**
+ * Initial date for the backfill sheet. An OCR receipt date takes precedence, including a misrecognized future date:
+ * the user can correct it in the date picker and save validation still blocks the future value.
+ * Otherwise month detail passes its viewed `yyyy-MM`: the current month uses today, while a past month opens at that
+ * month's last day. Invalid or future month keys safely fall back to today.
+ */
+internal fun initialBackfillDate(
+    monthKey: String?,
+    today: LocalDate,
+    exactDate: String? = null,
+): LocalDate {
+    exactDate
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.let { return it }
+
+    val month = monthKey?.let { runCatching { YearMonth.parse(it) }.getOrNull() } ?: return today
+    val currentMonth = YearMonth.from(today)
+    return when {
+        month == currentMonth -> today
+        month.isBefore(currentMonth) -> month.atEndOfMonth()
+        else -> today
+    }
+}
 
 /** The 9 summary metrics (aligned with the web version's basis) */
 data class SummaryStats(
@@ -499,19 +525,30 @@ class RecordsViewModel(
         lastRawRecords.filter { it.province == province }.map { it.reoilDate }.toSet()
 
     // ===== Back-entry dialog (source=backfill_modal) =====
-    fun openBackfill() {
+    fun openBackfill(
+        initialMonthKey: String? = null,
+        ocrPrefill: OcrBackfillDraft? = null,
+    ) {
         viewModelScope.launch {
             val home = settings.defaultProvince.first()
             val defaultGrade = settings.defaultOilGrade.first()
                 .takeIf { FuelGrades.isValid(it) } ?: FuelGrades.GAS92
+            val initialDate = initialBackfillDate(
+                monthKey = initialMonthKey,
+                today = AppClock.today(),
+                exactDate = ocrPrefill?.date,
+            )
+            val prefillGrade = ocrPrefill?.grade
+                ?.takeIf { FuelGrades.isValid(it) }
+                ?: defaultGrade
             _dialogState.value = _dialogState.value.copy(
                 showBackfillDialog = true,
-                backfillDate = AppClock.today().format(dateFormatter),
-                backfillMileage = "",
-                backfillOilAmount = "",
-                backfillActualAmount = "",
+                backfillDate = initialDate.format(dateFormatter),
+                backfillMileage = ocrPrefill?.mileage.orEmpty(),
+                backfillOilAmount = ocrPrefill?.volume.orEmpty(),
+                backfillActualAmount = ocrPrefill?.amount.orEmpty(),
                 backfillPayableAmount = "",
-                backfillGrade = defaultGrade,
+                backfillGrade = prefillGrade,
                 backfillProvince = home,
                 backfillIsFullTank = true,
                 backfillRecordDates = reoilDatesFor(home),

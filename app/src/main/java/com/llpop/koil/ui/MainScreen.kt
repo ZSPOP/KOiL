@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.calculateEndPadding
 import kotlinx.coroutines.flow.drop
+import java.time.LocalDate
 import com.llpop.koil.R
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.ui.component.blur.rememberBlurBackdrop
@@ -76,7 +77,10 @@ import com.llpop.koil.ui.component.HintHost
 import com.llpop.koil.ui.component.LocalSnackbarHostState
 import com.llpop.koil.ui.component.LocalWallpaperBackdrop
 import com.llpop.koil.ui.component.liquid.rememberCombinedBackdrop
+import com.llpop.koil.data.ocr.OcrBackfillDraft
 import com.llpop.koil.ui.screen.AddScreen
+import com.llpop.koil.ui.screen.add.AddViewModel
+import com.llpop.koil.ui.screen.add.OcrScanDialog
 import com.llpop.koil.ui.screen.MonthDetailScreen
 import com.llpop.koil.ui.screen.RecordsScreen
 import com.llpop.koil.ui.screen.price.PriceHomeScreen
@@ -293,6 +297,8 @@ fun MainScreen(
             // pages stay resident with swipe transition animations, avoiding the jank of a when-switch destroying and rebuilding the whole tree
             val pagerState = rememberPagerState(pageCount = { 4 })
             val scope = rememberCoroutineScope()
+            var ocrBackfillRequest by remember { mutableStateOf<OcrBackfillDraft?>(null) }
+            var showOcrScan by rememberSaveable { mutableStateOf(false) }
             // Global hint host: every page / dialog shares one Snackbar channel (replacing scattered Toasts)
             // The hint channel: the official miuix host draws every capsule, so animation, swipe and announcements are
             // the library's own; HintHost only adds what its public API lacks — fire-and-forget start, a wipe on route
@@ -480,6 +486,12 @@ fun MainScreen(
                 overlayStart = { 0.dp },
                 searchTop = { 0.dp },
             )
+            val ocrPageInsets = rememberAppPageInsets(
+                hostPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                startAlreadyReserved = false,
+                overlayStart = { 0.dp },
+                searchTop = { 0.dp },
+            )
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalWallpaperBackdrop provides wallpaperBackdrop,
                 // Overlays sample the "whole page" (matching the official GlassDialog / GlassBottomSheet backdrop = pageBackdrop)
@@ -573,10 +585,16 @@ fun MainScreen(
                     if (noticeNeedsLongRead(syncNotice ?: "")) exportSnackbarLong(syncText) else exportSnackbar(syncText)
                 }
             }
+            val addViewModel: AddViewModel = koinViewModel()
+            val addUiState by addViewModel.uiState.collectAsStateWithLifecycle()
+            val addSnackbar = rememberSnackbar()
+            val ocrFilledText = stringResource(R.string.koil_ocr_filled)
+            val ocrBackfillText = stringResource(R.string.koil_ocr_backfill_opened)
             // As the official reference implementation: clear the collapsed capsule's central obstruction inside the main page (the main page's top bar uses the wide-title layout)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalTopAppBarCenterObstructionStart provides Dp.Unspecified,
             ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                     // Official: Scaffold(modifier = Modifier.fillMaxSize().layerBackdrop(pageBackdrop))
                     // Records the "top bar + bottom bar + content" page, excluding overlays and the scrim
@@ -692,6 +710,8 @@ fun MainScreen(
                                         // The add page's current / previous month spend row: tap into that month's detail
                                         onOpenMonth = openMonthDetail,
                                         scrollToTopSignal = homeScrollSignal,
+                                        onOpenOcr = { showOcrScan = true },
+                                        viewModel = addViewModel,
                                     )
                                     2 -> RecordsScreen(
                                         modifier = contentModifier,
@@ -700,6 +720,8 @@ fun MainScreen(
                                         onNavigateToAdd = { scope.launch { pagerState.springAnimateToPage(1) } },
                                         // The monthly index row: tap into that month's detail
                                         onOpenMonth = openMonthDetail,
+                                        backfillRequest = ocrBackfillRequest,
+                                        onBackfillRequestConsumed = { ocrBackfillRequest = null },
                                     )
                                     3 -> MainSettingsPage(
                                         modifier = contentModifier,
@@ -716,6 +738,31 @@ fun MainScreen(
                         }
                     }
                 }
+                if (showOcrScan) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalAppPageInsets provides ocrPageInsets,
+                    ) {
+                        OcrScanDialog(
+                            today = addUiState.date.ifBlank { LocalDate.now().toString() },
+                            previousMileage = addUiState.lastRecord?.mileage,
+                            onDismiss = { showOcrScan = false },
+                            onApplyResult = { volume, amount, grade, mileage ->
+                                if (volume.isNotBlank()) addViewModel.setOilAmount(volume)
+                                if (amount.isNotBlank()) addViewModel.setActualAmount(amount)
+                                if (grade != null) addViewModel.setOilGrade(grade)
+                                if (mileage.isNotBlank()) addViewModel.setMileage(mileage)
+                                addSnackbar(ocrFilledText)
+                            },
+                            onRequestBackfill = { draft ->
+                                showOcrScan = false
+                                ocrBackfillRequest = draft
+                                scope.launch { pagerState.springAnimateToPage(2) }
+                                addSnackbar(ocrBackfillText)
+                            },
+                        )
+                    }
+                }
+            }
                 }
                 entry<Route.About>(swipeDismiss = swipeDismiss) {
                     AboutScreen(onBack = { nav.pop() })
@@ -731,7 +778,7 @@ fun MainScreen(
                     GeneralSettingsScreen(onBack = { nav.pop() })
                 }
             }
-            if (railState != null) {
+            if (railState != null && !showOcrScan) {
                 MainNavigationRail(
                     items = glassNavigationItems,
                     // Library KDoc: selectedIndex = -1 means "not currently on any top-level destination" (a secondary page)

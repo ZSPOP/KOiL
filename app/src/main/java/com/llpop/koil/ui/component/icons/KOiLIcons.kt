@@ -11,8 +11,10 @@ import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.CollapseList
 import top.yukonga.miuix.kmp.icon.symbol.Calculator
+import top.yukonga.miuix.kmp.icon.symbol.Camera1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.CurrencyConversion
 import top.yukonga.miuix.kmp.icon.symbol.HandwritingCalculator
@@ -25,6 +27,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.Flashlight
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Import
@@ -35,8 +38,10 @@ import top.yukonga.miuix.kmp.icon.symbol.MoveFile
 import top.yukonga.miuix.kmp.icon.symbol.NextSetCircleBottom
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
+import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.icon.symbol.Scan
 import top.yukonga.miuix.kmp.icon.symbol.Schedule
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.SpeedConversion
@@ -101,6 +106,11 @@ object KOiLIcons {
     /** The official upward chevron PageUp: used to return to the top on the data page; the dropdown marker goes through miuix's DropdownArrowEndAction. */
     val PageUp: ImageVector by lazy { MiuixIcons.Symbol.PageUp.toImageVector() }
     val Import: ImageVector by lazy { MiuixIcons.Symbol.Import.toImageVector() }
+    val Scan: ImageVector by lazy { MiuixIcons.Symbol.Scan.toImageVector() }
+    val Camera: ImageVector by lazy { MiuixIcons.Symbol.Camera1.toImageVector() }
+    val Close: ImageVector by lazy { MiuixIcons.Symbol.Close1.toImageVector() }
+    val Photos: ImageVector by lazy { MiuixIcons.Symbol.Photos.toImageVector() }
+    val Flashlight: ImageVector by lazy { MiuixIcons.Symbol.Flashlight.toImageVector() }
     val Backup: ImageVector by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val BackupData: ImageVector by lazy { MiuixIcons.Symbol.BackupData.toImageVector() }
     val MoveFile: ImageVector by lazy { MiuixIcons.Symbol.MoveFile.toImageVector() }

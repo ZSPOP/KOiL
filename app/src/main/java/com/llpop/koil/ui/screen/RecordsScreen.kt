@@ -41,6 +41,7 @@ import com.llpop.koil.ui.component.KOiLHorizontalDivider
 import com.llpop.koil.ui.component.pageScrollModifiers
 import com.llpop.koil.ui.component.KOiLScreenScaffold
 import com.llpop.koil.ui.component.pageContentPadding
+import com.llpop.koil.data.ocr.OcrBackfillDraft
 import com.llpop.koil.domain.logic.ConsumptionStatus
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.ui.screen.records.RecordsViewModel
@@ -82,11 +83,21 @@ fun RecordsScreen(
     onNavigateToAdd: (() -> Unit)? = null,
     /** Tap the monthly index row: open that month's detail (argument yyyy-MM) */
     onOpenMonth: (String) -> Unit = {},
+    /** One-shot OCR handoff consumed when this page is ready to open the backfill sheet. */
+    backfillRequest: OcrBackfillDraft? = null,
+    onBackfillRequestConsumed: () -> Unit = {},
     viewModel: RecordsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // A separate dialog state flow — dialog input only recomposes the dialog, never the list / grid / trend chart
     val dlg by viewModel.dialogState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(backfillRequest) {
+        val request = backfillRequest ?: return@LaunchedEffect
+        viewModel.openBackfill(ocrPrefill = request)
+        onBackfillRequestConsumed()
+    }
+
     // The whole page renders lazily through a LazyColumn and only visible history items compose; no manual per-month paging (visibleMonths) is needed
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

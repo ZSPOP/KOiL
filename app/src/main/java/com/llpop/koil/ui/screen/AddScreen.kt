@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import com.llpop.koil.ui.component.KOiLDecimalInput
@@ -84,6 +86,7 @@ import com.llpop.koil.ui.component.pageContentPadding
 import com.llpop.koil.ui.component.ImeGap
 import com.llpop.koil.ui.screen.add.AddUiState
 import com.llpop.koil.ui.screen.add.AddViewModel
+import com.llpop.koil.ui.screen.add.prewarmOcrCameraProvider
 import com.llpop.koil.ui.theme.KOiLColors
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.Button
@@ -122,11 +125,18 @@ fun AddScreen(
     onOpenMonth: (String) -> Unit = {},
     /** The "quick entry" shortcut increments on every tap: scrolls the entry page back to the top of the form (the user may be sitting on the last fuelling card below) */
     scrollToTopSignal: Int = 0,
+    /** Open the OCR capture secondary page. */
+    onOpenOcr: () -> Unit = {},
     viewModel: AddViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     // One-off feedback goes through the global Snackbar (hung on the root host, not lost on page switches)
     val snackbar = rememberSnackbar()
+
+    LaunchedEffect(Unit) {
+        prewarmOcrCameraProvider(context)
+    }
 
     // One-off feedback for a successful entry (state is cleared so the next visit does not repeat the hint)
     // The wording is resolved during composition: context.getString must not be read in a side effect (it may pick up the old locale after a Configuration change)
@@ -152,6 +162,16 @@ fun AddScreen(
         modifier = modifier,
         backdrop = pageBackdrop,
         listState = listState,
+        actions = {
+            GlassIconButton(onClick = onOpenOcr) {
+                Icon(
+                    imageVector = KOiLIcons.Scan,
+                    contentDescription = stringResource(R.string.koil_ocr_entry_cd),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        },
     ) { innerPadding, topPadding, scrollBehavior, pageBackdrop ->
         val imeVisible = WindowInsets.isImeVisible
         // Scrolling after the keyboard appears is handled by FormField itself (rememberImeFieldScrollRequester):

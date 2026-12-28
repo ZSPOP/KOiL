@@ -45,6 +45,7 @@ fun KOiLGlassDialog(
     scrollable: Boolean = false,
     maxHeight: Dp? = null,
     widthFraction: Float? = null,
+    renderInRootScaffold: Boolean = true,
     /**
      * The official centred-form switch (matching `GlassDialog.largeScreen`):
      * - `null` (default) = decided automatically from the window size, always sliding up from the bottom on phones;
@@ -84,6 +85,7 @@ fun KOiLGlassDialog(
             isDark = LocalKOiLDarkTheme.current,
             spec = rememberEffectiveGlassSpec(),
         ),
+        renderInRootScaffold = renderInRootScaffold,
         largeScreen = largeScreen,
         insideMargin = insideMargin ?: DpSize(contentPadding, contentPadding),
     ) {

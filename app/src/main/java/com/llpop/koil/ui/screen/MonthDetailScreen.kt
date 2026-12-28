@@ -150,7 +150,7 @@ fun MonthDetailScreen(
         // with only the icon differing: touch area, top-bar material and press animation all come from GlassIconButton uniformly.
         actions = {
             TopBarIconAction(
-                onClick = { editViewModel.openBackfill() },
+                onClick = { editViewModel.openBackfill(monthKey) },
                 imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                 contentDescription = stringResource(R.string.koil_rec_backfill),
             )
