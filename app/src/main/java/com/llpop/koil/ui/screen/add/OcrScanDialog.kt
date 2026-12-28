@@ -157,7 +157,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.time.LocalDate
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -278,12 +277,15 @@ fun OcrScanDialog(
 ) {
     val context = LocalContext.current
     val appLocale = LocalAppLocale.current
-    val stringContext = remember(context, appLocale) {
+    // LocalConfiguration, not context.resources: the activity handles rotation and size changes in
+    // place, so the resource copy can be a stale snapshot of a configuration the window no longer has.
+    val configuration = LocalConfiguration.current
+    val stringContext = remember(context, configuration, appLocale) {
         if (appLocale == null) {
             context
         } else {
             context.createConfigurationContext(
-                Configuration(context.resources.configuration).apply { setLocale(appLocale) },
+                Configuration(configuration).apply { setLocale(appLocale) },
             )
         }
     }
@@ -2064,8 +2066,6 @@ private fun CameraPreview(
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
-    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
-    val firstFrameDelivered = remember { AtomicBoolean(false) }
     val cameraProvider = remember { mutableStateOf<ProcessCameraProvider?>(null) }
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -2110,24 +2110,12 @@ private fun CameraPreview(
 
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
-    DisposableEffect(previewView, mainExecutor) {
-        previewView.setFrameUpdateListener(mainExecutor) {
-            if (firstFrameDelivered.compareAndSet(false, true)) {
-                onStreamStateChanged(true)
-            }
-        }
-        onDispose {
-            previewView.setFrameUpdateListener(mainExecutor) {}
-        }
-    }
-
+    // previewStreamState is the public first-frame signal: PreviewView reports STREAMING once a frame
+    // is actually drawn and falls back to IDLE when the session is unbound, so a frame listener (a
+    // library-internal API) is not needed on top of it.
     LaunchedEffect(previewView, lifecycleOwner) {
         previewView.previewStreamState.observe(lifecycleOwner) { state ->
-            val streaming = state == PreviewView.StreamState.STREAMING
-            if (!streaming) {
-                firstFrameDelivered.set(false)
-            }
-            onStreamStateChanged(streaming)
+            onStreamStateChanged(state == PreviewView.StreamState.STREAMING)
         }
     }
 

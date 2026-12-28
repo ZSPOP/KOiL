@@ -9,6 +9,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!--
+      The camera is optional: OCR capture is an assist on top of manual entry, and a device without a camera
+      (or a device ChromeOS reports as camera-less) must still install and run the app. Declaring it required
+      would let CAMERA imply camera-only availability and hide the app from those devices.
+    -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- Location fallback chain GPS > IP > built-in default province (docs section 17.6: province-level reverse lookup needs only ACCESS_COARSE_LOCATION) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Price adjustment reminders (runtime notification permission on Android 13+) -->
