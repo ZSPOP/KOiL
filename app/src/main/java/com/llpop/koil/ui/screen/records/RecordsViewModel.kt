@@ -485,7 +485,8 @@ class RecordsViewModel(
                 if (!fresh.editReady || fresh.editDate.isBlank() ||
                     mileage == null || oilAmount == null || actual == null
                 ) {
-                    _dialogState.update { it.copy(isSavingEdit = false, saveError = true) }
+                    // Field-level precheck messages already explain the failure; this is not a database save error.
+                    _dialogState.update { it.copy(isSavingEdit = false, saveError = false) }
                     return@launch
                 }
                 val province = fresh.editProvince.ifBlank { settings.defaultProvince.first() }
@@ -630,7 +631,8 @@ class RecordsViewModel(
                 if (!fresh.backfillReady || fresh.backfillDate.isBlank() ||
                     curMileage == null || curOil == null || curActual == null
                 ) {
-                    _dialogState.update { it.copy(isSavingBackfill = false, saveError = true) }
+                    // Keep the inline precheck reason; validation rejection must not look like a database failure.
+                    _dialogState.update { it.copy(isSavingBackfill = false, saveError = false) }
                     return@launch
                 }
                 val payable = fresh.backfillPayableAmount.toDoubleOrNull() ?: curActual
