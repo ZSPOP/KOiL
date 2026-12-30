@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -118,7 +119,10 @@ fun Modifier.appPageHorizontalInsets(): Modifier = windowInsetsPadding(
 /** Top bars own the remaining top safe area; internal inset modifiers see it consumed. */
 @Composable
 fun Modifier.appPageTopBarInsets(): Modifier = appPageHorizontalInsets().windowInsetsPadding(
-    LocalAppPageInsets.current.safeInsets.only(WindowInsetsSides.Top),
+    LocalAppPageInsets.current.safeInsets
+        // rc07 floor: the collapsed nav rail capsule needs this much room above its built-in offset.
+        .union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset))
+        .only(WindowInsetsSides.Top),
 )
 
 /** System/host safe areas only, independent of the sidebar and collapsed search capsule. */

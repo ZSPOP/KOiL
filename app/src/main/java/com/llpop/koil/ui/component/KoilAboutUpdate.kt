@@ -42,6 +42,7 @@ import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
@@ -150,7 +151,7 @@ fun KoilAboutUpdateButton(
     // The background goes through the app's only primitive: the official puredThinGlass material + the app-wide edge.
     // No longer "this page passing its own radius / tint" — the material tier and light/dark are set by material,
     // so the about page's capsule shares one background with the cards and the bottom bar.
-    val actionShape = remember { GlassShape(ACTION_CORNER) }
+    val actionShape = rememberSquircleShape(remember { GlassShape(ACTION_CORNER) })
     val glassSurface = if (blurBackdrop != null) {
         Modifier.koilGlassPanelSurface(
             shape = actionShape,

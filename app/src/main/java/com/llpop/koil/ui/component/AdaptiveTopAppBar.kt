@@ -124,7 +124,6 @@ fun AdaptiveTopAppBar(
         backdrop = backdrop,
         scrollBehavior = scrollBehavior,
         bandBrush = bandBrush,
-        bandOverhang = GlassTopAppBarDefaults.BandOverhang,
         defaultWindowInsetsPadding = false,
         titleAlpha = { titleAlpha() * barTitleAlpha() },
         backgroundAlpha = backgroundAlpha,

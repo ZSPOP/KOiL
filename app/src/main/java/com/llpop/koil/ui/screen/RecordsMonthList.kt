@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Next
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.llpop.koil.ui.theme.KOiLType
 import com.llpop.koil.ui.component.CardCornerRadius
@@ -118,7 +119,9 @@ internal fun YearGroupCard(
     // otherwise the embedded rows (surfaceContainer white) and the container (white) blur together and the 10dp gap between rows disappears.
     val groupColor = if (expanded && !isDark) scheme.surface else scheme.surfaceContainer
     // The parent row only rounds the top two corners: the bottom must butt against the embedded row group below, and only the card's same 20dp outline leaves no gap.
-    val headerShape = remember { GlassShape(CardCornerRadius, CardCornerRadius, 0.dp, 0.dp) }
+    val headerShape = rememberSquircleShape(
+        remember { GlassShape(CardCornerRadius, CardCornerRadius, 0.dp, 0.dp) },
+    )
     // The parent row takes clicks itself (no ripple, no sink), so it needs its own interactionSource
     val headerInteraction = remember { MutableInteractionSource() }
     CardSegment(

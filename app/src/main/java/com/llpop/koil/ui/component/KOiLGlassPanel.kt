@@ -148,12 +148,9 @@ fun Modifier.koilGlassPanelSurface(
 @Composable
 fun rememberKOiLGlassMaterial(isDark: Boolean): GlassMaterial {
     val base = GlassMaterials.puredThinGlass(isDark)
-    // In light mode an opaque white solid is laid underneath (the official card surfaceContainer basis):
-    // the page background #F7F7F7 differs from the card's 255 by 8 levels, and thin glass over a flat page drops to 250 (3 levels apart), which looks dull.
-    // The dark tier is untouched — its background is already the three Luminosity / Overlay layers over #242424.
-    val based = if (isDark) base else base.copy(
-        first = GlassColorLayer(Color.White, GlassColorBlendMode.SrcOver),
-    )
+    // No light-mode white underlay any more: it compensated for thin glass over a flat page dropping to 250,
+    // and the library folds its own tints in 0.9.5-rc07, so the extra solid layer only flattened the card contrast.
+    val based = base
     if (!MiuixTheme.isDynamicColor) return based
     val tint = MiuixTheme.colorScheme.surfaceContainerHigh
     return remember(based, tint) {

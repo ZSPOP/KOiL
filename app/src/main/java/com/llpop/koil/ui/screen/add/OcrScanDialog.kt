@@ -116,7 +116,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -163,6 +162,7 @@ import com.llpop.koil.ui.screen.EditField
 import com.llpop.koil.ui.theme.KOiLColors
 import com.llpop.koil.ui.theme.KOiLLineHeight
 import com.llpop.koil.ui.theme.KOiLType
+import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -678,9 +678,13 @@ fun OcrScanDialog(
         if (phase is OcrPhase.Camera) onDismiss() else dismissResultToCamera()
     }
 
+    // The camera field follows the page background of the rest of the app in both themes. Painting it black
+    // regardless of the theme broke the theme's own semantics, and every control that takes its colour from
+    // the theme (the back chevron, the mode pill, the two round capsules) then had to fight that black.
+    val fieldColor = MiuixTheme.colorScheme.surface
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Black,
+        containerColor = fieldColor,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = {},
         popupHost = { MiuixPopupUtils.MiuixPopupHost() },
@@ -688,7 +692,7 @@ fun OcrScanDialog(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(fieldColor),
         ) {
             val wideCameraLayout = maxWidth >= OcrWideBreakpoint
             val compactHeightLayout = maxHeight < OcrCompactHeightBreakpoint
@@ -1509,7 +1513,7 @@ private fun CameraControls(
             Spacer(Modifier.height(16.dp))
             Text(
                 text = appStringResource(R.string.koil_ocr_camera_denied),
-                color = Color.White,
+                color = MiuixTheme.colorScheme.onSurface,
                 fontSize = KOiLType.BodySmall,
             )
             Spacer(Modifier.height(12.dp))
@@ -1666,7 +1670,11 @@ private fun AlbumControl(
                 size = 28.dp,
                 strokeWidth = 3.dp,
                 colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = Color.White,
+                    foregroundColor = if (LocalKOiLDarkTheme.current) {
+                        Color.White
+                    } else {
+                        MiuixTheme.colorScheme.onSurface
+                    },
                     backgroundColor = Color.Transparent,
                 ),
             )
@@ -1698,6 +1706,29 @@ private fun ShutterControl(
     ringWidth: Dp,
     onCapture: () -> Unit,
 ) {
+    // Dark keeps the classic white disc on a white ring. Light tints both from onSurface instead, so the
+    // shutter sits in the same tonal family as the album and torch buttons and nothing reads as a bright
+    // white hole punched into the page: 8% disc (lands on #E6E6E6 over the light surface) with a 15% ring.
+    val isDark = LocalKOiLDarkTheme.current
+    val shutterRingColor = if (isDark) {
+        Color.White
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+    }
+    // The spinner replaces the ring, so it cannot share the ring's 15%: an arc that faint is unreadable.
+    val shutterSpinnerColor = if (isDark) Color.White else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    // The busy disc has to stay a step darker than the idle disc, otherwise the tinted idle disc swallows the
+    // dimming cue and the shutter looks unchanged while the camera is working.
+    val shutterDiscColor = if (isDark) {
+        Color.White
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    }
+    val shutterBusyDiscColor = if (isDark) {
+        Color(0xFFE5E5EA)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    }
     Box(
         modifier = Modifier.size(shutterSize),
         contentAlignment = Alignment.Center,
@@ -1709,7 +1740,7 @@ private fun ShutterControl(
                 size = shutterSize,
                 strokeWidth = OcrShutterRingWidth,
                 colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = Color.White,
+                    foregroundColor = shutterSpinnerColor,
                     backgroundColor = Color.Transparent,
                 ),
             )
@@ -1719,14 +1750,14 @@ private fun ShutterControl(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val ringPx = ringWidth.toPx()
                 drawCircle(
-                    color = Color.White,
+                    color = shutterRingColor,
                     radius = size.minDimension / 2f - ringPx / 2f,
                     style = Stroke(width = ringPx),
                 )
             }
         }
         Canvas(modifier = Modifier.size(shutterInnerSize)) {
-            drawCircle(color = if (cameraBusy) Color(0xFFE5E5EA) else Color.White)
+            drawCircle(color = if (cameraBusy) shutterBusyDiscColor else shutterDiscColor)
         }
         // The clip lives on this transparent layer only: clipping the drawing itself cut the ring's
         // anti-aliased edge square, which is what read as stair-stepping on a black surround.
@@ -1770,9 +1801,6 @@ private fun TorchControl(
     }
 }
 
-
-private val OcrFieldBackground = Color(0x17FFFFFF)
-private val OcrControlBorder = Color(0x14FFFFFF)
 
 @Composable
 private fun OcrInfoHint(text: String) {
@@ -2231,22 +2259,25 @@ private fun CandidateChip(
     /** A disabled chip stays on screen so the option is discoverable, but cannot be toggled. */
     enabled: Boolean = true,
 ) {
+    // The chips sit on the sheet, so their text and hairlines follow the theme: white on the light sheet is
+    // what made an unselected candidate read as an empty capsule.
+    val onSurface = MiuixTheme.colorScheme.onSurface
     // Selected chips stay secondary: a tinted capsule with primary content, so they never compete
     // with the solid primary action at the bottom of the panel (Miuix secondary emphasis).
     val contentColor = when {
-        !enabled -> Color.White.copy(alpha = 0.38f)
+        !enabled -> onSurface.copy(alpha = 0.38f)
         selected -> KOiLColors.Primary
-        else -> Color.White
+        else -> onSurface
     }
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(
-                if (selected) KOiLColors.Primary.copy(alpha = 0.20f) else OcrFieldBackground,
+                if (selected) KOiLColors.Primary.copy(alpha = 0.20f) else onSurface.copy(alpha = 0.09f),
             )
             .border(
                 width = 1.dp,
-                color = if (selected) KOiLColors.Primary.copy(alpha = 0.45f) else OcrControlBorder,
+                color = if (selected) KOiLColors.Primary.copy(alpha = 0.45f) else onSurface.copy(alpha = 0.08f),
                 shape = CircleShape,
             )
             .combinedClickable(
@@ -2269,8 +2300,8 @@ private fun CandidateChip(
         // on), so an unchecked chip never shows a blank leading gutter.
         if (withCheckbox) {
             Checkbox(
-                state = if (selected) ToggleableState.On else ToggleableState.Off,
-                onClick = onClick,
+                checked = selected,
+                onCheckedChange = { onClick() },
             )
         }
         Text(
@@ -2284,14 +2315,15 @@ private fun CandidateChip(
 
 @Composable
 private fun CircleTextButton(text: String, onClick: () -> Unit) {
+    val onSurface = MiuixTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(Color(0x66FFFFFF))
+            .background(onSurface.copy(alpha = if (LocalKOiLDarkTheme.current) 0.40f else 0.08f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Text(text = text, color = Color.White, fontSize = KOiLType.BodySmall)
+        Text(text = text, color = onSurface, fontSize = KOiLType.BodySmall)
     }
 }
 
