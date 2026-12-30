@@ -99,7 +99,7 @@ Fuel prices, adjustment windows and crude estimates are for reference only and a
 | Layer | Choice |
 |---|---|
 | Language | Kotlin 2.5.0 |
-| UI | Jetpack Compose 1.13.1 + Miuix 0.9.5-rc07 |
+| UI | Jetpack Compose 1.13.1 + Miuix 0.9.5-rc08 |
 | Architecture | single-module MVVM + Repository, Koin 4.2.2 |
 | Local storage | Room 2.8.5 + DataStore |
 | Network | Ktor 3.6.2 |

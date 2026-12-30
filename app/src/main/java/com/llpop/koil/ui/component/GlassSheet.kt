@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -394,7 +394,7 @@ private fun SheetCloseAction(
         modifier = Modifier.padding(start = 12.dp),
     ) {
         Icon(
-            imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
+            imageVector = remember { MiuixIcons.Symbol.Close.toImageVector() },
             // Icon-only button: TalkBack needs semantics, otherwise it only says "button"
             contentDescription = stringResource(R.string.koil_common_close),
             tint = MiuixTheme.colorScheme.onSurface,

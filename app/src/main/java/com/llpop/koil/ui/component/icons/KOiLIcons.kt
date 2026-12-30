@@ -6,37 +6,28 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.BackupData
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.CollapseList
 import top.yukonga.miuix.kmp.icon.symbol.Calculator
-import top.yukonga.miuix.kmp.icon.symbol.Camera1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.CurrencyConversion
 import top.yukonga.miuix.kmp.icon.symbol.HandwritingCalculator
 import top.yukonga.miuix.kmp.icon.symbol.PersonalIncomeTaxCalculator
 import top.yukonga.miuix.kmp.icon.symbol.Data
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.Date
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Error1
-import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.icon.symbol.Flashlight
 import top.yukonga.miuix.kmp.icon.symbol.Forward
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Import
-import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Location
 import top.yukonga.miuix.kmp.icon.symbol.MoveFile
-import top.yukonga.miuix.kmp.icon.symbol.NextSetCircleBottom
-import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
@@ -57,15 +48,14 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
  *
  * Business icons prefer the official ones: amount due CurrencyConversion, paid / total paid PersonalIncomeTaxCalculator,
  * cost per kilometre HandwritingCalculator, average oil price Calculator, mileage SpeedConversion;
- * only "grade", "fuel volume" and "water volume" truly have no counterpart among rc03's 581 symbols (the whole
+ * only "grade", "fuel volume" and "water volume" truly have no counterpart among the library's 919 symbols (the whole
  * library has none of water / drop / oil / fuel / pump / octane), so finished Material Icons path data is inlined
  * (Apache-2.0, 24dp grid): a filled dispenser for fuel, a filled droplet for water and an outlined barrel for grade.
  */
 object KOiLIcons {
 
-    // ---- Official symbols (24dp grid, taken straight from miuix 0.9.5-rc03) ----
-    val Info: ImageVector by lazy { MiuixIcons.Symbol.Info.toImageVector() }
-    val Warning: ImageVector by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
+    // ---- Official symbols (24dp grid, taken straight from miuix 0.9.5-rc08) ----
+    val Warning: ImageVector by lazy { MiuixIcons.Symbol.ErrorBold.toImageVector() }
     /** Incident report: the official shield-with-exclamation Report, used only for "a problem was found" results (the data page's anomaly card). */
     val Report: ImageVector by lazy { MiuixIcons.Symbol.Report.toImageVector() }
     val Refresh: ImageVector by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
@@ -74,8 +64,6 @@ object KOiLIcons {
     val Upload: ImageVector by lazy { MiuixIcons.Symbol.UploadCloud.toImageVector() }
     val Edit: ImageVector by lazy { MiuixIcons.Symbol.Edit.toImageVector() }
     val Delete: ImageVector by lazy { MiuixIcons.Symbol.Delete.toImageVector() }
-    val Add: ImageVector by lazy { MiuixIcons.Symbol.Add.toImageVector() }
-    val Check: ImageVector by lazy { MiuixIcons.Symbol.Ok.toImageVector() }
     val Location: ImageVector by lazy { MiuixIcons.Symbol.Location.toImageVector() }
     val Date: ImageVector by lazy { MiuixIcons.Symbol.Date.toImageVector() }
     val Schedule: ImageVector by lazy { MiuixIcons.Symbol.Schedule.toImageVector() }
@@ -83,32 +71,18 @@ object KOiLIcons {
     val Data: ImageVector by lazy { MiuixIcons.Symbol.Data.toImageVector() }
     val Show: ImageVector by lazy { MiuixIcons.Symbol.Show.toImageVector() }
     val Hide: ImageVector by lazy { MiuixIcons.Symbol.Hide.toImageVector() }
-    val ExpandLess: ImageVector by lazy { MiuixIcons.Symbol.ExpandLess.toImageVector() }
-    val ExpandMore: ImageVector by lazy { MiuixIcons.Symbol.ExpandMore1.toImageVector() }
     val ChevronBack: ImageVector by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward: ImageVector by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }
-    /**
-     * The official "next" NextSetCircleBottom: used by the oil-price library's "details" — a single arrow in a circle to the next page.
-     * A hand-drawn polyline and a rotated CollapseList were both tried before and neither beat this official one:
-     * it carries its own 16dp side padding, so the stroke weight and footprint match the management chevron naturally when side by side.
-     */
-    val NextSetCircleBottom: ImageVector by lazy { MiuixIcons.Symbol.NextSetCircleBottom.toImageVector() }
-
     /**
      * The official ListView (three dots + three lines): used only at the left of the data page's "fuelling records" card —
      * that card heads the monthly index group below, and a list glyph says "a list follows" without implying a direction.
      */
     val ListView: ImageVector by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
 
-    /** The official single-chevron CollapseList: used by "manage / collapse" in data and sync; up when expanded, 180° down when collapsed. */
-    val CollapseList: ImageVector by lazy { MiuixIcons.Symbol.CollapseList.toImageVector() }
-
     /** The official upward chevron PageUp: used to return to the top on the data page; the dropdown marker goes through miuix's DropdownArrowEndAction. */
     val PageUp: ImageVector by lazy { MiuixIcons.Symbol.PageUp.toImageVector() }
     val Import: ImageVector by lazy { MiuixIcons.Symbol.Import.toImageVector() }
     val Scan: ImageVector by lazy { MiuixIcons.Symbol.Scan.toImageVector() }
-    val Camera: ImageVector by lazy { MiuixIcons.Symbol.Camera1.toImageVector() }
-    val Close: ImageVector by lazy { MiuixIcons.Symbol.Close1.toImageVector() }
     val Photos: ImageVector by lazy { MiuixIcons.Symbol.Photos.toImageVector() }
     val Flashlight: ImageVector by lazy { MiuixIcons.Symbol.Flashlight.toImageVector() }
     val Backup: ImageVector by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
@@ -133,13 +107,13 @@ object KOiLIcons {
 
     /**
      * Grade (92/95/98): an outlined barrel (frame outline + a drop of oil inside, Material Icons `oil_barrel` outlined,
-     * Apache-2.0). None of miuix's 581 symbols speaks of barrels or grades, so external finished path data is inlined.
+     * Apache-2.0). None of the library's 919 symbols speaks of barrels or grades, so external finished path data is inlined.
      */
     val OilBarrel: ImageVector by lazy { materialFilled("KOiL.OilBarrel", OIL_BARREL_PATH) }
 
     /**
      * Water volume: a filled droplet (Material Icons `water_drop`, Apache-2.0).
-     * None of miuix's 581 symbols has any droplet / liquid / fuel glyph, so external finished path data is borrowed and
+     * None of the library's 919 symbols has any droplet / liquid / fuel glyph, so external finished path data is borrowed and
      * inlined here rather than pulling in the material-icons dependency.
      */
     val WaterDrop: ImageVector by lazy { materialFilled("KOiL.WaterDrop", WATER_DROP_PATH) }

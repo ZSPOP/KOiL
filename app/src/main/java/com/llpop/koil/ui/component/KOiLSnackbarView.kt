@@ -35,7 +35,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SnackbarData
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
@@ -167,7 +167,7 @@ fun KOiLSnackbarView(
                 // rendered; a future action button belongs here, before the icon, and must be added together with its caller.
                 if (visuals.withDismissAction) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1, defaultSize = 24.dp),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close, defaultSize = 24.dp),
                         contentDescription = "Dismiss",
                         tint = scheme.onSurfaceContainerVariant,
                         modifier = Modifier
