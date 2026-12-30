@@ -41,7 +41,7 @@
     <string name="koil_home_forecast_title">調價預測</string>
     <string name="koil_home_forecast_head_up">預計上調 %1$s 元/噸</string>
     <string name="koil_home_forecast_head_down">預計下調 %1$s 元/噸</string>
-    <string name="koil_home_forecast_head_stranded">預計擱淺</string>
+    <string name="koil_home_forecast_head_stranded">預計不調整</string>
     <string name="koil_home_forecast_head_single">單日參考</string>
     <string name="koil_home_forecast_unit_liter">元/升</string>
     <string name="koil_home_forecast_unit_ton">元/噸</string>
@@ -50,7 +50,6 @@
     <string name="koil_home_forecast_trading_days_label">統計交易日</string>
     <string name="koil_home_forecast_release_label">EIA 發布日</string>
     <string name="koil_home_forecast_data_date_label">資料截止至</string>
-    <string name="koil_home_forecast_stranded_threshold">未達調價閾值</string>
     <string name="koil_home_forecast_source_label">資料來源</string>
     <string name="koil_home_forecast_source_tencent">騰訊行情</string>
     <string name="koil_home_forecast_eia_status_label">EIA 機制</string>
@@ -156,6 +155,7 @@
     <string name="koil_rec_grade_pill">%1$s# · %2$sL</string>
     <string name="koil_rec_unit_price_actual">實付單價 ¥%1$s/L</string>
     <string name="koil_rec_unit_price_station">油站單價 ¥%1$s/L</string>
+    <string name="koil_rec_unit_price_station_province">%1$s · 油站單價 ¥%2$s/L</string>
     <string name="koil_rec_pending_settle">未加滿 · 待下次加滿後結算（已累計 %1$d 次 / %2$s L / %3$s 元）</string>
     <string name="koil_rec_pending_merged">未加滿 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km）</string>
     <string name="koil_rec_pending_merged_short">未加滿 · 已併入 %1$s 的滿箱結算（該段 %2$s L/100km，短途參考）</string>

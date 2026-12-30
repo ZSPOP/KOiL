@@ -136,10 +136,6 @@ internal fun PriceForecastCard(uiState: AddUiState) {
         val heroAmount = heroValue
         val showDirectionArrow = !stranded
         val arrowPointsUp = forecast > 0.0
-        val heroNote = when {
-            stranded -> stringResource(R.string.koil_home_forecast_stranded_threshold)
-            else -> null
-        }
         val headline = when {
             stranded -> stringResource(R.string.koil_home_forecast_head_stranded)
             singleDay -> stringResource(R.string.koil_home_forecast_head_single)
@@ -177,7 +173,6 @@ internal fun PriceForecastCard(uiState: AddUiState) {
                 headline = headline,
                 amount = heroAmount,
                 unit = heroUnit,
-                note = heroNote,
                 tone = tone,
                 showArrow = showDirectionArrow,
                 arrowPointsUp = arrowPointsUp,
@@ -270,7 +265,6 @@ private fun ForecastHeroCell(
     headline: String,
     amount: String,
     unit: String,
-    note: String?,
     tone: androidx.compose.ui.graphics.Color,
     showArrow: Boolean,
     arrowPointsUp: Boolean,
@@ -293,34 +287,13 @@ private fun ForecastHeroCell(
             overflow = TextOverflow.Ellipsis,
         )
 
-        if (note != null) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                ForecastAmountRow(amount, unit, tone, showArrow, arrowPointsUp)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = note,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                ForecastAmountRow(amount, unit, tone, showArrow, arrowPointsUp)
-            }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ForecastAmountRow(amount, unit, tone, showArrow, arrowPointsUp)
         }
 
         ForecastBottomLineSlot {
