@@ -31,6 +31,11 @@ data class ReceiptOcrResult(
     val grade: OcrField<String>?,
     val receiptDate: OcrField<String>?,
     val rawText: String,
+    /**
+     * What the fuel itself cost, taken from the fuel row instead of a paid amount that also covers
+     * shop goods. Null when the ticket prints no fuel row.
+     */
+    val fuelCost: OcrField<Double>? = null,
 ) {
     val bestAmount: ReceiptAmountCandidate?
         get() = amountCandidates

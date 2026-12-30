@@ -835,6 +835,10 @@
     <string name="koil_ocr_grade">油号</string>
     <string name="koil_ocr_use_grade">同时填入 %1$s</string>
     <string name="koil_ocr_candidates">候选值</string>
+    <string name="koil_ocr_use_grade_unread">同时填入油号</string>
+    <string name="koil_ocr_grade_missing_hint">这张小票没读到油号，可在录入时选择。</string>
+    <string name="koil_ocr_source_line">原文行：%1$s</string>
+    <string name="koil_ocr_odometer_low_confidence">未预填：读数不够确定，请从下方候选值中选择。</string>
     <string name="koil_ocr_kind_final">最终支付</string>
     <string name="koil_ocr_kind_discounted">折后应收</string>
     <string name="koil_ocr_kind_gross">订单原价</string>

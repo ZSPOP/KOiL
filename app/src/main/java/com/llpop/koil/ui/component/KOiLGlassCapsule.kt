@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
@@ -54,10 +55,15 @@ fun KOiLGlassCapsule(
     surfaceAlpha: Float = 1f,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    /**
+     * Corner radius of the capsule. The default is the app-wide [CardCornerRadius]; pass half the height to
+     * get a round capsule (an icon-only one), which keeps this one component instead of a second lookalike.
+     */
+    cornerRadius: Dp = CardCornerRadius,
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val capsuleShape = remember { GlassShape(CardCornerRadius) }
+    val capsuleShape = remember(cornerRadius) { GlassShape(cornerRadius) }
     val isDark = LocalKOiLDarkTheme.current
     val scheme = MiuixTheme.colorScheme
     // Background and edge both go through the app's only primitive (the same sampling parameters and edge as grouped cards).
