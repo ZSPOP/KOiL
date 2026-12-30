@@ -56,10 +56,10 @@ android {
             ?: System.getenv("KOIL_CI_RUN_NUMBER")?.toIntOrNull() ?: 1
         // Tagged release versions are aligned with the Git tag and advanced with scripts/bump_version.py.
         // The untagged seed stays at 0.0.0; release metadata is updated in the release PR.
-        versionName = "1.1.3"
+        versionName = "1.1.4"
 
         // Updated with release metadata. Release CI compares it with the tagged commit date; it is not build time.
-        buildConfigField("String", "KOIL_RELEASE_DATE", "\"2026-12-30\"")
+        buildConfigField("String", "KOIL_RELEASE_DATE", "\"2026-12-31\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
