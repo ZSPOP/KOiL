@@ -47,13 +47,26 @@ object OdometerParser {
         "\u5b9e\u4ed8",
         "\u5e94\u6536",
         "\u5546\u54c1",
+        // Service intervals share the "kg/km" style wording of a mileage row but are not mileage.
+        "\u4fdd\u517b\u95f4\u9694",
+        "\u4fdd\u517b\u5468\u671f",
+        "\u4fdd\u517b\u91cc\u7a0b",
+        "\u4e0b\u6b21\u4fdd\u517b",
+        "\u4fdd\u517b",
+        "\u4fdd\u990a\u9593\u9694",
+        "\u4fdd\u990a",
+        "\u673a\u6cb9",
+        "\u6a5f\u6cb9",
     )
     private val dateTime = Regex(
         "(20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2})|(\\d{1,2}:\\d{2}(?::\\d{2})?)"
     )
     private val number = Regex("\\d{1,7}(?:\\.\\d)?")
     private val mileageUnit = Regex("(?:km|\\u516c\\u91cc)", RegexOption.IGNORE_CASE)
-    private val consumptionUnit = Regex("L\\s*/\\s*100", RegexOption.IGNORE_CASE)
+    private val consumptionUnit = Regex(
+        "(?:L\\s*[/\\uFF0F]\\s*1[0O]{1,2})|(?:\\u767e\\u516c\\u91cc)",
+        RegexOption.IGNORE_CASE,
+    )
     private val speedUnit = Regex("KM\\s*/\\s*H", RegexOption.IGNORE_CASE)
 
     fun parse(rawText: String, previousMileage: Double? = null): OdometerOcrResult {
@@ -74,14 +87,21 @@ object OdometerParser {
             }
 
             val inherited = lineKind == OdometerKind.UNKNOWN
-            val kind = if (inherited && carriedKind != null) carriedKind!! else lineKind
+            val kind = if (inherited) carriedKind ?: lineKind else lineKind
             if (inherited) carriedKind = null
 
             if (!isMileageLine(line, kind)) return@forEach
 
-            numbers.forEach { value ->
+            val readings = if (kind == OdometerKind.TOTAL || kind == OdometerKind.TRIP) {
+                tightenLabelledRow(numbers)
+            } else {
+                numbers
+            }
+
+            readings.forEach { value ->
                 if (value !in 1.0..9_999_999.9) return@forEach
-                val confidence = score(line, value, kind, previousMileage)
+                val confidence = (score(line, value, kind, previousMileage) + joinedBonus(numbers, value))
+                    .coerceIn(0.05f, 0.98f)
                 val candidate = OdometerCandidate(
                     mileage = value,
                     kind = kind,
@@ -95,7 +115,15 @@ object OdometerParser {
             }
         }
 
-        val sorted = candidates.values.sortedWith(
+        // A trip reading is only a fallback: once the total is on the screen, a small trip value
+        // can never be the odometer and would invite a record that looks like a meter rollback.
+        val hasTotal = candidates.values.any { it.kind == OdometerKind.TOTAL }
+        val pool = if (hasTotal) {
+            candidates.values.filter { it.kind == OdometerKind.TOTAL }
+        } else {
+            candidates.values
+        }
+        val sorted = pool.sortedWith(
             compareByDescending<OdometerCandidate> { it.kind == OdometerKind.TOTAL }
                 .thenByDescending { it.confidence }
                 .thenByDescending { it.mileage }
@@ -110,7 +138,7 @@ object OdometerParser {
 
         val upper = line.uppercase()
         val hasTotal = totalLabels.any { label ->
-            if (label.first().isLetter()) upper.contains(label) else line.contains(label)
+            if (label.first().isLetter()) containsLatinLabel(upper, label) else line.contains(label)
         }
         if (hasTotal) return OdometerKind.TOTAL
 
@@ -118,9 +146,33 @@ object OdometerParser {
         if (hasExcluded) return OdometerKind.EXCLUDED
 
         val hasTrip = tripLabels.any { label ->
-            if (label.first().isLetter()) upper.contains(label) else line.contains(label)
+            if (label.first().isLetter()) containsLatinLabel(upper, label) else line.contains(label)
         }
         return if (hasTrip) OdometerKind.TRIP else OdometerKind.UNKNOWN
+    }
+
+    /**
+     * Dot-matrix clusters render ODO as 0D0 and TRIP as TR1P, so Latin labels are matched with the
+     * digit/letter look-alikes that OCR tends to confuse. Numbers are unaffected because this only
+     * widens the label patterns.
+     */
+    private fun containsLatinLabel(upper: String, label: String): Boolean =
+        latinLabelRegex(label).containsMatchIn(upper)
+
+    private fun latinLabelRegex(label: String): Regex {
+        val body = label.map { char ->
+            when (char) {
+                'O' -> "[O0Q]"
+                'D' -> "[D0]"
+                'I' -> "[I1L]"
+                'S' -> "[S5]"
+                'B' -> "[B8]"
+                'Z' -> "[Z2]"
+                'G' -> "[G6]"
+                else -> Regex.escape(char.toString())
+            }
+        }.joinToString("")
+        return Regex(body)
     }
 
     /**
@@ -144,6 +196,49 @@ object OdometerParser {
             }
             .distinct()
     }
+
+    /**
+     * A dot-matrix cluster prints the odometer in two groups ("0682" and "14") because of the wide
+     * gap inside the number, and the dial's tick marks often land in the same printed row. Inside a
+     * labelled row the mileage is the longest digit run, so the groups are joined first and the
+     * shorter numbers on that row are dropped instead of every one of them becoming a candidate.
+     */
+    private fun tightenLabelledRow(numbers: List<Double>): List<Double> {
+        var readings = numbers
+        joinedSplitGroups(numbers)?.let { readings = readings + it }
+        val longest = readings.maxOfOrNull { integerDigits(it) } ?: return readings
+        return readings.filter { integerDigits(it) == longest }
+    }
+
+    /**
+     * Joins the digit groups a wide gap split, only when the result can really be an odometer. The
+     * join is built forward from each group and stops at six digits, so a dial tick printed after
+     * the odometer cannot inflate the number; the longest join wins and ties keep the leftmost one.
+     */
+    private fun joinedSplitGroups(numbers: List<Double>): Double? {
+        val groups = numbers.filter { it % 1.0 == 0.0 && integerDigits(it) >= 2 }
+        if (groups.size < 2) return null
+        var best: Double? = null
+        var bestDigits = 0
+        for (start in groups.indices) {
+            val builder = StringBuilder()
+            for (index in start until groups.size) {
+                builder.append(groups[index].toLong().toString())
+                val digits = builder.length
+                if (digits > 6) break
+                if (digits >= 4 && digits > bestDigits) {
+                    bestDigits = digits
+                    best = builder.toString().toDoubleOrNull()
+                }
+            }
+        }
+        return best
+    }
+
+    private fun joinedBonus(numbers: List<Double>, value: Double): Float =
+        if (joinedSplitGroups(numbers) == value) 0.06f else 0f
+
+    private fun integerDigits(value: Double): Int = value.toLong().toString().trimStart('-').length
 
     private fun score(
         line: String,

@@ -31,12 +31,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Paint as ComposePaint
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -44,18 +48,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.TorchState
 import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
@@ -71,6 +80,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -93,16 +103,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Shadow
@@ -121,12 +129,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.llpop.koil.R
 import com.llpop.koil.data.ocr.OcrBackfillDraft
 import com.llpop.koil.data.ocr.OcrReceiptDateKind
 import com.llpop.koil.data.ocr.OcrDocumentClassifier
+import com.llpop.koil.data.ocr.OcrLineBox
+import com.llpop.koil.data.ocr.OcrRetryPolicy
+import com.llpop.koil.data.ocr.OcrTextLayout
 import com.llpop.koil.data.ocr.OdometerCandidate
 import com.llpop.koil.data.ocr.OdometerParser
 import com.llpop.koil.data.ocr.classifyReceiptDate
@@ -137,9 +149,13 @@ import com.llpop.koil.ui.component.AdaptiveTopAppBar
 import com.llpop.koil.ui.component.BackNavigationIcon
 import com.llpop.koil.ui.component.KOiLFormSheet
 import com.llpop.koil.ui.component.KOiLGlassDialog
+import com.llpop.koil.ui.component.KOiLGlassCapsule
+import com.llpop.koil.ui.component.KOiLSegmentedTabRow
 import com.llpop.koil.ui.component.LocalAppLocale
 import com.llpop.koil.ui.component.LocalOnGlassSurface
 import com.llpop.koil.ui.component.LocalPageBackdrop
+import com.llpop.koil.ui.component.LocalWallpaperBackdrop
+import com.llpop.koil.ui.component.LocalTopAppBarBackdrop
 import com.llpop.koil.ui.component.appPageHorizontalInsets
 import com.llpop.koil.ui.component.appStringResource
 import com.llpop.koil.ui.component.icons.KOiLIcons
@@ -157,13 +173,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.time.LocalDate
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -175,45 +195,145 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 
 private const val OCR_TAG = "KOiL-OCR"
 
-/** Long edge cap for bitmaps kept for display and OCR, both from the camera and from the album. */
-private const val OCR_MAX_IMAGE_DIMENSION = 2048
+/**
+ * Long edge cap for the bitmap handed to the recognizer, both from the camera and from the album.
+ *
+ * The preview now covers exactly the captured window, so every pixel in the still is part of what the
+ * user framed; rescaling it down throws away text height the recognizer would otherwise get for free.
+ * The cap is therefore only a guard against absurd captures rather than a working resolution: a 12 MP
+ * still lands at its native size, and only a far larger source is touched.
+ */
+private const val OCR_MAX_IMAGE_DIMENSION = 4096
+
+/**
+ * Long edge of the copy kept for the confirm sheet and for the glass sampling layer.
+ *
+ * The recognizer bitmap is no longer shrunk for recognition, and keeping the full size for display as
+ * well would hold a 48 MB texture on screen. The sheet is a few hundred dp wide, so the small copy is
+ * indistinguishable there and keeps the sampling layer cheap.
+ */
+private const val OCR_DISPLAY_MAX_DIMENSION = 1600
 
 private const val PREVIEW_LAYOUT_TIMEOUT_MS = 1500L
+
+/**
+ * CameraX only requests a focus pass; the camera HAL decides how fast it converges. The request is
+ * therefore self-expiring: once it lapses, the camera falls back to its own continuous autofocus
+ * instead of staying parked on a stale point when the user moves the phone.
+ */
+private const val FOCUS_AUTO_CANCEL_SECONDS = 3L
+
+/**
+ * A weak read is offered as choices instead of being written into the field: prefilling a wrong
+ * mileage is worse than leaving the field empty, because a wrong default is easy to accept unseen.
+ */
+private const val ODOMETER_PREFILL_CONFIDENCE = 0.75f
 
 private val OcrWideBreakpoint = 600.dp
 private val OcrCompactHeightBreakpoint = 520.dp
 private val OcrWideContentMaxWidth = 560.dp
-private const val OcrGuideAspectRatio = 2.35f
 
 /**
- * Gap between the capture controls and the screen edge: the bottom gap of the portrait bar, reused
- * as the trailing gap of the landscape column so both orientations keep the same visual margin.
+ * Aspect ratio (width / height) of the camera stream, and therefore of the guide window and of the
+ * still that reaches the recogniser. Locked on both streams, never cropped, so the preview can be
+ * trusted as a preview of the photo.
+ */
+private const val OcrCaptureAspectRatio = 4f / 3f
+
+
+/**
+ * Gap between the guide window and the screen edge in portrait: the window starts this far below the
+ * top, and the same value becomes its start gap once the layout is rotated into landscape.
  */
 private val OcrCaptureEdgeInset = 34.dp
+
+/**
+ * Start gap of the guide window in the landscape side layout: the portrait top gap rotated 90 degrees
+ * (474px on the reference device), so the window sits exactly where the portrait one does.
+ */
+private val OcrGuideSideStartInset = 135.4.dp
+
+/**
+ * Bottom gap of the portrait capture bar, measured against the system camera on the same device: it
+ * leaves 58dp under the shutter row (plus the gesture inset), which puts both the mode row and the
+ * shutter row on the lines the camera app uses. [OcrCaptureEdgeInset] stays the landscape trailing
+ * margin, where the reference is the same 34dp the bar used to have.
+ */
+private val OcrCaptureBottomInset = 62.dp
+
+/** Gap between the mode row and the shutter row, on the camera app's line. */
+private val OcrModeRowGap = 16.1.dp
 
 /** Width of the landscape control column: the shutter itself, plus a hair of breathing room. */
 private val OcrSideControlColumnWidth = 82.dp
 
-/** Half of the back icon glyph, used to line the torch up with the icon's top edge. */
-private val OcrBackIconRadius = 14.dp
+/** Icon size inside the two round capsules; padding plus this decides their diameter. */
+private val OcrCircleButtonIconSize = 28.dp
 
-/** Share of the available height the landscape guide frame may take, leaving the mode pill room. */
-private const val OcrCompactGuideHeightFraction = 0.82f
+/** Padding inside the two round capsules: 28dp icon + 10dp a side = 48dp, the size the bar is measured for. */
+private val OcrCircleButtonPadding = 10.dp
 
-/** Vertical shift of the landscape frame + pill group; negative nudges the group up. */
-private val OcrCompactGuideOffsetY = (-4).dp
+/**
+ * Stroke of the shutter's outer ring, shared by the portrait row and the landscape column so the
+ * shutter looks the same in both orientations.
+ */
+private val OcrShutterRingWidth = 3.1.dp
 
 /** Breathing room between the landscape guide frame and the mode pill under it. */
 private val OcrCompactPillGap = 24.dp
 
-/** Height of the landscape mode pill: 4dp shell padding + 7dp segment padding + 13sp text, both sides. */
-private val OcrCompactPillHeight = 40.dp
+/**
+ * How far below the middle of the free area the guide window sits in portrait. Measured against the
+ * system camera on the same device: it anchors its 3:4 window about 13dp lower, and the eye reads our
+ * centred window as sitting high. Landscape keeps its own geometry, so the bias applies to portrait only.
+ */
+private val OcrGuideVerticalBias = 14.1.dp
+
+/** Horizontal inset of the sweep band: deliberately inside the frame, so it never reads as a frame edge. */
+private val OcrScanBandInset = 48.dp
+
+/** Inset of the corner marks: the same in every orientation, so the frame reads identical portrait and landscape. */
+private val OcrGuideCornerInset = 28.dp
+
+
+/** Travel time of one scan-line pass: slow enough to read as a sweep, fast enough to not look stalled. */
+private const val OCR_SCAN_LINE_PERIOD_MS = 2400
 
 /**
- * Outside-frame scrim. The capture covers the whole preview, so the dimming is only a backdrop that
- * makes the white frame readable on bright scenes — 20% keeps it from implying "only inside counts".
+ * Thickness of the sweep's bright core: a hairline, so it reads as a scanner beam and not a band.
  */
-private val OcrGuideScrimColor = Color(0x33000000)
+private val OcrScanCoreThickness = 1.dp
+
+/** Soft halo around the core: light spilling off the beam, so the hairline is not a ruled edge. */
+private val OcrScanGlowThickness = 7.dp
+
+/** Length of the fading tail that trails behind the beam. */
+private val OcrScanTrailHeight = 44.dp
+
+/** Opacity of the core line where it is brightest; both ends fade out horizontally. */
+private const val OCR_SCAN_CORE_ALPHA = 0.55f
+
+/** Opacity of the halo where it is brightest. */
+private const val OCR_SCAN_GLOW_ALPHA = 0.14f
+
+/** Opacity of the tail where it meets the core; it fades away from there. */
+private const val OCR_SCAN_TRAIL_ALPHA = 0.22f
+
+/** Fraction of the beam's length spent fading in at either end, so it never starts or stops on a hard cut. */
+private const val OCR_SCAN_END_FADE = 0.22f
+
+/**
+ * Side inset of the bottom control row. Measured against the system camera on the same device: the
+ * album button sits 138.4dp left of the shutter, so the row needs 43dp to land on the same spot.
+ */
+private val OcrControlsSideInset = 43.dp
+
+/**
+ * Width cap of the mode pill in portrait. The shared row is laid out full width on the records page,
+ * where it sits in a page-level column; here it is narrower than the shutter row by request, so the cap
+ * lives on this screen instead of changing the shared component.
+ */
+private val OcrModePillWidth = 250.dp
 
 internal fun prewarmOcrCameraProvider(context: Context) {
     runCatching { ProcessCameraProvider.getInstance(context) }
@@ -311,6 +431,22 @@ fun OcrScanDialog(
     var showAlbumBusy by remember { mutableStateOf(false) }
     var captureAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    /**
+     * The bitmap the recognizer saw, kept so switching the mode re-reads the same frame.
+     *
+     * It is separate from [previewBitmap] because that one is only the display copy: re-recognising a
+     * downscaled sheet copy would hand the second mode the resolution the first mode had already paid
+     * to avoid.
+     */
+    var recognitionBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    /**
+     * The display copy of the last frame the camera itself captured.
+     *
+     * The window shows this placeholder while the camera rebinds, and only this: an image picked from
+     * the album is not what the camera is about to show, so holding it there flashed the last picked
+     * picture in the finder every time the sheet was dismissed.
+     */
+    var retainedCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
     var cameraStreaming by remember { mutableStateOf(false) }
     var awaitCameraStream by remember { mutableStateOf(false) }
     var cameraControl by remember { mutableStateOf<CameraControl?>(null) }
@@ -374,8 +510,15 @@ fun OcrScanDialog(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    suspend fun recognizeBitmap(bitmap: Bitmap, rotationDegrees: Int = 0) {
-        previewBitmap = bitmap
+    suspend fun recognizeBitmap(bitmap: Bitmap, rotationDegrees: Int = 0, fromCamera: Boolean = false) {
+        // Display keeps a small copy; the recognizer gets the full one. Holding the capture itself as
+        // the sheet image would leave a 48 MB texture on screen for a preview a few hundred dp wide.
+        val display = bitmap.displayCopy(OCR_DISPLAY_MAX_DIMENSION)
+        previewBitmap = display
+        // Only a camera frame may stand in for the finder while the camera rebinds: an album pick is
+        // not what the camera is about to show.
+        retainedCameraFrame = if (fromCamera) display else null
+        recognitionBitmap = bitmap
         val result = try {
             withContext(Dispatchers.Default) {
                 processBitmap(
@@ -446,6 +589,8 @@ fun OcrScanDialog(
             scope.launch {
                 busySource = OcrBusySource.ALBUM
                 previewBitmap = null
+                recognitionBitmap = null
+                retainedCameraFrame = null
                 val bitmap = try {
                     withContext(Dispatchers.IO) { decodeOcrUri(context, uri) }
                 } catch (cancellation: CancellationException) {
@@ -465,24 +610,31 @@ fun OcrScanDialog(
         if (!retainLastFrame) {
             previewBitmap = null
         }
-        awaitCameraStream = retainLastFrame && previewBitmap != null
+        // The full-resolution frame is only needed while a mode switch may re-read it. Once the sheet
+        // is dismissed nothing can ask for it again, and a 12 MP ARGB bitmap is 48 MB held for nothing.
+        recognitionBitmap = null
+        // The finder is only held with a camera frame, never with an album pick.
+        awaitCameraStream = retainLastFrame && retainedCameraFrame != null
         phase = OcrPhase.Camera
     }
 
     fun dismissResultToCamera() {
         if (busySource != null || phase is OcrPhase.Camera) return
-        restartCamera(retainLastFrame = previewBitmap != null)
+        restartCamera(retainLastFrame = retainedCameraFrame != null)
     }
 
     fun continueCapture(targetMode: OcrMode) {
         mode = targetMode
         previewBitmap = null
+        recognitionBitmap = null
+        retainedCameraFrame = null
         restartCamera()
     }
 
     fun switchModeForCurrentImage(targetMode: OcrMode) {
         if (busySource != null) return
-        val bitmap = previewBitmap
+        // The mode switch re-reads the frame the recognizer already saw, not the display copy.
+        val bitmap = recognitionBitmap
         mode = targetMode
         if (bitmap == null) {
             continueCapture(targetMode)
@@ -552,35 +704,51 @@ fun OcrScanDialog(
                 )
             }
             val isCameraPhase = phase is OcrPhase.Camera
-            var guideFrameInRoot by remember { mutableStateOf(Rect.Zero) }
 
-            if (isCameraPhase && cameraGranted) {
-                CameraPreview(
-                    onReady = { action -> captureAction = action },
-                    onCameraReady = { camera, hasTorch ->
-                        cameraControl = camera.cameraControl
-                        torchAvailable = hasTorch
-                    },
-                    onTorchStateChanged = { enabled -> torchOn = enabled },
-                    onStreamStateChanged = { streaming ->
-                        cameraStreaming = streaming
-                        if (streaming) {
-                            awaitCameraStream = false
+            // The camera surface lives inside the guide band, not behind the whole screen: the
+            // PreviewView then has the same 4:3 geometry as the still, so what is framed is what
+            // is captured - no magnification, no cropped-away digits.
+            val cameraArea: @Composable BoxScope.() -> Unit = {
+                if (cameraGranted) {
+                    CameraPreview(
+                        onReady = { action -> captureAction = action },
+                        onCameraReady = { camera, hasTorch ->
+                            cameraControl = camera.cameraControl
+                            torchAvailable = hasTorch
+                        },
+                        onTorchStateChanged = { enabled -> torchOn = enabled },
+                        onStreamStateChanged = { streaming ->
+                            cameraStreaming = streaming
+                            if (streaming) {
+                                awaitCameraStream = false
+                            }
+                        },
+                        onCaptured = { bitmap ->
+                            scope.launch {
+                                recognizeBitmap(bitmap, fromCamera = true)
+                            }
+                        },
+                        onImageError = { error ->
+                            phase = decodeError(error)
+                        },
+                        onCameraError = { error ->
+                            phase = cameraError(error)
+                        },
+                    )
+                    if (awaitCameraStream && !cameraStreaming) {
+                        retainedCameraFrame?.let { bitmap ->
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
-                    },
-                    onCaptured = { bitmap ->
-                        scope.launch {
-                            recognizeBitmap(bitmap)
-                        }
-                    },
-                    onImageError = { error ->
-                        phase = decodeError(error)
-                    },
-                    onCameraError = { error ->
-                        phase = cameraError(error)
-                    },
-                )
-            } else if (!isCameraPhase) {
+                    }
+                }
+            }
+
+            if (!isCameraPhase) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -602,38 +770,15 @@ fun OcrScanDialog(
                 }
             }
 
-            if (isCameraPhase && awaitCameraStream && !cameraStreaming) {
-                previewBitmap?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-
-            if (isCameraPhase && cameraGranted) {
-                var scrimOrigin by remember { mutableStateOf(Offset.Zero) }
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onGloballyPositioned { scrimOrigin = it.positionInRoot() },
-                ) {
-                    val frame = guideFrameInRoot
-                    if (frame.width > 0f && frame.height > 0f) {
-                        val localFrame = frame.translate(-scrimOrigin.x, -scrimOrigin.y)
-                        val maskPath = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addRect(Rect(0f, 0f, size.width, size.height))
-                            addRect(localFrame)
-                        }
-                        drawPath(path = maskPath, color = OcrGuideScrimColor)
-                    }
-                }
-            }
-
             if (isCameraPhase) {
+                // The controls on this page are the app's own glass controls, so they keep the app's own
+                // sampling base: the wallpaper layer the rest of the app passes them. The camera frame is
+                // deliberately not used as a base - it is mostly black, and sampling it turns every one of
+                // these controls into an invisible black blob instead of the glass they are elsewhere.
+                // Same sampling base as the confirmed glass call sites (records range row, month detail
+                // actions): the wallpaper layer only. Never the page recording layer, which on this page is
+                // the camera surface itself and would sample as flat black.
+                val glassBackdrop: Backdrop? = LocalWallpaperBackdrop.current
                 val sideControlsLayout = compactHeightLayout && cameraGranted
                 val navigationInsets = WindowInsets.navigationBars.asPaddingValues()
                 val navigationBarThickness = if (sideControlsLayout) {
@@ -646,87 +791,82 @@ fun OcrScanDialog(
                 } else {
                     0.dp
                 }
-                val sideEdgeInset = OcrCaptureEdgeInset + navigationBarThickness
-                var backIconBounds by remember { mutableStateOf<Rect?>(null) }
-                val density = LocalDensity.current
-                // Torch sits on the same line as the back icon: its top edge follows the icon's top.
-                val torchTopInset = backIconBounds?.let { bounds ->
-                    with(density) {
-                        (bounds.center.y - OcrBackIconRadius.toPx()).coerceAtLeast(0f).toDp()
-                    }
-                } ?: OcrCaptureEdgeInset
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (sideControlsLayout) {
-                                    Modifier.padding(
-                                        end = OcrSideControlColumnWidth + sideEdgeInset,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                // The portrait bottom margin, reused as the trailing margin of the landscape column.
+                val sideTrailingInset = OcrCaptureBottomInset + navigationBarThickness
+                // The portrait side inset, reused as the gap above the torch: the column is the portrait
+                // row rotated, so the album's 43dp side margin becomes the same margin top and bottom.
+                val torchTopInset = OcrControlsSideInset
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    if (sideControlsLayout) {
+                        // The pill is one control floating over the window, so it is centred on the
+                        // window the same way the portrait pill is centred under the portrait window,
+                        // instead of being pinned to the screen edge and straddling the frame.
+                        val guideWindowWidth = maxHeight * OcrCaptureAspectRatio
+                        val pillStart = OcrGuideSideStartInset +
+                            ((guideWindowWidth - OcrModePillWidth) / 2).coerceAtLeast(0.dp)
+                        // Landscape is the portrait column rotated ninety degrees: the guide keeps the
+                        // captured 4:3 window, takes the whole height of the screen, and starts the
+                        // portrait top gap in from the left edge. The top bar and the mode pill float
+                        // over the window instead of taking height away from it, which is what keeps
+                        // the window identical to the captured frame in both orientations.
+                        CameraGuide(
+                            mode = mode,
+                            modifier = Modifier.fillMaxSize(),
+                            compactHeight = true,
+                            highlighted = capturing,
+                            preview = cameraArea,
+                            sideStartInset = OcrGuideSideStartInset,
+                        )
                         OcrTopBar(
                             onClose = onDismiss,
-                            onBackIconBounds = { bounds ->
-                                if (sideControlsLayout && bounds != backIconBounds) {
-                                    backIconBounds = bounds
+                            modifier = Modifier.align(Alignment.TopStart),
+                            backdrop = glassBackdrop,
+                        )
+                        // The pill keeps the portrait bottom margin and the portrait width ceiling.
+                        OcrModeSwitch(
+                            mode = mode,
+                            onModeChange = { selectedMode ->
+                                if (!capturing && selectedMode != mode) {
+                                    mode = selectedMode
+                                    restartCamera()
                                 }
                             },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = pillStart, bottom = torchTopInset),
+                            backdrop = glassBackdrop,
+                            enabled = !capturing,
+                            // Same width ceiling as portrait: the pill is one control, so it must not
+                            // stretch to the control column just because there is room for it.
+                            compactHeight = false,
                         )
-
-                        if (sideControlsLayout) {
-                            // Landscape keeps the portrait order (hint above the frame, mode pill
-                            // below it) and only reserves room for the control column on the end edge.
-                            CameraGuide(
-                                mode = mode,
-                                modifier = Modifier.weight(1f),
-                                wideContent = wideCameraLayout,
-                                compactHeight = true,
-                                highlighted = capturing,
-                                onFrameBounds = { guideFrameInRoot = it },
-                                compactFooter = {
-                                    OcrModeSwitch(
-                                        mode = mode,
-                                        onModeChange = { selectedMode ->
-                                            if (!capturing && selectedMode != mode) {
-                                                mode = selectedMode
-                                                restartCamera()
-                                            }
-                                        },
-                                        enabled = !capturing,
-                                        compactHeight = true,
-                                    )
-                                },
-                                // The control column is mirrored around the shutter, so the album
-                                // button's bottom edge sits exactly torchTopInset above the content
-                                // bottom - the same value, reused as the pill's bottom margin.
-                                compactPillBottomInset = torchTopInset,
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            OcrTopBar(
+                                onClose = onDismiss,
+                                backdrop = glassBackdrop,
                             )
-                        } else {
+
                             if (cameraGranted) {
                                 CameraGuide(
                                     mode = mode,
                                     modifier = Modifier.weight(1f),
-                                    wideContent = wideCameraLayout,
                                     compactHeight = compactHeightLayout,
                                     highlighted = capturing,
-                                    onFrameBounds = { guideFrameInRoot = it },
+                                    preview = cameraArea,
                                 )
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
-                        }
 
-                        if (!sideControlsLayout) {
                             CameraControls(
                                 mode = mode,
                                 wideContent = wideCameraLayout,
                                 compactHeight = compactHeightLayout,
+                                glassBackdrop = glassBackdrop,
                                 onModeChange = { selectedMode ->
                                     if (!capturing && selectedMode != mode) {
                                         mode = selectedMode
@@ -773,13 +913,14 @@ fun OcrScanDialog(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxHeight(),
+                            glassBackdrop = glassBackdrop,
                             cameraGranted = cameraGranted,
                             capturing = capturing,
                             cameraBusy = busySource == OcrBusySource.CAMERA,
                             albumBusy = showAlbumBusy,
                             torchAvailable = torchAvailable,
                             torchOn = torchOn,
-                            edgeInset = sideEdgeInset,
+                            edgeInset = sideTrailingInset,
                             torchTopInset = torchTopInset,
                             onAlbum = {
                                 if (!capturing) {
@@ -822,13 +963,19 @@ fun OcrScanDialog(
                     future = current.future,
                     onRetake = { restartCamera(retainLastFrame = true) },
                     onContinue = {
-                        val receipt = current.receipt
-                        if (receipt != null) {
-                            receiptDraft = receipt
-                            phase = receipt
-                        } else {
-                            finishSession(null, mileageDraft)
-                        }
+                        // The confirmation panel is always the next step, even when nothing was
+                        // recognised: skipping it dropped the user straight into the backfill form
+                        // with empty fields and no chance to see what the shot had produced.
+                        val receipt = current.receipt ?: OcrPhase.ReceiptConfirm(
+                            volume = "",
+                            amount = "",
+                            grade = null,
+                            amountCandidates = emptyList(),
+                            selectedAmount = null,
+                            fillGrade = false,
+                        )
+                        receiptDraft = receipt
+                        phase = receipt
                     },
                 )
 
@@ -940,23 +1087,30 @@ fun OcrScanDialog(
 private fun OcrTopBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
     onBackIconBounds: ((Rect) -> Unit)? = null,
 ) {
-    AdaptiveTopAppBar(
-        title = "",
-        modifier = modifier,
-        expandable = false,
-        navigationIcon = {
-            BackNavigationIcon(
-                onClick = onClose,
-                modifier = if (onBackIconBounds != null) {
-                    Modifier.onGloballyPositioned { onBackIconBounds(it.boundsInRoot()) }
-                } else {
-                    Modifier
-                },
-            )
-        },
-    )
+    // The camera page has no page-level backdrop to publish, so the bar is handed the camera surface
+    // explicitly: without it the round back button degrades to a bare arrow.
+    CompositionLocalProvider(LocalTopAppBarBackdrop provides backdrop) {
+        AdaptiveTopAppBar(
+            title = "",
+            modifier = modifier,
+            expandable = false,
+            navigationIcon = {
+                // The secondary pages' own back button (same GlassIconButton spec as the top bar's actions),
+                // not a camera-page variant.
+                BackNavigationIcon(
+                    onClick = onClose,
+                    modifier = if (onBackIconBounds != null) {
+                        Modifier.onGloballyPositioned { onBackIconBounds(it.boundsInRoot()) }
+                    } else {
+                        Modifier
+                    },
+                )
+            },
+        )
+    }
 }
 
 @Composable
@@ -964,194 +1118,130 @@ private fun OcrModeSwitch(
     mode: OcrMode,
     onModeChange: (OcrMode) -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
     enabled: Boolean = true,
     compactHeight: Boolean = false,
 ) {
-    Row(
+    // The same control as the records page, called with the same arguments: no material tier, no height.
+    // The only thing this page decides is how wide the pill is allowed to grow, because it sits on a black
+    // camera field instead of a page column and a full-width track there reads wider than a control needs.
+    val tabs = listOf(
+        appStringResource(R.string.koil_ocr_mode_receipt),
+        appStringResource(R.string.koil_ocr_mode_odometer),
+    )
+    KOiLSegmentedTabRow(
+        tabs = tabs,
+        selectedIndex = if (mode == OcrMode.RECEIPT) 0 else 1,
+        onSelect = { index ->
+            if (enabled) {
+                val selected = if (index == 0) OcrMode.RECEIPT else OcrMode.ODOMETER
+                if (selected != mode) onModeChange(selected)
+            }
+        },
         modifier = modifier
-            .clip(CircleShape)
-            .background(Color(0x33000000))
-            .border(1.dp, Color(0x24FFFFFF), CircleShape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OcrModeSegment(
-            text = appStringResource(R.string.koil_ocr_mode_receipt),
-            selected = mode == OcrMode.RECEIPT,
-            enabled = enabled,
-            compactHeight = compactHeight,
-            onClick = { onModeChange(OcrMode.RECEIPT) },
-        )
-        OcrModeSegment(
-            text = appStringResource(R.string.koil_ocr_mode_odometer),
-            selected = mode == OcrMode.ODOMETER,
-            enabled = enabled,
-            compactHeight = compactHeight,
-            onClick = { onModeChange(OcrMode.ODOMETER) },
-        )
-    }
-}
-
-@Composable
-private fun OcrModeSegment(
-    text: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    compactHeight: Boolean = false,
-) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (selected) Color.White else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(
-                horizontal = if (compactHeight) 16.dp else 22.dp,
-                vertical = if (compactHeight) 7.dp else 9.dp,
-            ),
-    ) {
-        Text(
-            text = text,
-            color = if (selected) Color(0xFF17171C) else Color(0xCCFFFFFF),
-            fontSize = KOiLType.Body,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
-    }
+            .then(if (compactHeight) Modifier else Modifier.widthIn(max = OcrModePillWidth))
+            .fillMaxWidth(),
+        backdrop = LocalWallpaperBackdrop.current,
+    )
 }
 
 @Composable
 private fun CameraGuide(
     mode: OcrMode,
     modifier: Modifier = Modifier,
-    wideContent: Boolean = false,
     compactHeight: Boolean = false,
     highlighted: Boolean = false,
-    onFrameBounds: (Rect) -> Unit = {},
-    compactFooter: (@Composable () -> Unit)? = null,
+    /** The camera surface. It fills the guide window, so the preview is exactly the captured frame. */
+    preview: (@Composable BoxScope.() -> Unit)? = null,
     /**
-     * Distance from the bottom of this column to the bottom of the mode pill. When set, the pill is
-     * anchored to that line instead of the group being vertically centred — landscape uses it to put
-     * the pill's bottom on the album button's bottom edge.
+     * When set, the guide switches to the landscape side layout: the window fills the height and starts
+     * this far from the start edge, which is the portrait top gap rotated 90 degrees.
      */
-    compactPillBottomInset: Dp? = null,
+    sideStartInset: Dp? = null,
 ) {
     val cornerColor = if (highlighted) MiuixTheme.colorScheme.primary else Color.White
+    // One rule for every orientation: the guide window is the same rectangle the camera captures,
+    // so nothing is ever cropped and the preview cannot flatter the framing. Portrait turns the 4:3
+    // stream on its side; both cases get black around the part of the area they cannot use.
+    val windowAspectRatio = if (compactHeight) OcrCaptureAspectRatio else 1f / OcrCaptureAspectRatio
     Column(
-        modifier = modifier
-            .then(
-                if (wideContent && !compactHeight) {
-                    Modifier.widthIn(max = OcrWideContentMaxWidth)
-                } else {
-                    Modifier
-                },
-            )
-            .fillMaxWidth()
-            .appPageHorizontalInsets()
-            .padding(horizontal = if (compactHeight) 24.dp else 38.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (compactHeight) {
-            // Short screens (landscape): the hint, the frame, and the mode pill form one vertically
-            // centred group, so the pill never looks glued to the bottom edge, and the hint keeps the
-            // same wording as portrait instead of a shorter variant.
-            val pillBottomInset = compactPillBottomInset
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = if (pillBottomInset != null) Alignment.BottomCenter else Alignment.Center,
-            ) {
-                val footerSpace = if (compactFooter != null) OcrCompactPillGap + OcrCompactPillHeight else 0.dp
-                val usable = if (pillBottomInset != null) maxHeight - pillBottomInset else maxHeight
-                // With the pill anchored, the frame claims everything between the top app bar and the
-                // pill's reserved gap instead of a fixed share of the height.
-                val frameRoom = if (pillBottomInset != null) {
-                    usable - footerSpace
-                } else {
-                    (usable - footerSpace) * OcrCompactGuideHeightFraction
-                }
-                val frameHeight = minOf(
-                    maxWidth / OcrGuideAspectRatio,
-                    frameRoom,
-                ).coerceAtLeast(1.dp)
-                Column(
-                    modifier = if (pillBottomInset != null) {
-                        Modifier.padding(bottom = pillBottomInset)
-                    } else {
-                        Modifier.offset(y = OcrCompactGuideOffsetY)
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(frameHeight * OcrGuideAspectRatio)
-                            .height(frameHeight)
-                            .onGloballyPositioned { onFrameBounds(it.boundsInRoot()) },
-                    ) {
-                        GuideFrameOverlay(cornerColor)
-                        GuideCaption(
-                            title = appStringResource(
-                                if (mode == OcrMode.RECEIPT) {
-                                    R.string.koil_ocr_guide_receipt_title
-                                } else {
-                                    R.string.koil_ocr_guide_odometer_title
-                                }
-                            ),
-                            hint = appStringResource(
-                                if (mode == OcrMode.RECEIPT) {
-                                    R.string.koil_ocr_guide_receipt_hint
-                                } else {
-                                    R.string.koil_ocr_guide_odometer_hint
-                                }
-                            ),
-                            titleSize = KOiLType.Title,
-                            hintSize = KOiLType.BodySmall,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 16.dp),
-                        )
-                    }
-                    if (compactFooter != null) {
-                        Spacer(Modifier.height(OcrCompactPillGap))
-                        compactFooter()
-                    }
-                }
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            // The side layout places the window by its start gap alone, so it must not be centred
+            // first - the gap is measured from the screen edge, not from a centred position.
+            contentAlignment = if (sideStartInset != null) Alignment.TopStart else Alignment.TopCenter,
+        ) {
+            // Landscape side layout is the portrait column rotated 90 degrees: the window keeps the
+            // captured 4:3 shape, takes the full height, and its start gap is the portrait top gap.
+            val sideLayout = sideStartInset != null
+            val windowHeight = if (sideLayout) {
+                maxHeight
+            } else {
+                minOf(maxWidth, maxHeight * windowAspectRatio) / windowAspectRatio
             }
-        } else {
-            Text(
-                text = appStringResource(
-                    if (mode == OcrMode.RECEIPT) {
-                        R.string.koil_ocr_guide_receipt_title
-                    } else {
-                        R.string.koil_ocr_guide_odometer_title
-                    }
-                ),
-                color = Color.White,
-                fontSize = KOiLType.TitleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = appStringResource(
-                    if (mode == OcrMode.RECEIPT) {
-                        R.string.koil_ocr_guide_receipt_hint
-                    } else {
-                        R.string.koil_ocr_guide_odometer_hint
-                    }
-                ),
-                color = Color(0xB3FFFFFF),
-                fontSize = KOiLType.BodySmall,
-            )
-            Spacer(Modifier.height(28.dp))
+            val windowWidth = if (sideLayout) {
+                (windowHeight * windowAspectRatio).coerceAtMost(maxWidth - sideStartInset)
+            } else {
+                windowHeight * windowAspectRatio
+            }
+            // Centred, then pushed down by the measured bias, never past the bottom of the free area.
+            val slack = (maxHeight - windowHeight).coerceAtLeast(0.dp)
+            val topGap = if (sideLayout) {
+                0.dp
+            } else {
+                (slack / 2 + if (compactHeight) 0.dp else OcrGuideVerticalBias).coerceAtMost(slack)
+            }
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(286.dp)
-                    .onGloballyPositioned { onFrameBounds(it.boundsInRoot()) },
+                    .offset(x = sideStartInset ?: 0.dp, y = topGap)
+                    .width(windowWidth)
+                    .height(windowHeight)
+                    // The window paints its own black: a PreviewView that has not drawn a frame yet
+                    // is transparent, and without this the page behind the overlay showed through the
+                    // finder for a moment every time the camera rebound.
+                    .background(Color.Black),
             ) {
-                GuideFrameOverlay(cornerColor)
+                preview?.invoke(this)
+                // The sweep spans exactly the space between the corner marks' vertical arms, so it reads as
+                // an aid drawn on the picture instead of a line ruled from edge to edge of the window.
+                // Both decorations keep the portrait inset in landscape: the frame is the portrait one
+                // rotated, so shrinking them for the landscape column would move the marks off the
+                // portrait geometry the user signed off on.
+                GuideScanLine(
+                    color = MiuixTheme.colorScheme.primary,
+                    inset = OcrScanBandInset,
+                )
+                GuideCornerOverlay(
+                    cornerColor = cornerColor,
+                    inset = OcrGuideCornerInset,
+                )
+                GuideCaption(
+                    title = appStringResource(
+                        if (mode == OcrMode.RECEIPT) {
+                            R.string.koil_ocr_guide_receipt_title
+                        } else {
+                            R.string.koil_ocr_guide_odometer_title
+                        }
+                    ),
+                    hint = appStringResource(
+                        if (mode == OcrMode.RECEIPT) {
+                            R.string.koil_ocr_guide_receipt_hint
+                        } else {
+                            R.string.koil_ocr_guide_odometer_hint
+                        }
+                    ),
+                    titleSize = KOiLType.Title,
+                    hintSize = KOiLType.BodySmall,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 20.dp),
+                )
             }
         }
     }
@@ -1193,68 +1283,185 @@ private fun GuideCaption(
     }
 }
 
+/**
+ * The sweeping line that lives inside the guide window: a bare aiming aid that says "the camera is
+ * looking here", never the boundary of what gets recognised. Faded at both ends so it reads as light
+ * travelling across the picture rather than as another frame edge.
+ */
 @Composable
-private fun BoxScope.GuideFrameOverlay(cornerColor: Color) {
-    GuideScanLine()
-    GuideCorner(Alignment.TopStart, cornerColor, Modifier.align(Alignment.TopStart))
-    GuideCorner(Alignment.TopEnd, cornerColor, Modifier.align(Alignment.TopEnd))
-    GuideCorner(Alignment.BottomStart, cornerColor, Modifier.align(Alignment.BottomStart))
-    GuideCorner(Alignment.BottomEnd, cornerColor, Modifier.align(Alignment.BottomEnd))
-}
+private fun GuideScanLine(color: Color, inset: Dp) {
+    val transition = rememberInfiniteTransition(label = "ocrScanLine")
+    // One value runs the whole round trip (0..1 travelling down, 1..2 travelling back up) instead of a
+    // reversing animation, so the travel direction is a plain comparison. That is what lets the wake sit
+    // behind the beam: above it on the way down, below it on the way back.
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = OCR_SCAN_LINE_PERIOD_MS * 2, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ocrScanLinePhase",
+    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val goingDown = phase <= 1f
+        val progress = (if (goingDown) phase else 2f - phase).coerceIn(0f, 1f)
+        val insetPx = inset.toPx()
+        val corePx = OcrScanCoreThickness.toPx()
+        val glowPx = OcrScanGlowThickness.toPx()
+        val trailPx = OcrScanTrailHeight.toPx()
+        val margin = size.height * 0.06f
+        // The wake flips side with the direction, so it needs clearance at both ends of the travel.
+        val travel = (size.height - margin * 2f - trailPx * 2f - corePx).coerceAtLeast(0f)
+        val coreY = margin + trailPx + travel * progress
+        val left = insetPx
+        val right = (size.width - insetPx).coerceAtLeast(left)
+        val span = (right - left).coerceAtLeast(0f)
 
-@Composable
-private fun GuideScanLine() {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val travel = maxHeight - 3.dp
-        val transition = rememberInfiniteTransition(label = "ocrScanLine")
-        val progress by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
+        // Both ends fade over a fifth of the beam instead of stopping on a cut.
+        fun beamBrush(alpha: Float) = Brush.horizontalGradient(
+            colorStops = arrayOf(
+                0f to color.copy(alpha = 0f),
+                OCR_SCAN_END_FADE to color.copy(alpha = alpha),
+                1f - OCR_SCAN_END_FADE to color.copy(alpha = alpha),
+                1f to color.copy(alpha = 0f),
             ),
-            label = "ocrScanLineProgress",
+            startX = left,
+            endX = right,
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .offset(y = travel * progress)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0x00FFFFFF),
-                            Color(0xE6FFFFFF),
-                            Color(0x00FFFFFF),
-                        )
-                    )
+
+        val trailTop = if (goingDown) coreY - trailPx else coreY
+        val trailBottom = trailTop + trailPx
+        val trailColors = if (goingDown) {
+            listOf(
+                color.copy(alpha = 0f),
+                color.copy(alpha = OCR_SCAN_TRAIL_ALPHA * 0.4f),
+                color.copy(alpha = OCR_SCAN_TRAIL_ALPHA),
+            )
+        } else {
+            listOf(
+                color.copy(alpha = OCR_SCAN_TRAIL_ALPHA),
+                color.copy(alpha = OCR_SCAN_TRAIL_ALPHA * 0.4f),
+                color.copy(alpha = 0f),
+            )
+        }
+        // Feathered with a destination-out pass so the wake's own left and right ends dissolve too.
+        val feather = (span * 0.2f).coerceIn(1f, 220f)
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(left, trailTop, right, trailBottom), ComposePaint())
+            drawRect(
+                brush = Brush.verticalGradient(colors = trailColors, startY = trailTop, endY = trailBottom),
+                topLeft = Offset(left, trailTop),
+                size = Size(span, trailPx),
+            )
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Black, Color.Transparent),
+                    startX = left,
+                    endX = left + feather,
                 ),
+                topLeft = Offset(left, trailTop),
+                size = Size(feather, trailPx),
+                blendMode = BlendMode.DstOut,
+            )
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.Black),
+                    startX = right - feather,
+                    endX = right,
+                ),
+                topLeft = Offset(right - feather, trailTop),
+                size = Size(feather, trailPx),
+                blendMode = BlendMode.DstOut,
+            )
+            canvas.restore()
+        }
+
+        // Halo first, then the hairline: light spilling off the beam keeps the core from reading as a ruled line.
+        drawLine(
+            brush = beamBrush(OCR_SCAN_GLOW_ALPHA),
+            start = Offset(left, coreY),
+            end = Offset(right, coreY),
+            strokeWidth = glowPx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            brush = beamBrush(OCR_SCAN_CORE_ALPHA),
+            start = Offset(left, coreY),
+            end = Offset(right, coreY),
+            strokeWidth = corePx,
+            cap = StrokeCap.Round,
         )
     }
 }
 
+/**
+ * Four corner marks, drawn on a canvas rather than as aligned children: the geometry is then a plain
+ * arithmetic function of the window size, which keeps a wide window from ever collapsing the marks
+ * into a single bar. [inset] is how far the marks sit inside the window, so the picture visibly
+ * continues outside them - they read as an aiming aid, never as the edge of what gets recognised.
+ */
 @Composable
-private fun GuideCorner(
-    alignment: Alignment,
-    color: Color,
-    modifier: Modifier = Modifier,
+private fun GuideCornerOverlay(
+    cornerColor: Color,
+    inset: Dp,
+    armLength: Dp = 26.dp,
+    strokeWidth: Dp = 3.dp,
+    cornerRadius: Dp = 14.dp,
 ) {
-    Box(modifier = modifier.size(30.dp)) {
-        Box(
-            modifier = Modifier
-                .align(alignment)
-                .width(30.dp)
-                .height(3.dp)
-                .background(color, RoundedCornerShape(2.dp)),
-        )
-        Box(
-            modifier = Modifier
-                .align(alignment)
-                .width(3.dp)
-                .height(30.dp)
-                .background(color, RoundedCornerShape(2.dp)),
-        )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val gap = inset.toPx()
+        val arm = armLength.toPx()
+        val radius = cornerRadius.toPx().coerceAtMost(arm)
+        val stroke = strokeWidth.toPx()
+        val left = gap
+        val top = gap
+        val right = size.width - gap
+        val bottom = size.height - gap
+        // Rounded brackets instead of square elbows: each corner is one stroke - arm, quarter arc, arm -
+        // so the join is a curve rather than a cut, and the arm ends read as round caps.
+        fun bracket(
+            armEndX: Float,
+            armEndY: Float,
+            cornerX: Float,
+            cornerY: Float,
+            arcCenterX: Float,
+            arcCenterY: Float,
+            startAngle: Float,
+            sweepAngle: Float,
+            otherArmEndX: Float,
+            otherArmEndY: Float,
+        ) {
+            val path = Path().apply {
+                moveTo(armEndX, armEndY)
+                lineTo(cornerX, cornerY)
+                arcTo(
+                    rect = Rect(
+                        left = arcCenterX - radius,
+                        top = arcCenterY - radius,
+                        right = arcCenterX + radius,
+                        bottom = arcCenterY + radius,
+                    ),
+                    startAngleDegrees = startAngle,
+                    sweepAngleDegrees = sweepAngle,
+                    forceMoveTo = false,
+                )
+                lineTo(otherArmEndX, otherArmEndY)
+            }
+            drawPath(
+                path = path,
+                color = cornerColor,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        // top-left
+        bracket(left + arm, top, left + radius, top, left + radius, top + radius, 270f, -90f, left, top + arm)
+        // top-right
+        bracket(right - arm, top, right - radius, top, right - radius, top + radius, 270f, 90f, right, top + arm)
+        // bottom-left
+        bracket(left + arm, bottom, left + radius, bottom, left + radius, bottom - radius, 90f, 90f, left, bottom - arm)
+        // bottom-right
+        bracket(right - arm, bottom, right - radius, bottom, right - radius, bottom - radius, 90f, -90f, right, bottom - arm)
     }
 }
 
@@ -1274,12 +1481,13 @@ private fun CameraControls(
     onToggleTorch: () -> Unit,
     onCapture: () -> Unit,
     modifier: Modifier = Modifier,
+    glassBackdrop: Backdrop? = null,
     wideContent: Boolean = false,
     compactHeight: Boolean = false,
 ) {
-    val shutterSize = if (compactHeight) 64.dp else 78.dp
-    val shutterInnerSize = if (compactHeight) 44.dp else 52.dp
-    val sideButtonSize = if (compactHeight) 46.dp else 52.dp
+    val shutterSize = if (compactHeight) 60.dp else 72.3.dp
+    val shutterInnerSize = if (compactHeight) 50.dp else 60.9.dp
+    val sideButtonSize = if (compactHeight) 46.dp else 48.dp
     Column(
         modifier = modifier
             .then(
@@ -1287,10 +1495,10 @@ private fun CameraControls(
             )
             .fillMaxWidth()
             .appPageHorizontalInsets()
-            .padding(horizontal = if (compactHeight) 24.dp else 34.dp)
+            .padding(horizontal = if (compactHeight) 24.dp else OcrControlsSideInset)
             .padding(
-                top = if (compactHeight) 10.dp else 20.dp,
-                bottom = if (compactHeight) 12.dp else OcrCaptureEdgeInset,
+                top = if (compactHeight) 10.dp else 10.dp,
+                bottom = if (compactHeight) 12.dp else OcrCaptureBottomInset,
             )
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1298,6 +1506,7 @@ private fun CameraControls(
         OcrModeSwitch(
             mode = mode,
             onModeChange = onModeChange,
+            backdrop = glassBackdrop,
             enabled = !capturing,
             compactHeight = compactHeight,
         )
@@ -1322,7 +1531,7 @@ private fun CameraControls(
             )
         }
 
-        Spacer(Modifier.height(if (compactHeight) 12.dp else 26.dp))
+        Spacer(Modifier.height(if (compactHeight) 12.dp else OcrModeRowGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1331,6 +1540,7 @@ private fun CameraControls(
                 albumBusy = albumBusy,
                 capturing = capturing,
                 buttonSize = sideButtonSize,
+                backdrop = glassBackdrop,
                 onAlbum = onAlbum,
             )
             Spacer(Modifier.weight(1f))
@@ -1340,7 +1550,7 @@ private fun CameraControls(
                     cameraBusy = cameraBusy,
                     shutterSize = shutterSize,
                     shutterInnerSize = shutterInnerSize,
-                    ringWidth = if (compactHeight) 4.dp else 5.dp,
+                    ringWidth = OcrShutterRingWidth,
                     onCapture = onCapture,
                 )
             } else {
@@ -1353,6 +1563,9 @@ private fun CameraControls(
                 torchOn = torchOn,
                 capturing = capturing,
                 buttonSize = sideButtonSize,
+                // The system camera keeps its shutter centred and pulls the torch in by about 15dp;
+                // an offset rather than padding, so the shutter keeps sitting on the exact centre line.
+                backdrop = glassBackdrop,
                 onToggleTorch = onToggleTorch,
             )
         }
@@ -1377,10 +1590,12 @@ private fun CameraSideControls(
     onToggleTorch: () -> Unit,
     onCapture: () -> Unit,
     modifier: Modifier = Modifier,
+    glassBackdrop: Backdrop? = null,
 ) {
-    val shutterSize = 78.dp
-    val shutterInnerSize = 52.dp
-    val sideButtonSize = 52.dp
+    // Same sizes as the portrait row, because this column is that row rotated 90 degrees.
+    val shutterSize = 72.3.dp
+    val shutterInnerSize = 60.9.dp
+    val sideButtonSize = 48.dp
     // Landscape mirrors the portrait bar rotated 90 degrees: the shutter keeps the portrait spot
     // (screen vertical centre), the torch top follows the back icon, the album is mirrored below the
     // shutter at the same distance, and all three share the shutter's centre line.
@@ -1406,6 +1621,7 @@ private fun CameraSideControls(
                 torchOn = torchOn,
                 capturing = capturing,
                 buttonSize = sideButtonSize,
+                backdrop = glassBackdrop,
                 onToggleTorch = onToggleTorch,
             )
         }
@@ -1416,7 +1632,7 @@ private fun CameraSideControls(
                 cameraBusy = cameraBusy,
                 shutterSize = shutterSize,
                 shutterInnerSize = shutterInnerSize,
-                ringWidth = 5.dp,
+                ringWidth = OcrShutterRingWidth,
                 onCapture = onCapture,
             )
         } else {
@@ -1432,6 +1648,7 @@ private fun CameraSideControls(
                 albumBusy = albumBusy,
                 capturing = capturing,
                 buttonSize = sideButtonSize,
+                backdrop = glassBackdrop,
                 onAlbum = onAlbum,
             )
         }
@@ -1444,13 +1661,11 @@ private fun AlbumControl(
     capturing: Boolean,
     buttonSize: Dp,
     onAlbum: () -> Unit,
-    iconRotation: Float = 0f,
+    backdrop: Backdrop? = null,
 ) {
     if (albumBusy) {
         Box(
-            modifier = Modifier
-                .size(buttonSize)
-                .clip(CircleShape),
+            modifier = Modifier.size(buttonSize),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(
@@ -1463,14 +1678,20 @@ private fun AlbumControl(
             )
         }
     } else {
-        OcrCircleIconButton(
-            icon = KOiLIcons.Photos,
-            contentDescription = appStringResource(R.string.koil_ocr_album),
-            onClick = onAlbum,
-            enabled = !capturing,
-            buttonSize = buttonSize,
-            iconRotation = iconRotation,
-        )
+        // The data page's glass capsule ("view details"), only round: same component, same material, same
+        // edge and press feedback, with the corner radius set to half the height.
+        KOiLGlassCapsule(
+            contentPadding = PaddingValues(OcrCircleButtonPadding),
+            cornerRadius = buttonSize / 2,
+            onClick = { if (!capturing) onAlbum() },
+        ) {
+            Icon(
+                imageVector = KOiLIcons.Photos,
+                contentDescription = appStringResource(R.string.koil_ocr_album),
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(OcrCircleButtonIconSize),
+            )
+        }
     }
 }
 
@@ -1484,33 +1705,42 @@ private fun ShutterControl(
     onCapture: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .size(shutterSize)
-            .clip(CircleShape)
-            .clickable(enabled = !capturing, onClick = onCapture),
+        modifier = Modifier.size(shutterSize),
         contentAlignment = Alignment.Center,
     ) {
         if (cameraBusy) {
+            // The spinner's ring must be the same weight as the shutter's own ring, otherwise the
+            // control visibly changes thickness while the camera is working.
             CircularProgressIndicator(
                 size = shutterSize,
-                strokeWidth = 5.dp,
+                strokeWidth = OcrShutterRingWidth,
                 colors = ProgressIndicatorDefaults.progressIndicatorColors(
                     foregroundColor = Color.White,
                     backgroundColor = Color.Transparent,
                 ),
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .border(ringWidth, Color.White, CircleShape),
-            )
+            // Drawn rather than bordered/clipped: a clipped layer and a stroked round-rect both land on
+            // half pixels at this size and come out with a visibly stepped edge on black.
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val ringPx = ringWidth.toPx()
+                drawCircle(
+                    color = Color.White,
+                    radius = size.minDimension / 2f - ringPx / 2f,
+                    style = Stroke(width = ringPx),
+                )
+            }
         }
+        Canvas(modifier = Modifier.size(shutterInnerSize)) {
+            drawCircle(color = if (cameraBusy) Color(0xFFE5E5EA) else Color.White)
+        }
+        // The clip lives on this transparent layer only: clipping the drawing itself cut the ring's
+        // anti-aliased edge square, which is what read as stair-stepping on a black surround.
         Box(
             modifier = Modifier
-                .size(shutterInnerSize)
+                .matchParentSize()
                 .clip(CircleShape)
-                .background(if (cameraBusy) Color(0xFFE5E5EA) else Color.White),
+                .clickable(enabled = !capturing, onClick = onCapture),
         )
     }
 }
@@ -1523,58 +1753,29 @@ private fun TorchControl(
     capturing: Boolean,
     buttonSize: Dp,
     onToggleTorch: () -> Unit,
-    iconRotation: Float = 0f,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     if (cameraGranted && torchAvailable) {
-        OcrCircleIconButton(
-            icon = KOiLIcons.Flashlight,
-            contentDescription = appStringResource(R.string.koil_ocr_flashlight),
-            onClick = onToggleTorch,
-            active = torchOn,
-            enabled = !capturing,
-            buttonSize = buttonSize,
-            iconRotation = iconRotation,
-        )
+        // The same round capsule as the album button; only the tint follows the torch state.
+        KOiLGlassCapsule(
+            modifier = modifier,
+            contentPadding = PaddingValues(OcrCircleButtonPadding),
+            cornerRadius = buttonSize / 2,
+            onClick = { if (!capturing) onToggleTorch() },
+        ) {
+            Icon(
+                imageVector = KOiLIcons.Flashlight,
+                contentDescription = appStringResource(R.string.koil_ocr_flashlight),
+                tint = if (torchOn) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(OcrCircleButtonIconSize),
+            )
+        }
     } else {
         Spacer(Modifier.size(buttonSize))
     }
 }
 
-@Composable
-private fun OcrCircleIconButton(
-    icon: ImageVector,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    enabled: Boolean = true,
-    buttonSize: Dp = 52.dp,
-    iconSize: Dp = 24.dp,
-    iconRotation: Float = 0f,
-) {
-    Box(
-        modifier = modifier
-            .size(buttonSize)
-            .clip(CircleShape)
-            .background(if (active) Color.White else Color(0x33000000))
-            .border(
-                width = 1.dp,
-                color = if (active) Color.Transparent else Color(0x24FFFFFF),
-                shape = CircleShape,
-            )
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) Color(0xFF17171C) else Color.White,
-            modifier = Modifier
-                .size(iconSize)
-                .rotate(iconRotation),
-        )
-    }
-}
 
 private val OcrFieldBackground = Color(0x17FFFFFF)
 private val OcrControlBorder = Color(0x14FFFFFF)
@@ -1775,6 +1976,9 @@ private fun ReceiptPanel(
     val canFill = phase.volume.isNotBlank() ||
         phase.amount.isNotBlank() ||
         (phase.fillGrade && phase.grade != null)
+    // Which printed row a chip came from, shown only while the user holds that chip. A wrong pairing
+    // is otherwise impossible to explain: two chips can carry the same wording and differ by cents.
+    var revealedSource by remember { mutableStateOf<String?>(null) }
     KOiLFormSheet(
         show = true,
         onDismissRequest = onDismissRequest,
@@ -1820,15 +2024,24 @@ private fun ReceiptPanel(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (phase.amountCandidates.size > 1) {
+                if (phase.amountCandidates.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     CandidateLabel(appStringResource(R.string.koil_ocr_candidates))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
                         phase.amountCandidates.forEach { candidate ->
+                            // The chip repeats the wording printed on the receipt, so a wrong
+                            // pairing ("discounted receivable 299.00") stays visible instead of
+                            // being relabelled into a plausible sounding category.
+                            val categoryLabel = amountKindLabel(candidate.kind)
+                            val printedLabel = candidate.label?.takeIf { it.isNotBlank() } ?: categoryLabel
                             CandidateChip(
-                                text = "${amountKindLabel(candidate.kind)} ${formatAmount(candidate.amount)}",
+                                text = "$printedLabel ${formatAmount(candidate.amount)}",
                                 selected = candidate == phase.selectedAmount,
                                 onClick = {
+                                    revealedSource = null
                                     onPhaseChange(
                                         phase.copy(
                                             selectedAmount = candidate,
@@ -1836,6 +2049,7 @@ private fun ReceiptPanel(
                                         )
                                     )
                                 },
+                                onLongClick = { revealedSource = candidate.sourceLine },
                             )
                         }
                     }
@@ -1850,6 +2064,28 @@ private fun ReceiptPanel(
                         selected = phase.fillGrade,
                         withCheckbox = true,
                         onClick = { onPhaseChange(phase.copy(fillGrade = !phase.fillGrade)) },
+                    )
+                } else {
+                    // The option exists either way; hiding it entirely left the user with no way to
+                    // learn that a grade can be filled together with the sheet.
+                    Spacer(Modifier.height(14.dp))
+                    CandidateChip(
+                        text = appStringResource(R.string.koil_ocr_use_grade_unread),
+                        selected = false,
+                        withCheckbox = true,
+                        enabled = false,
+                        onClick = {},
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AmountHint(appStringResource(R.string.koil_ocr_grade_missing_hint))
+                }
+                revealedSource?.let { source ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = appStringResource(R.string.koil_ocr_source_line, source),
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        fontSize = KOiLType.BodySmall,
+                        lineHeight = KOiLLineHeight.LineEighteen,
                     )
                 }
                 if (phase.selectedAmount?.kind == ReceiptAmountKind.DISCOUNTED_RECEIVABLE) {
@@ -1912,10 +2148,19 @@ private fun OdometerPanel(
                     keyboardType = KeyboardType.Number,
                     isLastField = true,
                 )
-                if (phase.candidates.size > 1) {
+                if (phase.candidates.isNotEmpty()) {
+                    // Nothing prefilled plus a list of numbers is a dead end without a reason: say why
+                    // the field is empty and point at the candidates.
+                    if (phase.mileage.isBlank()) {
+                        Spacer(Modifier.height(14.dp))
+                        AmountHint(appStringResource(R.string.koil_ocr_odometer_low_confidence))
+                    }
                     Spacer(Modifier.height(16.dp))
                     CandidateLabel(appStringResource(R.string.koil_ocr_candidates))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
                         phase.candidates.take(6).forEach { candidate ->
                             CandidateChip(
                                 text = formatNumber(candidate.mileage),
@@ -1987,10 +2232,18 @@ private fun CandidateChip(
     onClick: () -> Unit,
     /** Flags a two-state option chip: it carries the library's own checkbox, so both states show a mark. */
     withCheckbox: Boolean = false,
+    /** Reveals where the value came from; the confirm sheet uses it to explain a surprising pairing. */
+    onLongClick: (() -> Unit)? = null,
+    /** A disabled chip stays on screen so the option is discoverable, but cannot be toggled. */
+    enabled: Boolean = true,
 ) {
     // Selected chips stay secondary: a tinted capsule with primary content, so they never compete
     // with the solid primary action at the bottom of the panel (Miuix secondary emphasis).
-    val contentColor = if (selected) KOiLColors.Primary else Color.White
+    val contentColor = when {
+        !enabled -> Color.White.copy(alpha = 0.38f)
+        selected -> KOiLColors.Primary
+        else -> Color.White
+    }
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -2002,9 +2255,11 @@ private fun CandidateChip(
                 color = if (selected) KOiLColors.Primary.copy(alpha = 0.45f) else OcrControlBorder,
                 shape = CircleShape,
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = enabled,
+                onLongClick = onLongClick,
                 onClick = onClick,
             )
             .padding(
@@ -2046,6 +2301,27 @@ private fun CircleTextButton(text: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Centre-crops [this] to [aspect] (width / height), which is the window the preview was showing.
+ * Returns the receiver untouched when it all but matches, so an exact 4:3 view costs nothing.
+ */
+private fun Bitmap.cropToAspect(aspect: Float): Bitmap {
+    if (aspect <= 0f || width <= 0 || height <= 0) return this
+    val current = width.toFloat() / height
+    if (abs(current - aspect) < 0.01f) return this
+    // The still is expected to match the window, so this branch should stay cold. If it ever starts
+    // firing, the capture pipeline changed and the centre crop is silently dropping an edge of what
+    // the user framed - including, on a receipt, the amount column.
+    Log.d(OCR_TAG, "still ${width}x$height does not match the frame aspect $aspect; centre-cropping")
+    return if (current > aspect) {
+        val croppedWidth = (height * aspect).roundToInt().coerceIn(1, width)
+        Bitmap.createBitmap(this, (width - croppedWidth) / 2, 0, croppedWidth, height)
+    } else {
+        val croppedHeight = (width / aspect).roundToInt().coerceIn(1, height)
+        Bitmap.createBitmap(this, 0, (height - croppedHeight) / 2, width, croppedHeight)
+    }
+}
+
 @Composable
 private fun CameraPreview(
     onReady: (() -> Unit) -> Unit,
@@ -2067,9 +2343,19 @@ private fun CameraPreview(
         }
     }
     val cameraProvider = remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    val boundCamera = remember { mutableStateOf<Camera?>(null) }
+    // One selector for both streams: preview and still must share the aspect ratio of the camera
+    // area, otherwise PreviewView scales one of them up and the user ends up framing a magnified
+    // image that the recogniser never sees.
+    val resolutionSelector = remember {
+        ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .build()
+    }
     val imageCapture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setResolutionSelector(resolutionSelector)
             .setTargetRotation(view.display?.rotation ?: Surface.ROTATION_0)
             .build()
     }
@@ -2080,6 +2366,7 @@ private fun CameraPreview(
 
     DisposableEffect(Unit) {
         onDispose {
+            boundCamera.value = null
             cameraProvider.value?.unbindAll()
         }
     }
@@ -2092,7 +2379,14 @@ private fun CameraPreview(
                     override fun onCaptureSuccess(image: ImageProxy) {
                         val rotationDegrees = image.imageInfo.rotationDegrees
                         try {
-                            onCaptured(image.toUprightBitmap(rotationDegrees))
+                            val upright = image.toUprightBitmap(rotationDegrees)
+                            // The preview fills a window of its own aspect ratio, so trim the still to
+                            // the same window: what was framed is what is recognised, to the pixel.
+                            onCaptured(
+                                upright.cropToAspect(
+                                    aspect = previewView.width.toFloat() / previewView.height,
+                                )
+                            )
                         } catch (error: Exception) {
                             onImageError(error)
                         } finally {
@@ -2108,7 +2402,20 @@ private fun CameraPreview(
         }
     }
 
-    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+    AndroidView(
+        factory = { previewView },
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(previewView) {
+                // Tap where the text is: on a receipt the amount column is rarely dead centre, and
+                // one tap is far cheaper than a retake. Buttons live in a sibling layer, so this
+                // gesture only covers the preview itself.
+                detectTapGestures { offset ->
+                    val camera = boundCamera.value ?: return@detectTapGestures
+                    requestFocus(camera, previewView, offset.x, offset.y)
+                }
+            },
+    )
 
     // previewStreamState is the public first-frame signal: PreviewView reports STREAMING once a frame
     // is actually drawn and falls back to IDLE when the session is unbound, so a frame listener (a
@@ -2125,17 +2432,20 @@ private fun CameraPreview(
                 ProcessCameraProvider.getInstance(context).get()
             }
             cameraProvider.value = provider
-            val preview = Preview.Builder().build().also {
-                it.surfaceProvider = previewView.surfaceProvider
-            }
+            val preview = Preview.Builder()
+                .setResolutionSelector(resolutionSelector)
+                .build()
+                .also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
             provider.unbindAll()
             awaitPreviewLayout(previewView)
+            // No view port: the still is cropped to the preview window afterwards instead. A view port
+            // is read once at bind time, so any later layout change silently desynchronises the still
+            // from what the user sees.
             val useCaseGroup = UseCaseGroup.Builder()
                 .addUseCase(preview)
                 .addUseCase(imageCapture)
-                .apply {
-                    previewView.viewPort?.let { viewPort -> setViewPort(viewPort) }
-                }
                 .build()
             val camera = provider.bindToLifecycle(
                 lifecycleOwner,
@@ -2143,6 +2453,16 @@ private fun CameraPreview(
                 useCaseGroup,
             )
             onCameraReady(camera, camera.cameraInfo.hasFlashUnit())
+            boundCamera.value = camera
+            // Ask for one focus pass as soon as the preview is up, on the centre of the scan area.
+            // The camera would otherwise only start hunting when the user is already lining up the
+            // receipt, which is exactly when a slow lens costs a retake.
+            requestFocus(
+                camera,
+                previewView,
+                previewView.width / 2f,
+                previewView.height / 2f,
+            )
             camera.cameraInfo.torchState.observe(lifecycleOwner) { state ->
                 onTorchStateChanged(state == TorchState.ON)
             }
@@ -2181,26 +2501,109 @@ private suspend fun awaitPreviewLayout(view: View) {
 }
 
 /**
- * Turns the captured buffer upright and caps its long edge, so the image kept for display and OCR
- * matches what the user saw in the preview.
+ * Runs one autofocus pass around [x],[y] in preview coordinates.
+ *
+ * Exposure is metered at the same point because a receipt shot close to the lens is usually brighter
+ * than the rest of the frame; focusing alone would leave the text in the wrong exposure. The request
+ * expires on its own so the camera returns to continuous autofocus afterwards.
+ */
+private fun requestFocus(camera: Camera, previewView: PreviewView, x: Float, y: Float) {
+    if (previewView.width <= 0 || previewView.height <= 0) return
+    if (x !in 0f..previewView.width.toFloat()) return
+    if (y !in 0f..previewView.height.toFloat()) return
+    val point = previewView.meteringPointFactory.createPoint(x, y)
+    val action = FocusMeteringAction.Builder(
+        point,
+        FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
+    )
+        .setAutoCancelDuration(FOCUS_AUTO_CANCEL_SECONDS, TimeUnit.SECONDS)
+        .build()
+    try {
+        camera.cameraControl.startFocusAndMetering(action)
+    } catch (error: Exception) {
+        // A lost focus request must never break the scan page: the camera keeps its own
+        // continuous autofocus and the shot is still taken.
+        Log.w(OCR_TAG, "focus request failed", error)
+    }
+}
+
+/**
+ * Turns the captured buffer upright, so the bitmap kept for display and OCR matches what the user
+ * saw in the preview.
  */
 private fun ImageProxy.toUprightBitmap(rotationDegrees: Int): Bitmap {
-    val raw = toBitmap()
-    var sample = 1
-    while (raw.width / sample > OCR_MAX_IMAGE_DIMENSION ||
-        raw.height / sample > OCR_MAX_IMAGE_DIMENSION
-    ) {
-        sample *= 2
-    }
-    if (sample == 1 && rotationDegrees == 0) return raw
-    val matrix = Matrix().apply {
-        if (sample > 1) postScale(1f / sample, 1f / sample)
-        if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
-    }
-    val upright = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-    if (upright != raw) raw.recycle()
+    // Kept at the size the sensor produced: the preview covers exactly the captured window, so the
+    // still holds nothing but what the user framed and shrinking it would cost text height for no
+    // gain. [OCR_MAX_IMAGE_DIMENSION] only clips captures far above the 12 MP this app ever asks for.
+    return toBitmap()
+        .scaledToLongEdge(OCR_MAX_IMAGE_DIMENSION)
+        .rotateTo(rotationDegrees.toFloat())
+}
+
+/**
+ * Turns a bitmap upright by [degrees], the one geometry step both the camera and the album path take.
+ *
+ * Shared on purpose: the two paths used to build their own rotation matrices, so a fix to one could
+ * leave the other feeding the recognizer a sideways frame.
+ */
+private fun Bitmap.rotateTo(degrees: Float): Bitmap {
+    if (degrees == 0f) return this
+    val matrix = Matrix().apply { postRotate(degrees) }
+    val upright = Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
+    if (upright != this) recycle()
     return upright
 }
+
+/**
+ * A small copy of this bitmap for the confirm sheet, or this bitmap itself when it is already small.
+ *
+ * The recognizer now works on the native capture, so display must not borrow that object: a 12 MP
+ * ARGB texture is 48 MB on screen for a preview a few hundred dp wide, and the glass layer that
+ * samples it would pay the same cost.
+ */
+private fun Bitmap.displayCopy(maxDimension: Int): Bitmap {
+    val longest = maxOf(width, height)
+    if (longest <= maxDimension) return this
+    val scale = maxDimension.toFloat() / longest
+    return Bitmap.createScaledBitmap(
+        this,
+        (width * scale).roundToInt().coerceAtLeast(1),
+        (height * scale).roundToInt().coerceAtLeast(1),
+        true,
+    )
+}
+
+/**
+ * Rescales so the long edge lands exactly on [maxDimension], keeping the aspect ratio.
+ *
+ * Dropping whole halves instead would round a 4000 px capture down to 2000 px no matter whether the
+ * cap says 2048 or 4096, which makes the cap look ineffective on the phones that need it most.
+ */
+private fun Bitmap.scaledToLongEdge(maxDimension: Int): Bitmap {
+    val longest = maxOf(width, height)
+    if (longest <= maxDimension) return this
+    val scale = maxDimension.toFloat() / longest
+    val scaled = Bitmap.createScaledBitmap(
+        this,
+        (width * scale).roundToInt().coerceAtLeast(1),
+        (height * scale).roundToInt().coerceAtLeast(1),
+        true,
+    )
+    if (scaled != this) recycle()
+    return scaled
+}
+
+/**
+ * What one recognition pass produced, plus what a later pass would have to beat.
+ *
+ * Both values come from [OcrRetryPolicy] so the dialog never decides on its own whether a sheet that
+ * came back empty is worth another pass.
+ */
+private class OcrPass(
+    val phase: OcrPhase,
+    val needsRetry: Boolean,
+    val score: Int,
+)
 
 private suspend fun processBitmap(
     engine: ChineseOcrEngine,
@@ -2211,9 +2614,31 @@ private suspend fun processBitmap(
     previousMileage: Double?,
     stringContext: Context,
 ): OcrPhase = withContext(Dispatchers.Default) {
-    val raw = engine.recognize(bitmap, rotationDegrees)
+    val firstText = engine.recognize(bitmap, rotationDegrees)
+    val first = parseOcrPass(firstText, mode, today, previousMileage, stringContext)
+    Log.d(OCR_TAG, "pass 1: chars=${firstText.length} score=${first.score} retry=${first.needsRetry}")
+    if (!first.needsRetry) return@withContext first.phase
+
+    // Thin, low-contrast thermal print - and the glare a folded ticket throws across its amount
+    // column - can leave the sheet empty while the characters are still on the frame. One more pass
+    // on a contrast-normalised copy costs half a second and only when the first pass came back short;
+    // it replaces the first result only by scoring higher, so it can never make a good read worse.
+    val enhancedText = engine.recognizeEnhanced(bitmap, rotationDegrees)
+    if (enhancedText == null) return@withContext first.phase
+    val second = parseOcrPass(enhancedText, mode, today, previousMileage, stringContext)
+    Log.d(OCR_TAG, "pass 2: chars=${enhancedText.length} score=${second.score}")
+    if (second.score > first.score) second.phase else first.phase
+}
+
+private fun parseOcrPass(
+    raw: String,
+    mode: OcrMode,
+    today: String,
+    previousMileage: Double?,
+    stringContext: Context,
+): OcrPass {
     val documentType = OcrDocumentClassifier.classify(raw)
-    when (mode) {
+    return when (mode) {
         OcrMode.RECEIPT -> {
             val result = ReceiptParser.parse(raw)
             val date = result.receiptDate?.value
@@ -2232,7 +2657,7 @@ private suspend fun processBitmap(
             } else {
                 null
             }
-            when {
+            val phase = when {
                 date != null && (
                     dateKind == OcrReceiptDateKind.PAST ||
                         dateKind == OcrReceiptDateKind.FUTURE
@@ -2252,12 +2677,17 @@ private suspend fun processBitmap(
                     stringContext.getString(R.string.koil_ocr_no_result_receipt_mode),
                 )
             }
+            OcrPass(
+                phase = phase,
+                needsRetry = OcrRetryPolicy.receiptNeedsRetry(result),
+                score = OcrRetryPolicy.receiptScore(result),
+            )
         }
 
         OcrMode.ODOMETER -> {
             val result = OdometerParser.parse(raw, previousMileage)
             val best = result.best
-            when {
+            val phase = when {
                 documentType == OcrDocumentClassifier.DocumentType.RECEIPT -> OcrPhase.Error(
                     OcrErrorKind.MODE_MISMATCH,
                     stringContext.getString(R.string.koil_ocr_mismatch_receipt_message),
@@ -2268,13 +2698,19 @@ private suspend fun processBitmap(
                     stringContext.getString(R.string.koil_ocr_no_result_odometer_mode),
                 )
                 else -> {
+                    val confident = best.confidence >= ODOMETER_PREFILL_CONFIDENCE
                     OcrPhase.OdometerConfirm(
-                        mileage = formatNumber(best.mileage),
+                        mileage = if (confident) formatNumber(best.mileage) else "",
                         candidates = result.candidates,
-                        selected = best,
+                        selected = best.takeIf { confident },
                     )
                 }
             }
+            OcrPass(
+                phase = phase,
+                needsRetry = OcrRetryPolicy.odometerNeedsRetry(result),
+                score = OcrRetryPolicy.odometerScore(result),
+            )
         }
     }
 }
@@ -2298,65 +2734,153 @@ private class ChineseOcrEngine {
     }
 
     /**
-     * Runs a second pass on a shadow-lifted copy when the first pass barely returns any characters.
-     * A dark instrument cluster is the main case: the needle digits are there, but the raw frame is
-     * too underexposed for the recognizer to pick them up, which then makes every later rule look
-     * like it failed on its own.
+     * One pass over the frame as shot.
+     *
+     * The only retry lives one level up in [processBitmap], driven by [OcrRetryPolicy]: a frame whose
+     * fields came back missing is re-read once on a contrast-normalised copy. Keeping a second,
+     * brightness-only retry here as well meant a dark instrument cluster could cost three passes.
      */
-    suspend fun recognize(bitmap: Bitmap, rotationDegrees: Int): String {
-        val first = recognizeOnce(bitmap, rotationDegrees)
-        if (first.textWeight() >= RICH_TEXT_THRESHOLD) return first
+    suspend fun recognize(bitmap: Bitmap, rotationDegrees: Int): String =
+        recognizeOnce(bitmap, rotationDegrees)
 
-        val lifted = bitmap.liftShadows() ?: return first
-        val second = try {
-            recognizeOnce(lifted, rotationDegrees)
+    /**
+     * One pass over a copy whose contrast has been stretched to the frame's own luminance range, then
+     * reduced to [ENHANCED_MAX_DIMENSION].
+     *
+     * A thermal receipt is thin grey print on grey paper, and a folded one throws a bright band right
+     * across its amount column: both leave the raw frame readable to the eye and nearly invisible to
+     * the recognizer. Stretching the range the frame actually uses costs a histogram over a 256 px
+     * copy, turns the paper white and the print black, and adds no invented detail - the mapping is
+     * linear and monotone, so a digit that was there is still in the same place afterwards.
+     *
+     * The reduction is what answers a photographed screen: the panel's pixel grid beats against the
+     * sensor and prints a rippled texture over every glyph, and averaging it away is the only thing
+     * that helps at the pixel level. A 2048 px long edge still leaves a printed line several times
+     * taller than the recognizer needs, so nothing readable is lost with the grid.
+     *
+     * @return null when the copy cannot be built, so the caller keeps the first pass.
+     */
+    suspend fun recognizeEnhanced(bitmap: Bitmap, rotationDegrees: Int): String? {
+        val normalised = bitmap.enhancedCopy() ?: return null
+        return try {
+            recognizeOnce(normalised, rotationDegrees)
         } finally {
-            if (!lifted.isRecycled) lifted.recycle()
+            if (!normalised.isRecycled) normalised.recycle()
         }
-        return if (second.textWeight() > first.textWeight()) second else first
     }
 
     private suspend fun recognizeOnce(bitmap: Bitmap, rotationDegrees: Int): String =
         suspendCancellableCoroutine { continuation ->
             recognizer.process(InputImage.fromBitmap(bitmap, rotationDegrees))
             .addOnSuccessListener { result ->
-                if (continuation.isActive) continuation.resume(result.text)
+                if (continuation.isActive) continuation.resume(result.layoutText())
             }
             .addOnFailureListener { error ->
                 if (continuation.isActive) continuation.resumeWithException(error)
             }
     }
 
-    private fun String.textWeight(): Int = count { it.isLetterOrDigit() }
+    /**
+     * ML Kit reports every line with its position. Returning the flat text throws that away and
+     * splits a printed row into a label line and an amount line, so the same photo can pair them
+     * differently on two runs. Rebuilding the rows first makes the pairing depend on the layout,
+     * not on the recognizer's emission order.
+     */
+    private fun Text.layoutText(): String {
+        val boxes = textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line ->
+                val box = line.boundingBox ?: return@mapNotNull null
+                OcrLineBox(line.text, box.left, box.top, box.right, box.bottom)
+            }
+        }
+        return if (boxes.isEmpty()) text else OcrTextLayout.rowsText(boxes)
+    }
 
-    private fun Bitmap.liftShadows(): Bitmap? = runCatching {
-        val lifted = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(lifted)
+    /** The enhanced retry image: greyscale stretched from the frame's 2nd to its 98th luminance
+     * percentile, then reduced to [ENHANCED_MAX_DIMENSION].
+     *
+     * Percentiles instead of min and max so a single blown highlight or a black corner cannot flatten
+     * the whole ticket; the floor on the range keeps a nearly uniform frame from being amplified into
+     * noise. The reduction doubles as the anti-moiré step: a photographed screen prints its pixel grid
+     * over every glyph, and averaging the frame down is what removes it.
+     */
+    private fun Bitmap.enhancedCopy(): Bitmap? = runCatching {
+        val (low, high) = luminancePercentiles() ?: return@runCatching null
+        val range = (high - low).coerceAtLeast(MIN_LUMA_RANGE)
+        val scale = 255f / range
+        val offset = -low * scale
+        val matrix = ColorMatrix(
+            floatArrayOf(
+                LUMA_R * scale, LUMA_G * scale, LUMA_B * scale, 0f, offset,
+                LUMA_R * scale, LUMA_G * scale, LUMA_B * scale, 0f, offset,
+                LUMA_R * scale, LUMA_G * scale, LUMA_B * scale, 0f, offset,
+                0f, 0f, 0f, 1f, 0f,
+            )
+        )
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val matrix = shadowLiftMatrix()
         paint.colorFilter = ColorMatrixColorFilter(matrix)
-        canvas.drawBitmap(this, 0f, 0f, paint)
-        lifted
+        Canvas(out).drawBitmap(this, 0f, 0f, paint)
+        // [scaledToLongEdge] recycles its receiver when it builds a new bitmap, and [out] is ours.
+        out.scaledToLongEdge(ENHANCED_MAX_DIMENSION)
     }.getOrNull()
 
-    private companion object {
-        const val RICH_TEXT_THRESHOLD = 24
-        const val SHADOW_LIFT_SCALE = 2.1f
-        const val SHADOW_LIFT_OFFSET = 38f
-
-        /** Scales every channel and raises the black point, so near-black dial faces stop being pure black. */
-        fun shadowLiftMatrix(): ColorMatrix {
-            val scale = SHADOW_LIFT_SCALE
-            val offset = SHADOW_LIFT_OFFSET
-            return ColorMatrix(
-                floatArrayOf(
-                    scale, 0f, 0f, 0f, offset,
-                    0f, scale, 0f, 0f, offset,
-                    0f, 0f, scale, 0f, offset,
-                    0f, 0f, 0f, 1f, 0f,
-                )
+    /** The 2nd and 98th luminance percentile, read from a small copy so the pass stays cheap. */
+    private fun Bitmap.luminancePercentiles(): Pair<Float, Float>? {
+        val longest = maxOf(width, height)
+        if (longest <= 0) return null
+        val sample = if (longest <= HISTOGRAM_EDGE) {
+            this
+        } else {
+            val scale = HISTOGRAM_EDGE.toFloat() / longest
+            Bitmap.createScaledBitmap(
+                this,
+                (width * scale).roundToInt().coerceAtLeast(1),
+                (height * scale).roundToInt().coerceAtLeast(1),
+                true,
             )
         }
+        val pixels = IntArray(sample.width * sample.height)
+        sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
+        if (sample !== this) sample.recycle()
+        if (pixels.isEmpty()) return null
+
+        val histogram = IntArray(HISTOGRAM_BINS)
+        pixels.forEach { pixel ->
+            val luma = (LUMA_R * ((pixel shr 16) and 0xFF) +
+                LUMA_G * ((pixel shr 8) and 0xFF) +
+                LUMA_B * (pixel and 0xFF)).toInt().coerceIn(0, 255)
+            histogram[luma]++
+        }
+        val total = pixels.size
+        val lowTarget = (total * 0.02f).toInt()
+        val highTarget = (total * 0.98f).toInt()
+        var running = 0
+        var low = 0
+        var high = 255
+        var lowFound = false
+        for (bin in histogram.indices) {
+            running += histogram[bin]
+            if (!lowFound && running >= lowTarget) {
+                low = bin
+                lowFound = true
+            }
+            if (running >= highTarget) {
+                high = bin
+                break
+            }
+        }
+        return low.toFloat() to high.toFloat()
+    }
+
+    private companion object {
+        const val ENHANCED_MAX_DIMENSION = 2048
+        const val HISTOGRAM_EDGE = 256
+        const val HISTOGRAM_BINS = 256
+        const val MIN_LUMA_RANGE = 32f
+        const val LUMA_R = 0.299f
+        const val LUMA_G = 0.587f
+        const val LUMA_B = 0.114f
     }
 }
 
@@ -2385,9 +2909,15 @@ private fun decodeOcrBitmap(
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     openBounds()?.use { BitmapFactory.decodeStream(it, null, bounds) }
 
+    // Halve only as far as the source stays above the cap, so the decode never lands far below it;
+    // the exact rescale afterwards puts the long edge on the cap instead of on a power of two.
     var sample = 1
     val maxDimension = OCR_MAX_IMAGE_DIMENSION
-    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+    while (
+        maxOf(bounds.outWidth / (sample * 2), bounds.outHeight / (sample * 2)) >= maxDimension &&
+        bounds.outWidth > 0 &&
+        bounds.outHeight > 0
+    ) {
         sample *= 2
     }
 
@@ -2395,6 +2925,7 @@ private fun decodeOcrBitmap(
     val decoded = openPixels()?.use {
         BitmapFactory.decodeStream(it, null, options)
     } ?: return null
+    val bounded = decoded.scaledToLongEdge(maxDimension)
 
     val degrees = when (orientation) {
         ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -2402,9 +2933,5 @@ private fun decodeOcrBitmap(
         ExifInterface.ORIENTATION_ROTATE_270 -> 270f
         else -> 0f
     }
-    if (degrees == 0f) return decoded
-
-    val matrix = Matrix().apply { postRotate(degrees) }
-    return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        .also { if (it != decoded) decoded.recycle() }
+    return bounded.rotateTo(degrees)
 }

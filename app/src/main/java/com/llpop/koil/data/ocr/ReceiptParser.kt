@@ -1,13 +1,21 @@
 package com.llpop.koil.data.ocr
 
 import java.time.LocalDate
+import kotlin.math.abs
 
 /**
  * Parses normalized OCR lines from a fuel receipt.
  *
- * The parser intentionally does not calculate discounts or persist receipt metadata. It only ranks
- * candidate values for the existing entry form. Chinese receipt labels are represented as Unicode
- * escapes so production source files remain ASCII-only.
+ * The parser intentionally does not persist receipt metadata. It only ranks candidate values for
+ * the existing entry form. Chinese receipt labels are represented as Unicode escapes so production
+ * source files remain ASCII-only.
+ *
+ * Two rules shape the amount candidates:
+ * - A label and its value may sit on one printed row (rebuilt by [OcrTextLayout]) or in a label
+ *   column above a value column. Consecutive label rows are therefore paired with the consecutive
+ *   value rows that follow them, in print order.
+ * - A fuel purchase paid together with shop goods carries a paid amount that includes those goods.
+ *   The fuel cost is the fuel line's own amount, prorated when a whole-order discount was applied.
  */
 object ReceiptParser {
 
@@ -15,6 +23,25 @@ object ReceiptParser {
     private const val YOU = "\u6cb9"
     private const val UNIT_PRICE_LABEL = "\u5355\u4ef7"
     private const val MAX_CANDIDATES = 6
+
+    /**
+     * Fuel cost outranks every printed summary because it is the amount the app actually wants: a
+     * ticket that also sold goods prints a paid amount covering them, and the app records fuel.
+     */
+    private const val FUEL_COST_CONFIDENCE = 0.99f
+
+    /** Rank bump for a figure the ticket prints twice; see [ReceiptAmountCandidate.corroborated]. */
+    private const val REPEAT_BONUS = 0.03f
+
+    /**
+     * Ceiling for a corroborated figure, kept just below [FUEL_COST_CONFIDENCE].
+     *
+     * Repetition settles which of two equally labelled figures to trust; it must never overrule the
+     * fuel-row rule, where the printed total deliberately covers goods the app does not record.
+     */
+    private const val CORROBORATION_CEILING = 0.98f
+
+    private val gradeNumbers = setOf(92.0, 95.0, 98.0)
 
     private val volumeWithUnit = Regex("(\\d{1,3}(?:\\.\\d{1,3})?)\\s*(?:L|l|$SHENG)")
     private val quantityLabels = listOf(
@@ -64,6 +91,11 @@ object ReceiptParser {
         "\u6298\u6263\u91d1\u989d",
         "\u4f18\u60e0\u62b5\u6263",
         "\u51cf\u514d\u91d1\u989d",
+        "\u5238\u62b5\u6263",
+        "\u4f18\u60e0\u5238",
+        "\u4ee3\u91d1\u5238",
+        "\u62b5\u6263",
+        "\u6ee1\u51cf",
         "\u7acb\u51cf",
         "\u6298\u6263",
         "\u4f18\u60e0",
@@ -72,20 +104,64 @@ object ReceiptParser {
         Regex("(92|95|98)\\s*#"),
         Regex("#\\s*(92|95|98)"),
         Regex("(92|95|98)\\s*\u53f7"),
+        // The "#" of a grade is often read as an "L"; follow the fuel word to tell it from a volume.
+        Regex("(92|95|98)\\s*[Ll\u5347]?\\s*(?:\u6c7d\u6cb9|\u67f4\u6cb9)"),
     )
     private val dieselPattern = Regex("(?:^|[^0-9])(0)\\s*(?:#|\u53f7)")
     private const val DIESEL_LABEL = "\u67f4\u6cb9"
 
+    /** Fuel product words: a row containing one of them talks about fuel, not about its number. */
+    private val fuelWords = listOf("\u6c7d\u6cb9", "\u67f4\u6cb9")
+
+    /** Matches the product cell of a fuel row, e.g. "92# gasoline" or a bare product word. */
+    private val fuelName = Regex("(?:92|95|98|0)?\\s*#?\\s*(?:\u6c7d\u6cb9|\u67f4\u6cb9)")
+
+    /** Dates and timestamps are printed in the same columns as money and must not become money. */
+    private val dateTime = Regex(
+        "(20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2})|(\\d{1,2}:\\d{2}(?::\\d{2})?)"
+    )
+
+    /**
+     * A bare four digit year is never an amount. It reaches the amount column when a neighbouring
+     * receipt shares the frame, and must not be joined into something like "2026.00".
+     */
+    private val yearStamp = Regex("(?<![0-9.,])(?:19|20)\\d{2}(?![0-9.,])")
+
+    /** A real money cell always keeps its cents, so a bare digit never stands in for one. */
+    private val moneyColumn = Regex("\\d[.,]\\d{2}(?!\\d)")
+
     fun parse(rawText: String): ReceiptOcrResult {
         val lines = OcrTextNormalizer.normalize(rawText)
+        val volume = findFuelAmount(lines)
+        val candidates = findAmounts(lines, volume?.value).toMutableList()
+        val fuelCost = findFuelCost(lines, candidates, volume?.value)
+
+        if (fuelCost != null && candidates.none { abs(it.amount - fuelCost.amount) < 0.005 }) {
+            candidates.add(
+                ReceiptAmountCandidate(
+                    amount = fuelCost.amount,
+                    kind = ReceiptAmountKind.FINAL_PAID,
+                    label = fuelCost.label,
+                    confidence = FUEL_COST_CONFIDENCE,
+                    sourceLine = fuelCost.sourceLine,
+                )
+            )
+        }
+
         return ReceiptOcrResult(
-            fuelAmount = findFuelAmount(lines),
-            amountCandidates = findAmounts(lines),
+            fuelAmount = volume,
+            amountCandidates = candidates.sortedWith(amountOrder()).take(MAX_CANDIDATES),
             grade = findGrade(lines),
             receiptDate = findDate(lines),
             rawText = rawText,
+            fuelCost = fuelCost?.let { OcrField(it.amount, FUEL_COST_CONFIDENCE, it.sourceLine) },
         )
     }
+
+    private fun amountOrder() =
+        compareByDescending<ReceiptAmountCandidate> { it.kind.priority }
+            .thenByDescending { it.confidence }
+            .thenByDescending { it.amount }
 
     private fun findFuelAmount(lines: List<String>): OcrField<Double>? {
         var best: Triple<Double, String, Float>? = null
@@ -93,13 +169,19 @@ object ReceiptParser {
         lines.forEach { original ->
             val line = OcrTextNormalizer.compactDecimalSpaces(original)
             if (OcrDocumentClassifier.isFuelConsumptionLine(line)) return@forEach
+            // A fuel product row carries the grade, not the volume: its separator is often read as
+            // an "L", which used to turn "92# gasoline" into a 92 litre fill.
+            val graded = gradePatterns.any { it.containsMatchIn(line) } || fuelWords.any { line.contains(it) }
+
             volumeWithUnit.findAll(line).forEach { match ->
                 val value = match.groupValues[1].toDoubleOrNull() ?: return@forEach
                 if (value !in 0.5..500.0) return@forEach
+                if (graded && value % 1.0 == 0.0 && value in gradeNumbers) return@forEach
                 val labeled = quantityLabels.any { line.contains(it) } || line.contains(SHENG)
                 val confidence = when {
                     labeled && line.contains(SHENG) -> 0.96f
                     labeled -> 0.92f
+                    graded -> 0.78f
                     else -> 0.72f
                 }
                 if (best == null || confidence > best!!.third) {
@@ -130,50 +212,321 @@ object ReceiptParser {
         }
     }
 
-    private fun findAmounts(lines: List<String>): List<ReceiptAmountCandidate> {
-        val result = LinkedHashMap<Pair<ReceiptAmountKind, Double>, ReceiptAmountCandidate>()
+    /**
+     * The amount the user actually paid for the fuel itself.
+     *
+     * A ticket that mixes fuel with shop goods prints a paid amount covering both, so the fuel row
+     * is the only trustworthy base. When a whole-order discount was applied the fuel share is
+     * prorated, because nothing on the ticket says which row the discount belongs to.
+     */
+    private fun findFuelCost(
+        lines: List<String>,
+        candidates: List<ReceiptAmountCandidate>,
+        volume: Double?,
+    ): FuelLine? {
+        var fuelRow: FuelLine? = null
+        // The product name is often printed on a row of its own, with the quantity, unit price and
+        // amount on the row below. The name then labels those numbers instead of being lost.
+        var pendingName: String? = null
 
         lines.forEach { original ->
+            if (fuelRow != null) return@forEach
             val line = OcrTextNormalizer.compactDecimalSpaces(original)
-            val values = OcrTextNormalizer.moneyValues(line)
-            if (values.isEmpty()) return@forEach
-
-            val label = findAmountLabel(line) ?: return@forEach
-            // A generic "amount/total" label on a quantity or unit-price row is a count or a volume,
-            // not money; only an explicit payment label may share a line with those words.
-            if (label.kind == ReceiptAmountKind.GROSS_ORDER &&
-                label.keyword in genericGrossLabels &&
-                (quantityLabels.any { line.contains(it) } ||
-                    line.contains(UNIT_PRICE_LABEL) ||
-                    line.contains(SHENG))
-            ) {
+            if (OcrDocumentClassifier.isFuelConsumptionLine(line)) return@forEach
+            // Only a row that names the product counts as the fuel row; a grade mark alone also
+            // shows up in the volume cell ("92#" printed once) and must not become the fuel cost.
+            val named = fuelWords.any { line.contains(it) }
+            val name = fuelName.find(line)?.value?.trim()?.takeIf { it.isNotEmpty() }
+            if (named && name != null && !volumeWithUnit.containsMatchIn(line)) {
+                pendingName = name
                 return@forEach
             }
-            val (amount, range) = nearestMoney(values, label.range) ?: return@forEach
-            if (amount !in 0.5..100_000.0) return@forEach
-
-            val confidence = amountConfidence(label.kind, label.keyword)
-            val candidate = ReceiptAmountCandidate(
-                amount = amount,
-                kind = label.kind,
-                label = label.keyword,
-                confidence = confidence,
+            if (!named && pendingName == null) return@forEach
+            if (!volumeWithUnit.containsMatchIn(line)) return@forEach
+            val values = OcrTextNormalizer.moneyValues(line)
+                .filterNot { isVolumeValue(line, it.second) }
+                .filterNot { isGradeCell(line, it.second, it.first) }
+            if (values.isEmpty()) return@forEach
+            val lineAmount = values.last().first
+            if (lineAmount !in 0.5..100_000.0) return@forEach
+            if (!multipliesOut(values, lineAmount, volume)) return@forEach
+            fuelRow = FuelLine(
+                amount = lineAmount,
+                label = name ?: pendingName,
                 sourceLine = original,
             )
-            val key = label.kind to amount
-            val existing = result[key]
-            if (existing == null || existing.confidence < confidence) {
-                result[key] = candidate
+        }
+
+        val row = fuelRow ?: return null
+        val paid = candidates.firstOrNull { it.kind == ReceiptAmountKind.FINAL_PAID }
+        val discounted = candidates.firstOrNull { it.kind == ReceiptAmountKind.DISCOUNTED_RECEIVABLE }
+        val gross = candidates
+            .filter { it.kind == ReceiptAmountKind.GROSS_ORDER }
+            .maxByOrNull { it.amount }
+
+        val amount = when {
+            // A discount printed on the ticket already belongs to the single fuel row.
+            discounted != null -> discounted.amount
+            paid != null && gross != null && gross.amount > paid.amount + 0.05 ->
+                roundToCents(row.amount * paid.amount / gross.amount)
+            // The fuel row is the whole order only when nothing else was bought: without another line
+            // item, whatever was paid is what the fuel cost. Prorating there would invent a share.
+            paid != null &&
+                (gross == null || gross.amount <= row.amount + 0.05) &&
+                !hasOtherItemRows(lines) -> paid.amount
+            else -> row.amount
+        }
+        return row.copy(amount = amount)
+    }
+
+    private fun findAmounts(lines: List<String>, volume: Double?): List<ReceiptAmountCandidate> {
+        // A decimal broken across the point ("126. 75") still has to look like a money column,
+        // otherwise its row is skipped and the whole-order total silently disappears.
+        val rows = lines
+            .map { Row(OcrTextNormalizer.compactDecimalSpaces(moneyText(it)), it) }
+            .filter { it.text.isNotBlank() }
+        val result = LinkedHashMap<Double, ReceiptAmountCandidate>()
+
+        var index = 0
+        while (index < rows.size) {
+            val row = rows[index]
+            val values = amountCells(row.text, volume)
+            val label = findAmountLabel(row.text)
+
+            if (values.isNotEmpty()) {
+                // A line-item row owns its own amount. When the print runs together the summary
+                // labels of the block below land on the product row, and relabelling the item price
+                // as a paid or discounted amount invents a number the ticket never printed.
+                if (label != null && !isItemRow(row.text)) {
+                    record(result, label, nearestMoney(values, label.range)?.first, row)
+                }
+                index++
+                continue
+            }
+
+            if (label == null || isTableHeader(row.text)) {
+                index++
+                continue
+            }
+
+            val labelBlock = mutableListOf<LabelMatch>()
+            while (index < rows.size) {
+                val current = rows[index]
+                if (OcrTextNormalizer.moneyValues(current.text).isNotEmpty()) break
+                if (isTableHeader(current.text)) break
+                val currentLabel = findAmountLabel(current.text) ?: break
+                labelBlock.add(currentLabel)
+                index++
+            }
+            if (labelBlock.isEmpty()) {
+                index++
+                continue
+            }
+
+            // Only a row that really looks like the money column may take one of the labels above:
+            // a sliced date fragment or a discount row must never inherit a payment label.
+            val moneyBlock = mutableListOf<Row>()
+            while (index < rows.size) {
+                val current = rows[index]
+                if (findAmountLabel(current.text) != null) break
+                if (isDiscountOnly(current.text)) break
+                if (OcrTextNormalizer.moneyValues(current.text).isEmpty()) break
+                if (!moneyColumn.containsMatchIn(current.text)) break
+                moneyBlock.add(current)
+                index++
+            }
+            if (moneyBlock.isEmpty()) continue
+
+            val pairs = minOf(labelBlock.size, moneyBlock.size)
+            for (position in 0 until pairs) {
+                recordFromColumn(result, labelBlock[position], moneyBlock[position], volume)
             }
         }
 
-        return result.values
-            .sortedWith(
-                compareByDescending<ReceiptAmountCandidate> { it.kind.priority }
-                    .thenByDescending { it.confidence }
-            )
-            .take(MAX_CANDIDATES)
+        val paid = result.values
+            .filter { it.kind == ReceiptAmountKind.FINAL_PAID }
+            .maxByOrNull { it.confidence }
+        return result.values.map { candidate ->
+            if (paid != null &&
+                candidate.kind == ReceiptAmountKind.DISCOUNTED_RECEIVABLE &&
+                candidate.amount > paid.amount + 0.005
+            ) {
+                // A discount can never raise the price. A "discounted" cell bigger than the paid
+                // amount is a gross row that lost its own label, so drop the misleading wording.
+                candidate.copy(kind = ReceiptAmountKind.GROSS_ORDER, label = null)
+            } else {
+                candidate
+            }
+        }.sortedWith(amountOrder())
     }
+
+    private fun record(
+        result: MutableMap<Double, ReceiptAmountCandidate>,
+        label: LabelMatch,
+        amount: Double?,
+        row: Row,
+    ) {
+        if (amount == null || amount !in 0.5..100_000.0) return
+        // A generic "amount/total" label on a quantity or unit-price row is a count or a volume,
+        // not money; only an explicit payment label may share a line with those words.
+        if (label.kind == ReceiptAmountKind.GROSS_ORDER &&
+            label.keyword in genericGrossLabels &&
+            (quantityLabels.any { row.text.contains(it) } ||
+                row.text.contains(UNIT_PRICE_LABEL) ||
+                row.text.contains(SHENG))
+        ) {
+            return
+        }
+        val candidate = ReceiptAmountCandidate(
+            amount = amount,
+            kind = label.kind,
+            label = label.keyword,
+            confidence = amountConfidence(label.kind, label.keyword),
+            sourceLine = row.original,
+        )
+        // The same amount printed under two labels (order amount, discounted amount, paid amount)
+        // is one value to the user: keep the strongest label instead of two chips.
+        val existing = result[amount]
+        result[amount] = when {
+            existing == null -> candidate
+            isStronger(candidate, existing) -> candidate.corroborated()
+            else -> existing.corroborated()
+        }
+    }
+
+    /**
+     * Marks a value the ticket printed more than once.
+     *
+     * A figure that appears in two rows is corroborated by its own repetition: misreading the same
+     * cell twice into the same wrong number is far less likely than one row being washed out by a
+     * fold, which is exactly how a single misread figure used to outrank the amount printed twice.
+     */
+    private fun ReceiptAmountCandidate.corroborated(): ReceiptAmountCandidate {
+        val raised = (confidence + REPEAT_BONUS).coerceAtMost(CORROBORATION_CEILING)
+        return copy(confidence = maxOf(confidence, raised))
+    }
+
+    private fun recordFromColumn(
+        result: MutableMap<Double, ReceiptAmountCandidate>,
+        label: LabelMatch,
+        row: Row,
+        volume: Double?,
+    ) {
+        // The value column may start with a product row that was pushed below its labels; that cell
+        // is the item amount and cannot take a summary label either.
+        if (isItemRow(row.text)) return
+        val values = amountCells(row.text, volume)
+        val amount = values.lastOrNull { !isVolumeValue(row.text, it.second) }?.first ?: return
+        record(result, label, amount, row)
+    }
+
+    /**
+     * The volume and the unit price of a product row are numbers, not money: a row printed as
+     * "38.50 7.79 299.88" multiplies into its own total, so the first two cells are dropped.
+     * A value that repeats the fill volume is the litre count even when OCR lost its unit.
+     */
+    private fun amountCells(text: String, volume: Double?): List<Pair<Double, IntRange>> {
+        val values = OcrTextNormalizer.moneyValues(text)
+        val productStart = productCellsStart(values)
+        val cells = if (productStart == null) {
+            values
+        } else {
+            values.filterIndexed { index, _ ->
+                index != productStart && index != productStart + 1
+            }
+        }
+        return cells.filterNot { repeatsVolume(text, it.first, volume) }
+    }
+
+    /**
+     * Index of the first cell of a "quantity, unit price, amount" triple that multiplies out, or null
+     * when the row has none. Such a row is a line item, so its first two cells are a count and a
+     * price rather than money, and the row itself belongs to a product instead of to a total.
+     */
+    private fun productCellsStart(values: List<Pair<Double, IntRange>>): Int? {
+        for (index in 0..values.size - 3) {
+            val quantity = values[index].first
+            val unitPrice = values[index + 1].first
+            val amount = values[index + 2].first
+            if (abs(quantity * unitPrice - amount) <= maxOf(0.05, amount * 0.002)) return index
+        }
+        return null
+    }
+
+    /** A row that names the fuel or prints a multiplying quantity/price/amount triple. */
+    private fun isItemRow(text: String): Boolean =
+        fuelWords.any { text.contains(it) } ||
+            productCellsStart(OcrTextNormalizer.moneyValues(text)) != null
+
+    /** True when the ticket also carries a non-fuel line item, which the fuel cost has to exclude. */
+    private fun hasOtherItemRows(lines: List<String>): Boolean =
+        lines.any { original ->
+            val text = OcrTextNormalizer.compactDecimalSpaces(moneyText(original))
+            fuelWords.none { text.contains(it) } && isItemRow(text)
+        }
+
+    /**
+     * The grade mark of a fuel row ("92#" or "95" followed by a grade character) is a number, but it
+     * is never money. Telling the two apart by the mark that follows the digits keeps a grade from
+     * becoming the fuel line's own amount.
+     */
+    private fun isGradeCell(line: String, range: IntRange, value: Double): Boolean {
+        if (value % 1.0 != 0.0 || value !in gradeNumbers) return false
+        val token = line.substring(range.first, range.last + 1)
+        if (token.any { it == '.' || it == ',' }) return false
+        val tail = line.substring(range.last + 1).trimStart()
+        return tail.startsWith("#") || tail.startsWith("\u53f7")
+    }
+
+    /**
+     * True when the fuel row's amount agrees with the quantity and unit price printed beside it.
+     *
+     * The amount is the last cell of the row and the one a fold, a highlight or a shadow hits first,
+     * so it is where a digit gets misread. A row that does not multiply out was not read correctly
+     * and must not become the fuel cost: another row, or the printed payment label, takes over.
+     */
+    private fun multipliesOut(
+        values: List<Pair<Double, IntRange>>,
+        lineAmount: Double,
+        volume: Double?,
+    ): Boolean {
+        if (volume == null || values.size < 2) return true
+        val unitPrice = values[values.size - 2].first
+        if (unitPrice !in 0.1..1000.0) return true
+        return abs(volume * unitPrice - lineAmount) <= maxOf(0.1, volume * 0.02)
+    }
+
+    private fun repeatsVolume(text: String, value: Double, volume: Double?): Boolean =
+        volume != null && abs(value - volume) < 0.01 && fuelWords.any { text.contains(it) }
+
+    private fun isStronger(candidate: ReceiptAmountCandidate, existing: ReceiptAmountCandidate): Boolean {
+        if (candidate.kind.priority != existing.kind.priority) {
+            return candidate.kind.priority > existing.kind.priority
+        }
+        return candidate.confidence > existing.confidence
+    }
+
+    /**
+     * A header such as "quantity order-amount" names columns rather than a single value, so it must
+     * not donate its label to the first amount of the table below.
+     */
+    private fun isTableHeader(line: String): Boolean =
+        quantityLabels.any { line.contains(it) } || line.contains(UNIT_PRICE_LABEL)
+
+    private fun isDiscountOnly(line: String): Boolean = discountOnlyLabels.any { line.contains(it) }
+
+    private fun isVolumeValue(line: String, range: IntRange): Boolean {
+        val tail = line.substring(range.last + 1).trimStart()
+        return tail.startsWith("L", ignoreCase = true) || tail.startsWith(SHENG)
+    }
+
+    /** Removes dates, times and bare years before money is extracted from a row. */
+    private fun moneyText(line: String): String =
+        dateTime.replace(yearStamp.replace(line, " "), " ")
+
+    private data class Row(val text: String, val original: String)
+
+    private data class FuelLine(val amount: Double, val label: String?, val sourceLine: String)
 
     private data class LabelMatch(
         val kind: ReceiptAmountKind,
@@ -188,7 +541,7 @@ object ReceiptParser {
         val strongGross = firstLabel(line, strongGrossLabels, ReceiptAmountKind.GROSS_ORDER)
         if (strongGross != null) return strongGross
 
-        if (discountOnlyLabels.any { line.contains(it) }) return null
+        if (isDiscountOnly(line)) return null
 
         return firstLabel(line, genericGrossLabels, ReceiptAmountKind.GROSS_ORDER)
     }
@@ -265,4 +618,6 @@ object ReceiptParser {
         if (afterIndex >= line.length) return null
         return OcrTextNormalizer.moneyValues(line.substring(afterIndex)).firstOrNull()?.first
     }
+
+    private fun roundToCents(value: Double): Double = Math.round(value * 100.0) / 100.0
 }

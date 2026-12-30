@@ -857,6 +857,10 @@
     <string name="koil_ocr_grade">Fuel grade</string>
     <string name="koil_ocr_use_grade">Also fill grade %1$s</string>
     <string name="koil_ocr_candidates">Candidates</string>
+    <string name="koil_ocr_use_grade_unread">Also fill grade</string>
+    <string name="koil_ocr_grade_missing_hint">No grade was read from this ticket. Choose it in the form.</string>
+    <string name="koil_ocr_source_line">Printed row: %1$s</string>
+    <string name="koil_ocr_odometer_low_confidence">Nothing was prefilled: the reading was not clear enough. Pick one of the candidates below.</string>
     <string name="koil_ocr_kind_final">Final payment</string>
     <string name="koil_ocr_kind_discounted">Discounted receivable</string>
     <string name="koil_ocr_kind_gross">Order total</string>
