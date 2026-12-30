@@ -20,6 +20,11 @@ sealed interface Route : NavKey {
     data object About : Route
     /** General settings: appearance, language, the floating bar, blur, gestures */
     data object GeneralSettings : Route
+    /**
+     * Capture assist (camera + recognition). A real entry rather than an overlay, so it enters and leaves with the
+     * same push/pop transition and edge-swipe back as every other secondary page instead of appearing in one frame.
+     */
+    data object CaptureAssist : Route
 }
 
 /** Secondary page carried by the settings right column: on the right stack in the wide two-column layout, pushed full-page in single column. */
@@ -39,6 +44,7 @@ fun Route.toPersistenceKey(): String = when (this) {
     Route.About -> ABOUT_KEY
     Route.GeneralSettings -> GENERAL_SETTINGS_KEY
     Route.PriceAdjustRecords -> PRICE_ADJUST_RECORDS_KEY
+    Route.CaptureAssist -> CAPTURE_ASSIST_KEY
     is Route.MonthDetail -> MONTH_PREFIX + monthKey
 }
 
@@ -50,6 +56,7 @@ fun routeFromPersistenceKey(value: String): Route = when {
     value == ABOUT_KEY -> Route.About
     value == GENERAL_SETTINGS_KEY -> Route.GeneralSettings
     value == PRICE_ADJUST_RECORDS_KEY -> Route.PriceAdjustRecords
+    value == CAPTURE_ASSIST_KEY -> Route.CaptureAssist
     value.length > MONTH_PREFIX.length && value.startsWith(MONTH_PREFIX) ->
         Route.MonthDetail(value.removePrefix(MONTH_PREFIX))
     else -> Route.Main
@@ -59,4 +66,5 @@ private const val MAIN_KEY = "main"
 private const val ABOUT_KEY = "about"
 private const val GENERAL_SETTINGS_KEY = "general-settings"
 private const val PRICE_ADJUST_RECORDS_KEY = "price-adjust-records"
+private const val CAPTURE_ASSIST_KEY = "capture-assist"
 private const val MONTH_PREFIX = "month:"
