@@ -2,7 +2,7 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
-## Unreleased
+## 1.1.3
 
 - The capture page now enters and leaves with the same slide transition and edge-swipe back gesture as the other secondary pages instead of appearing instantly over the add page; it is a navigation destination of its own now, so the side rail stays closed while it is open and the system back key leaves it the same way.
 - The capture page now takes its field colour from the page background instead of painting itself black, so it follows the light and dark themes like every other page; in light mode the shutter's disc and ring take a light grey tint instead of pure white so the shutter matches the album and torch buttons, the busy spinners, the permission prompt and the candidate chips follow the theme too, and the finder window keeps its own black so a preview that has not drawn a frame yet never shows the page through.
