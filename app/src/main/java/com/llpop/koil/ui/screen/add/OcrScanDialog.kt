@@ -242,12 +242,6 @@ private const val OcrCaptureAspectRatio = 4f / 3f
 
 
 /**
- * Gap between the guide window and the screen edge in portrait: the window starts this far below the
- * top, and the same value becomes its start gap once the layout is rotated into landscape.
- */
-private val OcrCaptureEdgeInset = 34.dp
-
-/**
  * Start gap of the guide window in the landscape side layout: the portrait top gap rotated 90 degrees
  * (474px on the reference device), so the window sits exactly where the portrait one does.
  */
@@ -256,8 +250,8 @@ private val OcrGuideSideStartInset = 135.4.dp
 /**
  * Bottom gap of the portrait capture bar, measured against the system camera on the same device: it
  * leaves 58dp under the shutter row (plus the gesture inset), which puts both the mode row and the
- * shutter row on the lines the camera app uses. [OcrCaptureEdgeInset] stays the landscape trailing
- * margin, where the reference is the same 34dp the bar used to have.
+ * shutter row on the lines the camera app uses. The landscape column reuses it as its trailing
+ * margin, where the reference is the same 34dp the bar used to carry.
  */
 private val OcrCaptureBottomInset = 62.dp
 
