@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import com.llpop.koil.R
 import com.llpop.koil.ui.component.CardSegment
 import com.llpop.koil.ui.component.KOiLHorizontalDivider
+import com.llpop.koil.ui.component.provinceLabel
 import com.llpop.koil.domain.logic.ConsumptionStatus
 import com.llpop.koil.domain.logic.NumberFormat
 import com.llpop.koil.domain.logic.RecordWithDerived
@@ -321,16 +322,29 @@ internal fun RecordCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             // 6. Swapped: station unit price 10sp grey on top, paid unit price 12sp white below (small over large, grey over white)
+                            // The station price is the province's published price (province + grade + window), so it carries the
+                            // province this fill happened in; the paid price below is the station's own and stays unprefixed.
+                            // Older rows and fills entered without a province are null, and then the line falls back to the plain form.
+                            val stationValue = stationPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER
+                            val fillProvince = r.province?.takeIf { it.isNotBlank() }
                             Text(
-                                text = stringResource(
-                                    R.string.koil_rec_unit_price_station,
-                                    stationPrice?.let { NumberFormat.fixedAtHundredth(it) } ?: NumberFormat.PLACEHOLDER,
-                                ),
+                                text = if (fillProvince != null) {
+                                    stringResource(
+                                        R.string.koil_rec_unit_price_station_province,
+                                        provinceLabel(fillProvince),
+                                        stationValue,
+                                    )
+                                } else {
+                                    stringResource(R.string.koil_rec_unit_price_station, stationValue)
+                                },
                                 fontSize = KOiLType.Caption,
                                 lineHeight = KOiLLineHeight.LineThirteen,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                                 maxLines = 1,
                                 softWrap = false,
+                                // The province prefix widened this line; at a large system font scale it can outgrow the row,
+                                // and clipping would cut the price mid-digit, so degrade to an ellipsis instead.
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stringResource(
@@ -342,6 +356,8 @@ internal fun RecordCard(
                                 color = MiuixTheme.colorScheme.onBackground,
                                 maxLines = 1,
                                 softWrap = false,
+                                // Same degradation as the station line above: clip would cut the price mid-digit.
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

@@ -50,7 +50,6 @@
     <string name="koil_home_forecast_trading_days_label">Trade days</string>
     <string name="koil_home_forecast_release_label">EIA release</string>
     <string name="koil_home_forecast_data_date_label">As of</string>
-    <string name="koil_home_forecast_stranded_threshold">Adjustment threshold not reached</string>
     <string name="koil_home_forecast_source_label">Source</string>
     <string name="koil_home_forecast_source_tencent">Tencent Quotes</string>
     <string name="koil_home_forecast_eia_status_label">EIA model</string>
@@ -160,6 +159,7 @@
     <string name="koil_rec_grade_pill">%1$s# · %2$sL</string>
     <string name="koil_rec_unit_price_actual">Paid ¥%1$s/L</string>
     <string name="koil_rec_unit_price_station">Station ¥%1$s/L</string>
+    <string name="koil_rec_unit_price_station_province">%1$s · Station ¥%2$s/L</string>
     <string name="koil_rec_pending_settle">Not full · settles after next fill-up (accrued fills: %1$d / %2$s L / %3$s yuan)</string>
     <string name="koil_rec_pending_merged">Partial fill · merged into %1$s full tank (%2$s L/100km)</string>
     <string name="koil_rec_pending_merged_short">Partial fill · merged into %1$s full tank (%2$s L/100km, short-trip ref.)</string>
