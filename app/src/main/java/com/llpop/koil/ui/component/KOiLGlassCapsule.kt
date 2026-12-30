@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
@@ -63,7 +64,7 @@ fun KOiLGlassCapsule(
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val capsuleShape = remember(cornerRadius) { GlassShape(cornerRadius) }
+    val capsuleShape = rememberSquircleShape(remember(cornerRadius) { GlassShape(cornerRadius) })
     val isDark = LocalKOiLDarkTheme.current
     val scheme = MiuixTheme.colorScheme
     // Background and edge both go through the app's only primitive (the same sampling parameters and edge as grouped cards).

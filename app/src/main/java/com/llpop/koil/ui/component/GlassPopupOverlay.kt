@@ -74,6 +74,8 @@ fun GlassPopupOverlay(
         exitTransition = ExitTransition.None,
         enableWindowDim = false,
         enableBackHandler = false,
+        // Official semantics: block only while shown, release as soon as the exit animation starts.
+        enableTouchBlocking = show,
         renderInRootScaffold = true,
     ) {
         Box(Modifier.fillMaxSize()) {

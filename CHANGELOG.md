@@ -2,6 +2,13 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
+## Unreleased
+
+- The capture page now takes its field colour from the page background instead of painting itself black, so it follows the light and dark themes like every other page; in light mode the shutter's disc and ring take a light grey tint instead of pure white so the shutter matches the album and torch buttons, the busy spinners, the permission prompt and the candidate chips follow the theme too, and the finder window keeps its own black so a preview that has not drawn a frame yet never shows the page through.
+- Glass cards in light mode no longer carry an extra solid white underlay: the library folds its own tints in rc07, so the cards keep their contrast against the page without it, and settings dropdowns now bind to the selected value instead of a position index.
+- Followed the library's own rc07 defaults where KOiL had been holding the previous behaviour: glass cards and capsules now honour the system smooth-corner setting, a closing dropdown releases touches the moment its exit animation starts, and the top bar padding and side rail clearance come from the library's constants, so wide screens stay aligned with the rail.
+- Updated the Miuix UI library to 0.9.5-rc07. Upstream changed the rounded-corner geometry, the app bar blur band and the bottom bar spacing, so glass corners, the top bar blur and the navigation bar inset look slightly different; the library also fixes glass seams and popup touch handling.
+
 ## 1.1.2
 
 - Added capture assist: photograph a printed receipt or the odometer and the volume, amount, grade and mileage are read on the device and offered as editable values, with the receipt's other amounts one tap away and the receipt-then-odometer session filling both at once.

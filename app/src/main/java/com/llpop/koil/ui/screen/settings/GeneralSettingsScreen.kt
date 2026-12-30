@@ -57,6 +57,8 @@ import com.llpop.koil.ui.theme.LocalKOiLDarkTheme
 import com.llpop.koil.ui.theme.PagerGestureMode
 import kotlin.math.roundToInt
 import org.koin.compose.viewmodel.koinViewModel
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -170,32 +172,42 @@ fun GeneralSettingsScreen(
                     items = buildList {
                         add(CardItem("language") {
                             val languages = AppSettings.Language.entries
-                            val languageIdx = languages.indexOf(uiState.language).coerceAtLeast(0)
+                            val currentLanguage = uiState.language
                             GlassDropdownPreference(
                                 backdrop = rememberPageBackdropForGlass(),
-                                items = languages.map { langLabel(it) },
-                                selectedIndex = languageIdx,
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = languages.map { lang ->
+                                            DropdownItem(
+                                                text = langLabel(lang),
+                                                selected = lang == currentLanguage,
+                                                onClick = { viewModel.setLanguage(lang) },
+                                            )
+                                        },
+                                    ),
+                                ),
                                 title = stringResource(R.string.koil_set_language),
-                                summary = languages.getOrElse(languageIdx) { languages.first() }
-                                    .let { langLabel(it) },
-                                onSelectedIndexChange = { index -> viewModel.setLanguage(languages[index]) },
+                                summary = langLabel(currentLanguage),
                             )
                         })
                         add(CardItem("floatingStyle") {
                             val floatingStyles = FloatingBottomBarStyle.entries
-                            val floatingStyleIdx = floatingStyles.indexOf(
-                                FloatingBottomBarStyle.fromStorage(uiState.floatingBottomBarStyle),
-                            ).coerceAtLeast(0)
+                            val currentFloatingStyle = FloatingBottomBarStyle.fromStorage(uiState.floatingBottomBarStyle)
                             GlassDropdownPreference(
                                 backdrop = rememberPageBackdropForGlass(),
-                                items = floatingStyles.map { styleLabel(it) },
-                                selectedIndex = floatingStyleIdx,
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = floatingStyles.map { style ->
+                                            DropdownItem(
+                                                text = styleLabel(style),
+                                                selected = style == currentFloatingStyle,
+                                                onClick = { viewModel.setFloatingBottomBarStyle(style.storageValue) },
+                                            )
+                                        },
+                                    ),
+                                ),
                                 title = stringResource(R.string.koil_set_floating_style),
-                                summary = floatingStyles.getOrElse(floatingStyleIdx) { floatingStyles.first() }
-                                    .let { styleLabel(it) },
-                                onSelectedIndexChange = { index ->
-                                    viewModel.setFloatingBottomBarStyle(floatingStyles[index].storageValue)
-                                },
+                                summary = styleLabel(currentFloatingStyle),
                             )
                         })
                         add(CardItem("blur") {
@@ -257,19 +269,25 @@ fun GeneralSettingsScreen(
                         if (!uiState.locationEnabled) {
                             add(CardItem("province") {
                                 val provinces = PROVINCES
-                                val provinceIdx = provinces.indexOf(uiState.defaultProvince).coerceAtLeast(0)
+                                val currentProvince = uiState.defaultProvince
                                 GlassDropdownPreference(
                                     backdrop = rememberPageBackdropForGlass(),
-                                    items = provinces.map { provinceLabel(it) },
-                                    selectedIndex = provinceIdx,
+                                    entries = listOf(
+                                        DropdownEntry(
+                                            items = provinces.map { province ->
+                                                DropdownItem(
+                                                    text = provinceLabel(province),
+                                                    selected = province == currentProvince,
+                                                    onClick = { viewModel.setDefaultProvince(province) },
+                                                )
+                                            },
+                                        ),
+                                    ),
                                     title = stringResource(R.string.koil_set_default_province),
                                     summary = stringResource(
                                         R.string.koil_set_default_province_sum,
-                                        provinceLabel(provinces.getOrElse(provinceIdx) { provinces.first() }),
+                                        provinceLabel(currentProvince),
                                     ),
-                                    onSelectedIndexChange = { index ->
-                                        viewModel.setDefaultProvince(provinces[index])
-                                    },
                                 )
                             })
                         }
@@ -284,19 +302,25 @@ fun GeneralSettingsScreen(
                         if (!uiState.keepLastGrade) {
                             add(CardItem("grade") {
                                 val oilGrades = GRADES
-                                val gradeIdx = oilGrades.indexOf(uiState.defaultOilGrade).coerceAtLeast(0)
+                                val currentGrade = uiState.defaultOilGrade
                                 GlassDropdownPreference(
                                     backdrop = rememberPageBackdropForGlass(),
-                                    items = oilGrades.map { "$it#" },
-                                    selectedIndex = gradeIdx,
+                                    entries = listOf(
+                                        DropdownEntry(
+                                            items = oilGrades.map { grade ->
+                                                DropdownItem(
+                                                    text = "$grade#",
+                                                    selected = grade == currentGrade,
+                                                    onClick = { viewModel.setDefaultOilGrade(grade) },
+                                                )
+                                            },
+                                        ),
+                                    ),
                                     title = stringResource(R.string.koil_set_default_grade),
                                     summary = stringResource(
                                         R.string.koil_set_default_grade_sum,
-                                        oilGrades.getOrElse(gradeIdx) { oilGrades.first() },
+                                        currentGrade,
                                     ),
-                                    onSelectedIndexChange = { index ->
-                                        viewModel.setDefaultOilGrade(oilGrades[index])
-                                    },
                                 )
                             })
                         }
@@ -311,19 +335,22 @@ fun GeneralSettingsScreen(
                     items = buildList {
                         add(CardItem("pagerGesture") {
                             val pagerModes = PagerGestureMode.entries
-                            val pagerModeIdx = pagerModes.indexOf(
-                                PagerGestureMode.fromStorage(uiState.pagerGestureMode),
-                            ).coerceAtLeast(0)
+                            val currentPagerMode = PagerGestureMode.fromStorage(uiState.pagerGestureMode)
                             GlassDropdownPreference(
                                 backdrop = rememberPageBackdropForGlass(),
-                                items = pagerModes.map { pagerGestureLabel(it) },
-                                selectedIndex = pagerModeIdx,
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = pagerModes.map { mode ->
+                                            DropdownItem(
+                                                text = pagerGestureLabel(mode),
+                                                selected = mode == currentPagerMode,
+                                                onClick = { viewModel.setPagerGestureMode(mode.storageValue) },
+                                            )
+                                        },
+                                    ),
+                                ),
                                 title = stringResource(R.string.koil_set_pager_gesture),
-                                summary = pagerModes.getOrElse(pagerModeIdx) { pagerModes.first() }
-                                    .let { pagerGestureLabel(it) },
-                                onSelectedIndexChange = { index ->
-                                    viewModel.setPagerGestureMode(pagerModes[index].storageValue)
-                                },
+                                summary = pagerGestureLabel(currentPagerMode),
                             )
                         })
                         // Predictive back: the return-preview animation exists only from Android 14, older versions do not show this switch

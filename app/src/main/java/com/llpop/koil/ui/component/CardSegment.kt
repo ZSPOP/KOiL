@@ -28,6 +28,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.interfaces.HoldDownInteraction
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.SinkFeedback
@@ -100,9 +101,11 @@ fun CardSegment(
     // Glass segments use the official GlassShape (CornerBasedShape + smoothing = continuous corners): the project's solid cards use
     // squircleSurface's superellipse, and glass segments are unified onto the same outline; edgeStroke also requires CornerBasedShape,
     // and GlassShape's smoothing is picked up by the stroke shader (a plain RoundedCornerShape has smoothing 0 only).
-    val glassShape = remember(topCornerRadius, bottomCornerRadius) {
-        GlassShape(topCornerRadius, topCornerRadius, bottomCornerRadius, bottomCornerRadius)
-    }
+    val glassShape = rememberSquircleShape(
+        remember(topCornerRadius, bottomCornerRadius) {
+            GlassShape(topCornerRadius, topCornerRadius, bottomCornerRadius, bottomCornerRadius)
+        },
+    )
     // One shared primitive: background and edge both come from a single KOiLGlassPanel call (null = glass does not apply, fall back to a solid segment).
     // The card draws an edge only when it is first-and-last segment (one outline for the whole card): drawing per segment would pull a bright line across the middle.
     // Whether it applies is still decided by blur master switch + spec enabled + device supporting RuntimeShader, the same test as the capsule;

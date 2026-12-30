@@ -264,10 +264,13 @@ fun MainScreen(
             }
             // The collapsed capsule presses on the top bar's centre: the official hides the title by progress and the title reappears once it expands into the left panel
             val topBarTitleAlpha: () -> Float = remember(railState) { { railState?.progress ?: 1f } }
-            // Whole-height obstruction of the collapsed capsule: 56dp × (1 - progress), official.
-            // The two-column secondary column's top bar shifts down accordingly, so the title and back key are not pressed under the capsule.
+            // Whole-height obstruction of the collapsed capsule, derived from the official rail constants instead of a magic number:
+            // CollapsedTop + CollapsedHeight + 4dp = 52dp. The two-column secondary column's top bar shifts down accordingly,
+            // so the title and back key are not pressed under the capsule.
             val collapsedRailTopObstruction: () -> Dp = remember(railState) {
-                { 56.dp * (1f - (railState?.progress ?: 1f)) }
+                val clearance = GlassNavigationRailDefaults.CollapsedTop +
+                    GlassNavigationRailDefaults.CollapsedHeight + 4.dp
+                { clearance * (1f - (railState?.progress ?: 1f)) }
             }
             if (railState != null) {
                 // The user taps the expand/collapse button inside the rail → written back to settings (drop(1) skips the first frame's initial value)
