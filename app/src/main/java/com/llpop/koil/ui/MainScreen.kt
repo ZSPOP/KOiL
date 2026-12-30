@@ -301,7 +301,11 @@ fun MainScreen(
             val pagerState = rememberPagerState(pageCount = { 4 })
             val scope = rememberCoroutineScope()
             var ocrBackfillRequest by remember { mutableStateOf<OcrBackfillDraft?>(null) }
-            var showOcrScan by rememberSaveable { mutableStateOf(false) }
+            // The capture page is its own back-stack entry, so it cannot reach the add page's view model directly:
+            // AddViewModel is a per-entry factory, and resolving it inside the capture entry would hand the OCR
+            // result to a second instance the add page never sees. The add page publishes these handlers instead,
+            // and the capture entry only calls them.
+            val captureHost = remember { CaptureHost() }
             // Global hint host: every page / dialog shares one Snackbar channel (replacing scattered Toasts)
             // The hint channel: the official miuix host draws every capsule, so animation, swipe and announcements are
             // the library's own; HintHost only adds what its public API lacks — fire-and-forget start, a wipe on route
@@ -593,6 +597,23 @@ fun MainScreen(
             val addSnackbar = rememberSnackbar()
             val ocrFilledText = stringResource(R.string.koil_ocr_filled)
             val ocrBackfillText = stringResource(R.string.koil_ocr_backfill_opened)
+            // Republished on every change of the add page's state: the capture entry reads these when it applies a result.
+            SideEffect {
+                captureHost.today = addUiState.date.ifBlank { LocalDate.now().toString() }
+                captureHost.previousMileage = addUiState.lastRecord?.mileage
+                captureHost.onApplyResult = { volume, amount, grade, mileage ->
+                    if (volume.isNotBlank()) addViewModel.setOilAmount(volume)
+                    if (amount.isNotBlank()) addViewModel.setActualAmount(amount)
+                    if (grade != null) addViewModel.setOilGrade(grade)
+                    if (mileage.isNotBlank()) addViewModel.setMileage(mileage)
+                    addSnackbar(ocrFilledText)
+                }
+                captureHost.onRequestBackfill = { draft ->
+                    ocrBackfillRequest = draft
+                    scope.launch { pagerState.springAnimateToPage(2) }
+                    addSnackbar(ocrBackfillText)
+                }
+            }
             // As the official reference implementation: clear the collapsed capsule's central obstruction inside the main page (the main page's top bar uses the wide-title layout)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalTopAppBarCenterObstructionStart provides Dp.Unspecified,
@@ -713,7 +734,7 @@ fun MainScreen(
                                         // The add page's current / previous month spend row: tap into that month's detail
                                         onOpenMonth = openMonthDetail,
                                         scrollToTopSignal = homeScrollSignal,
-                                        onOpenOcr = { showOcrScan = true },
+                                        onOpenOcr = { nav.push(Route.CaptureAssist) },
                                         viewModel = addViewModel,
                                     )
                                     2 -> RecordsScreen(
@@ -741,31 +762,27 @@ fun MainScreen(
                         }
                     }
                 }
-                if (showOcrScan) {
+            }
+                }
+                // Capture assist: a normal entry, so the push/pop transition, the edge-swipe back and the back
+                // gesture are the navigation layer's own rather than a full-screen overlay appearing in one frame.
+                entry<Route.CaptureAssist>(swipeDismiss = swipeDismiss) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalAppPageInsets provides ocrPageInsets,
                     ) {
                         OcrScanDialog(
-                            today = addUiState.date.ifBlank { LocalDate.now().toString() },
-                            previousMileage = addUiState.lastRecord?.mileage,
-                            onDismiss = { showOcrScan = false },
+                            today = captureHost.today,
+                            previousMileage = captureHost.previousMileage,
+                            onDismiss = { nav.pop() },
                             onApplyResult = { volume, amount, grade, mileage ->
-                                if (volume.isNotBlank()) addViewModel.setOilAmount(volume)
-                                if (amount.isNotBlank()) addViewModel.setActualAmount(amount)
-                                if (grade != null) addViewModel.setOilGrade(grade)
-                                if (mileage.isNotBlank()) addViewModel.setMileage(mileage)
-                                addSnackbar(ocrFilledText)
+                                captureHost.onApplyResult?.invoke(volume, amount, grade, mileage)
                             },
                             onRequestBackfill = { draft ->
-                                showOcrScan = false
-                                ocrBackfillRequest = draft
-                                scope.launch { pagerState.springAnimateToPage(2) }
-                                addSnackbar(ocrBackfillText)
+                                nav.pop()
+                                captureHost.onRequestBackfill?.invoke(draft)
                             },
                         )
                     }
-                }
-            }
                 }
                 entry<Route.About>(swipeDismiss = swipeDismiss) {
                     AboutScreen(onBack = { nav.pop() })
@@ -781,7 +798,7 @@ fun MainScreen(
                     GeneralSettingsScreen(onBack = { nav.pop() })
                 }
             }
-            if (railState != null && !showOcrScan) {
+            if (railState != null && backStack.last() != Route.CaptureAssist) {
                 MainNavigationRail(
                     items = glassNavigationItems,
                     // Library KDoc: selectedIndex = -1 means "not currently on any top-level destination" (a secondary page)
@@ -811,6 +828,22 @@ fun MainScreen(
     }
 
 private data class HorizontalSafeInsets(val start: Dp, val end: Dp)
+
+/**
+ * The capture entry's channel back into the add page, which owns the form state.
+ *
+ * [OcrScanDialog] needs today's date, the previous mileage and two result callbacks from that page, and cannot read
+ * them itself: `AddViewModel` is a per-entry factory, so resolving it again inside the capture entry would produce a
+ * second instance and the recognised values would land somewhere the add page never looks. The add page publishes
+ * these fields whenever its state changes; the capture entry only reads them. They are snapshot state because the
+ * capture entry may compose in the same frame the add page publishes them (a restore straight onto the capture page).
+ */
+private class CaptureHost {
+    var today by mutableStateOf("")
+    var previousMileage by mutableStateOf<Double?>(null)
+    var onApplyResult by mutableStateOf<((String, String, String?, String) -> Unit)?>(null)
+    var onRequestBackfill by mutableStateOf<((OcrBackfillDraft) -> Unit)?>(null)
+}
 
 /** Horizontal safe area: notch + navigation bar (excluding the status bar), the same basis as the official window-size decision. */
 @Composable

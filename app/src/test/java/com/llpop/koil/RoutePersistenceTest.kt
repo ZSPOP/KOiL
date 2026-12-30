@@ -21,6 +21,7 @@ class RoutePersistenceTest {
             Route.GeneralSettings,
             Route.PriceAdjustRecords,
             Route.MonthDetail("1998-05"),
+            Route.CaptureAssist,
         )
         routes.forEach { route ->
             assertEquals(route, routeFromPersistenceKey(route.toPersistenceKey()))
