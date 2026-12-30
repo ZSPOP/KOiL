@@ -120,7 +120,7 @@ fun Modifier.appPageHorizontalInsets(): Modifier = windowInsetsPadding(
 @Composable
 fun Modifier.appPageTopBarInsets(): Modifier = appPageHorizontalInsets().windowInsetsPadding(
     LocalAppPageInsets.current.safeInsets
-        // rc07 floor: the collapsed nav rail capsule needs this much room above its built-in offset.
+        // rc08 floor: the collapsed nav rail capsule needs this much room above its built-in offset (unchanged since rc07).
         .union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset))
         .only(WindowInsetsSides.Top),
 )

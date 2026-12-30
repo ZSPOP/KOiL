@@ -103,8 +103,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Data
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.icon.symbol.QuickNotes
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -429,16 +429,16 @@ fun MainScreen(
             val navSettingsLabel = stringResource(R.string.koil_nav_settings)
             // Symbol icons are materialized into ImageVectors before entering the remember list: toImageVector() rebuilds the path every call,
             // and putting it inside the list lambda means recomputing it for nothing on every recomposition (the lambda is not a @Composable scope either).
-            // Index 0, home: the official HomeScreen solid house
-            val navHomeIcon = remember { MiuixIcons.Symbol.HomeScreen.toImageVector() }
+            // Index 0, home: the official HomeFill solid house (named HomeScreen before 0.9.5-rc08; the glyph is unchanged)
+            val navHomeIcon = remember { MiuixIcons.Symbol.HomeFill.toImageVector() }
             // Index 1, entry: the official AiWriting (writing / pen-stroke semantics), matching the "quick entry" action
             val navInputIcon = remember { MiuixIcons.Symbol.QuickNotes.toImageVector() }
             val navDataIcon = remember { MiuixIcons.Symbol.Data.toImageVector() }
-            // The official sample bottom bar's AppSettings (hexagonal gear): `Settings` is an outlined gear and, at the default
-            // Regular 330, is a step thinner than the solid glyphs of home / data beside it; after swapping to AppSettings and bumping to
-            // Max, the stroke weight lines up with the other two solid icons
+            // The official sample bottom bar's SettingsFill (the hexagonal gear 0.9.5-rc07 called AppSettings; renamed upstream in
+            // rc08, same glyph): `Settings` is an outlined gear and, at the default Regular 330, is a step thinner than the solid
+            // glyphs of home / data beside it; the filled variant at Max keeps the stroke weight level with the other two solid icons
             val navSettingsIcon = remember {
-                MiuixIcons.Symbol.AppSettings.toImageVector(weight = SymbolWeights.Max)
+                MiuixIcons.Symbol.SettingsFill.toImageVector(weight = SymbolWeights.Max)
             }
             val navigationItems = remember(
                 navHomeLabel, navInputLabel, navRecordsLabel, navSettingsLabel,

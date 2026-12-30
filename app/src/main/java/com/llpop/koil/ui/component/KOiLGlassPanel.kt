@@ -149,7 +149,8 @@ fun Modifier.koilGlassPanelSurface(
 fun rememberKOiLGlassMaterial(isDark: Boolean): GlassMaterial {
     val base = GlassMaterials.puredThinGlass(isDark)
     // No light-mode white underlay any more: it compensated for thin glass over a flat page dropping to 250,
-    // and the library folds its own tints in 0.9.5-rc07, so the extra solid layer only flattened the card contrast.
+    // and the library folds its own tints (since 0.9.5-rc07; rc08 rebuilt the blend pipeline), so the extra solid
+    // layer only flattened the card contrast.
     val based = base
     if (!MiuixTheme.isDynamicColor) return based
     val tint = MiuixTheme.colorScheme.surfaceContainerHigh

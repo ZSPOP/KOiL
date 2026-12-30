@@ -2,6 +2,10 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
+## Unreleased
+
+- Updated the Miuix UI library to 0.9.5-rc08. Upstream rebuilt its glass colour-blend shaders (specialised and shared per built-in material, at most three colour layers per pass), which fixes the Vulkan shader failure that could crash the app on Snapdragon 8 Elite / Adreno 830 devices; the same rebuild can move glass blending slightly on other GPUs, which is why the light-mode glass cards were re-checked on a device. Glass dropdowns no longer stick open when tapped twice quickly, closing a stacked dialog no longer hides the keyboard of the dialog underneath it, badges stay circular inside the navigation bar, and the number picker reports its value while the wheel is dragged instead of only after release.
+
 ## 1.1.3
 
 - The capture page now enters and leaves with the same slide transition and edge-swipe back gesture as the other secondary pages instead of appearing instantly over the add page; it is a navigation destination of its own now, so the side rail stays closed while it is open and the system back key leaves it the same way.
