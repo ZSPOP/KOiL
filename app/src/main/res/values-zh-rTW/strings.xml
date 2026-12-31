@@ -773,7 +773,6 @@
     <!-- ===== Price source labels (storage codes live in SourceCodes) ===== -->
     <string name="koil_source_tencent">騰訊</string>
     <string name="koil_source_xxapi">xxAPI</string>
-    <string name="koil_source_ruseo">ruseo</string>
     <string name="koil_source_youjia">油價網</string>
     <string name="koil_source_abapi">abapi</string>
     <string name="koil_source_ndrc">發改委</string>
@@ -850,6 +849,7 @@
     <string name="koil_ocr_date_future_hint">辨識到的日期在未來。可進入補錄窗核對，若辨識有誤請直接修改日期。</string>
     <string name="koil_ocr_backfill_action">核對並補錄</string>
     <string name="koil_ocr_backfill_notice">這是 %1$s 的歷史小票，將帶入補錄窗。</string>
+    <string name="koil_ocr_unverified_amount">未核對，取自票面</string>
     <string name="koil_ocr_backfill_opened">已帶入補錄窗，請核對後儲存。</string>
     <string name="koil_ocr_got_it">我知道了</string>
     <string name="koil_ocr_amount_hint_discounted">目前選擇的是折後應收金額；若實際支付另有優惠，可直接修改。</string>

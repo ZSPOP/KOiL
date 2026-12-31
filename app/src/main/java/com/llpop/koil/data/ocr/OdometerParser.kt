@@ -1,5 +1,7 @@
 package com.llpop.koil.data.ocr
 
+import kotlin.math.abs
+
 /**
  * Ranks odometer-like numbers from dashboard OCR. A number only becomes a candidate when the same
  * line carries a mileage label (ODO/TOTAL/TRIP or the localized equivalents) or a mileage unit
@@ -63,34 +65,80 @@ object OdometerParser {
     )
     private val number = Regex("\\d{1,7}(?:\\.\\d)?")
     private val mileageUnit = Regex("(?:km|\\u516c\\u91cc)", RegexOption.IGNORE_CASE)
+    /**
+     * The "L" of a consumption unit is printed thin and comes back as a "1", an "I" or a bar as often
+     * as it comes back as an "L", and the two zeros are just as often "O". Matching only a real "L"
+     * followed by a real "1" let "7.2 1/100KM" pass as a volume row.
+     */
     private val consumptionUnit = Regex(
-        "(?:L\\s*[/\\uFF0F]\\s*1[0O]{1,2})|(?:\\u767e\\u516c\\u91cc)",
+        "(?:[Ll1I|]\\s*[/\\uFF0F]\\s*1[0O]{2})|(?:\\u767e\\u516c\\u91cc)",
         RegexOption.IGNORE_CASE,
     )
     private val speedUnit = Regex("KM\\s*/\\s*H", RegexOption.IGNORE_CASE)
 
+    /**
+     * Dial scales and the multipliers printed beside them.
+     *
+     * A tachometer prints "x1000 r/min" next to its needle and a speedometer prints "km/h"; both sit
+     * on the same row as the odometer of a dense cluster once the recognizer merges the row. The
+     * multiplier then reads as a four digit distance and, because a speedometer's unit shares a row
+     * with it, the scale won the prefill over a correctly read six digit odometer.
+     *
+     * These are cut out of the row rather than dropping the row: dropping it took a correctly read
+     * odometer with it the moment the speedometer's unit landed beside it, because both [classify]
+     * and [gaugeScale] treat any "km/h" on the row as proof that the row is not a distance.
+     */
+    private val gaugeScale = Regex(
+        "(?:[x\u00d7*]\\s*\\d{1,4})" +
+            "|(?:\\d{1,5}\\s*(?:r\\s*/\\s*min|rpm|/\\s*min|\\u8f6c\\s*/\\s*\\u5206|km\\s*/\\s*h))" +
+            "|(?:r\\s*/\\s*min|rpm|/\\s*min|\\u8f6c\\s*/\\s*\\u5206|km\\s*/\\s*h)",
+        RegexOption.IGNORE_CASE,
+    )
+
+
     fun parse(rawText: String, previousMileage: Double? = null): OdometerOcrResult {
         val candidates = LinkedHashMap<Double, OdometerCandidate>()
         var carriedKind: OdometerKind? = null
+        var carriedUnit = false
 
-        OcrTextNormalizer.normalize(rawText).forEach { original ->
+        joinBareUnits(OcrTextNormalizer.normalize(rawText)).forEach { original ->
             val line = OcrTextNormalizer.compactDecimalSpaces(original)
-            val numbers = extractNumbers(dateTime.replace(line, " "))
-            val lineKind = classify(line)
+            // A cluster prints its dial scales in the same frame and sometimes in the same visual
+            // row as the odometer: "x1000 r/min" beside the rev counter, "km/h" beside the speedo.
+            // Those cells are multipliers and units of other gauges, never a distance, so they are
+            // removed from the row before anything else looks at it. Removing them - instead of
+            // discarding the row - keeps a correctly read odometer that happens to share its row
+            // with a unit: the unit alone used to be enough to throw the whole reading away.
+            val scaleFree = gaugeScale.replace(line, " ")
+            val numbers = extractNumbers(dateTime.replace(scaleFree, " "))
 
             if (numbers.isEmpty()) {
-                // A label alone on its line applies to the value printed underneath it.
-                if (lineKind == OdometerKind.TOTAL || lineKind == OdometerKind.TRIP) {
-                    carriedKind = lineKind
+                // A label alone on its line applies to the value printed underneath it, and so does a
+                // bare unit: a full-screen cluster prints "TOTAL", then "45820", then "km", and the
+                // recognizer returns each of them as its own line, which used to leave the number
+                // with neither a label nor a unit beside it and the whole frame without a candidate.
+                // Read on the original row, not the scale-free one: "km/h" on a row of its own would
+                // otherwise carry the "km" of the speedometer onto the odometer below it.
+                val lineKind = classify(line)
+                when {
+                    lineKind == OdometerKind.TOTAL || lineKind == OdometerKind.TRIP ->
+                        carriedKind = lineKind
+                    lineKind == OdometerKind.UNKNOWN && mileageUnit.containsMatchIn(line) ->
+                        carriedUnit = true
                 }
                 return@forEach
             }
 
+            val lineKind = classify(scaleFree)
             val inherited = lineKind == OdometerKind.UNKNOWN
             val kind = if (inherited) carriedKind ?: lineKind else lineKind
-            if (inherited) carriedKind = null
+            val unitCarried = inherited && carriedUnit
+            if (inherited) {
+                carriedKind = null
+                carriedUnit = false
+            }
 
-            if (!isMileageLine(line, kind)) return@forEach
+            if (!isMileageLine(scaleFree, kind) && !unitCarried) return@forEach
 
             val readings = if (kind == OdometerKind.TOTAL || kind == OdometerKind.TRIP) {
                 tightenLabelledRow(numbers)
@@ -99,19 +147,44 @@ object OdometerParser {
             }
 
             readings.forEach { value ->
-                if (value !in 1.0..9_999_999.9) return@forEach
+                if (!looksLikeOdometer(value, kind)) return@forEach
                 val confidence = (score(line, value, kind, previousMileage) + joinedBonus(numbers, value))
                     .coerceIn(0.05f, 0.98f)
-                val candidate = OdometerCandidate(
-                    mileage = value,
-                    kind = kind,
-                    confidence = confidence,
-                    sourceLine = original,
+                candidates.record(
+                    OdometerCandidate(
+                        mileage = value,
+                        kind = kind,
+                        confidence = confidence,
+                        sourceLine = original,
+                    )
                 )
-                val existing = candidates[value]
-                if (existing == null || existing.confidence < confidence) {
-                    candidates[value] = candidate
+                // A recognizer that runs the odometer into the dial printed beside it reads one digit
+                // too many ("1231456" for "123456") and then sits just under the prefill threshold,
+                // so the sheet stays empty even though the reading is on the frame. Offering the
+                // shorter reading keeps the choice with the user instead of with the recognizer.
+                val shorter = shorterReading(value, previousMileage)
+                if (shorter != null) {
+                    candidates.record(
+                        OdometerCandidate(
+                            mileage = shorter,
+                            kind = kind,
+                            confidence = (confidence - SHORTER_READING_PENALTY).coerceIn(0.05f, 0.98f),
+                            sourceLine = original,
+                        )
+                    )
                 }
+            }
+        }
+
+        // A seven digit reading that starts with a "1" next to its own six digit version is the
+        // recognizer running the odometer into the dial, not a car that covered a million
+        // kilometres: the shorter reading is the one to prefill, the longer one stays selectable.
+        candidates.values.toList().forEach { candidate ->
+            val shorter = shorterReading(candidate.mileage, previousMileage) ?: return@forEach
+            if (candidates.containsKey(shorter)) {
+                candidates[candidate.mileage] = candidate.copy(
+                    confidence = (candidate.confidence - LONGER_READING_PENALTY).coerceAtLeast(0.05f)
+                )
             }
         }
 
@@ -129,6 +202,30 @@ object OdometerParser {
                 .thenByDescending { it.mileage }
         ).take(MAX_CANDIDATES)
         return OdometerOcrResult(sorted, rawText)
+    }
+
+    /**
+     * Re-attaches a unit the recognizer printed on a line of its own to the number above it.
+     *
+     * A cluster prints "45820 km" as one string; the recognizer returns "45820" and "km" separately
+     * whenever the glyphs do not share a line box, and the number then has neither a label nor a unit
+     * beside it, so the frame yields nothing at all. Only a line that carries a unit and no digits is
+     * joined, and only forwards, so a dial tick printed under the odometer cannot absorb it.
+     */
+    private fun joinBareUnits(lines: List<String>): List<String> {
+        val joined = mutableListOf<String>()
+        lines.forEach { line ->
+            val bareUnit = extractNumbers(line).isEmpty() &&
+                mileageUnit.containsMatchIn(line) &&
+                !consumptionUnit.containsMatchIn(line) &&
+                !speedUnit.containsMatchIn(line)
+            if (bareUnit && joined.isNotEmpty()) {
+                joined[joined.lastIndex] = joined.last().trimEnd() + " " + line.trim()
+            } else {
+                joined.add(line)
+            }
+        }
+        return joined
     }
 
     private fun classify(line: String): OdometerKind {
@@ -240,18 +337,60 @@ object OdometerParser {
 
     private fun integerDigits(value: Double): Int = value.toLong().toString().trimStart('-').length
 
+    /**
+     * Whether a number can be an odometer reading at all.
+     *
+     * A reading that neither a label nor a unit vouches for needs five digits: the dial prints its
+     * ticks beside the unit word, so a bare "20" on the same row as "km" arrived as a candidate and
+     * pushed the real reading down the list. A real cluster almost always prints "ODO", "TOTAL" or
+     * "km" next to its odometer, on either side, so this floor only guards the frame where nothing
+     * at all identifies the number - the one frame where a guess would be invented, not read.
+     */
+    private fun looksLikeOdometer(value: Double, kind: OdometerKind): Boolean {
+        if (value !in 1.0..9_999_999.9) return false
+        return kind != OdometerKind.UNKNOWN || value >= UNLABELLED_FLOOR
+    }
+
+    /**
+     * The reading with the digit the recognizer invented removed, or null when that cannot be told.
+     *
+     * A cluster printed next to a tick comes back with one digit too many ("1231456" for "123456"),
+     * and the extra digit is not always at the front. Which one it is can only be decided against
+     * the previous record: the reading the car actually shows is within a tank of it, so the
+     * deletion that lands nearest the record wins. Without a record the parser must not guess — a
+     * wrong six digit number would be prefilled as if it had been read.
+     */
+    private fun shorterReading(value: Double, previousMileage: Double?): Double? {
+        if (value % 1.0 != 0.0) return null
+        if (previousMileage == null || !previousMileage.isFinite()) return null
+        val digits = value.toLong().toString()
+        if (digits.length != SHORTER_DIGITS) return null
+        return digits.indices
+            .mapNotNull { index -> digits.removeRange(index, index + 1).toDoubleOrNull() }
+            .filter { it >= UNLABELLED_FLOOR && abs(it - previousMileage) <= SHORTER_MATCH_WINDOW }
+            .minByOrNull { abs(it - previousMileage) }
+    }
+
+    /** Keeps the more confident of two candidates carrying the same reading. */
+    private fun MutableMap<Double, OdometerCandidate>.record(candidate: OdometerCandidate) {
+        val existing = this[candidate.mileage]
+        if (existing == null || existing.confidence < candidate.confidence) {
+            this[candidate.mileage] = candidate
+        }
+    }
+
     private fun score(
         line: String,
         value: Double,
         kind: OdometerKind,
         previousMileage: Double?,
     ): Float {
-        var score = 0.45f
+        var score = BASE_SCORE
         val upper = line.uppercase()
 
         if (kind == OdometerKind.TOTAL) score += 0.34f
-        if (upper.contains("KM") || line.contains("\u516c\u91cc")) score += 0.08f
-        if (value >= 1000 && value % 1.0 == 0.0) score += 0.08f
+        if (upper.contains("KM") || line.contains("\u516c\u91cc")) score += 0.18f
+        if (value >= UNLABELLED_FLOOR && value % 1.0 == 0.0) score += 0.10f
         if (kind == OdometerKind.TRIP) score -= 0.24f
         if (kind == OdometerKind.EXCLUDED) score -= 0.42f
 
@@ -266,6 +405,29 @@ object OdometerParser {
 
         return score.coerceIn(0.05f, 0.98f)
     }
+
+    /**
+     * A reading that carries no label still has the unit behind it, and the unit is the strongest
+     * evidence a dashboard frame offers once the label itself is too small to read. Without the
+     * higher base a unit-only reading topped out at 0.61 and never reached the prefill threshold,
+     * so a correctly read odometer still left the sheet empty and asked the user to pick.
+     */
+    private const val BASE_SCORE = 0.50f
+
+    /** Smallest reading a unit alone can vouch for; see [looksLikeOdometer]. */
+    private const val UNLABELLED_FLOOR = 10000.0
+
+    /** Digit count of a reading that may carry one invented digit; see [shorterReading]. */
+    private const val SHORTER_DIGITS = 7
+
+    /** How far a repaired reading may sit from the previous record and still count as that car. */
+    private const val SHORTER_MATCH_WINDOW = 3000.0
+
+    /** Keeps a dropped-digit reading below the number it was derived from. */
+    private const val SHORTER_READING_PENALTY = 0.04f
+
+    /** Sinks a reading that is the plain misread of a shorter one; see [parse]. */
+    private const val LONGER_READING_PENALTY = 0.20f
 
     private const val MAX_CANDIDATES = 6
 }

@@ -36,6 +36,12 @@ data class ReceiptOcrResult(
      * shop goods. Null when the ticket prints no fuel row.
      */
     val fuelCost: OcrField<Double>? = null,
+    /**
+     * The price, volume and amount the ticket itself proved by multiplying out, or null when its
+     * figures do not agree. Only a verified triple is prefilled: a number that merely looks like
+     * money is worse than an empty field, because nothing marks it as a guess.
+     */
+    val verified: ReceiptVerifier.Verified? = null,
 ) {
     val bestAmount: ReceiptAmountCandidate?
         get() = amountCandidates
@@ -45,6 +51,16 @@ data class ReceiptOcrResult(
 
     val recognized: Boolean
         get() = fuelAmount?.value != null || amountCandidates.isNotEmpty() || grade?.value != null
+
+    /**
+     * True when an amount is about to be prefilled although the ticket's arithmetic never closed.
+     *
+     * The value is still worth offering — a discounted ticket pays less than its own product, so the
+     * printed payment cannot be derived — but it has to be labelled as unproven. A wrong figure the
+     * user cannot tell apart from a proven one is the failure this whole path exists to remove.
+     */
+    val amountUnverified: Boolean
+        get() = verified == null && bestAmount != null
 }
 
 enum class OdometerKind {

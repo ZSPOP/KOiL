@@ -12,7 +12,7 @@ data class OilPriceInfo(
     val updateDate: String,     // yyyy-MM-dd
     val source: String,         // source name
     /**
-     * This round's change for this grade (CNY/litre); only live sources (xxapi / ruseo) provide it, the youjia curve has no such field.
+     * This round's change for this grade (CNY/litre); only the live source (xxapi) provides it, the youjia curve has no such field.
      *
      * With it, "did this round really adjust" is a direct call: `[change] ≈ 0` the day after a window means stranded,
      * otherwise it adjusted. Without it, only "sampled price vs latest database price" can guess,
@@ -33,7 +33,7 @@ data class OilPriceResponse(
     val error: String? = null,
     val data: List<OilPriceInfo> = emptyList(),
     /**
-     * Same-day prices for every province nationwide (province short name → 4 grades), filled only by live sources (xxapi / ruseo); empty for youjia.
+     * Same-day prices for every province nationwide (province short name → 4 grades), filled only by the live source (xxapi); empty for youjia.
      *
      * Why: a nationwide response already carries 31 provinces, and the cross-day correction (`reconcileLatestWindow`) needs per-province alignment with records
      * mistakenly written as "stranded" — using it costs zero extra network requests.

@@ -196,7 +196,7 @@ internal class OilPriceSeeder(
 
     /**
      * Runs the nationwide back-fill when the window calendar is ready, returning whether it ran.
-     * Used by the launch-fallback retry loop — on a reinstall / weak network the anchor chain (xxapi→ruseo→abapi→NDRC) fails at launch, so
+     * Used by the launch-fallback retry loop — on a reinstall / weak network the anchor chain (xxapi→abapi→NDRC) fails at launch, so
      * getAdjustDates() is empty → seedRemainingProvinces silently skips, the back-fill waits forever and only "update now" (force) bypasses it.
      * This method turns "calendar not ready" into an observable state so the launch task can poll and retry every 30s until ready (keeping the no-fake-date discipline: no seeding before ready).
      *

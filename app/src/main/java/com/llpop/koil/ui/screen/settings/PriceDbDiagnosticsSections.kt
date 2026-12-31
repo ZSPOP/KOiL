@@ -178,7 +178,10 @@ internal fun DiagnosticsChannels(
             // It used to be a "·" between the two sources: at 13sp it is just an isolated little grey dot,
             // neither separating anything nor reading as clean text. Replaced by 12dp of whitespace.
             Spacer(Modifier.width(12.dp))
-            val liveFresh = live.freshToday(today)
+            // The live channel dates its payload with the window's effective day, so freshness is judged against
+            // "today or the newest effective day the library holds" — not against today alone, which kept this lamp
+            // amber for the whole month except the day the price took effect.
+            val liveFresh = live.freshOn(today, status.latestSettledDate.takeIf { it.isNotBlank() })
             // An old snapshot has no date segment (written as `todayprice:xxapi` before the upgrade): it is neither fresh nor lagging,
             // so it gets a neutral "not verified". After one "update now" the snapshot carries the date and this row joins the normal judgement.
             val liveDated = live.date != null
@@ -209,7 +212,7 @@ internal fun DiagnosticsChannels(
  * The lamp is a binary "up / down" signal; when normal it only anchors the row, and what really matters is the word on the right,
  * so on anomaly the word changes colour (lamp and word the same colour) rather than only a little dot glowing on a dark base — nearly invisible in dark mode.
  *
- * The code (xxapi / ruseo / youjia) is one step below the role word with half the ink: it is a footnote on "who this role is connected to now",
+ * The code (xxapi / youjia) is one step below the role word with half the ink: it is a footnote on "who this role is connected to now",
  * and must not fight the status word. With no code (source unavailable or old snapshot) the whole segment is omitted, taking no width and leaving no gap.
  */
 @Composable
@@ -367,7 +370,7 @@ private fun historySides(outcome: PriceDbOutcome?, source: String? = null): Hist
             stringResource(R.string.koil_pdb_hs_r_failed), warn, true,
         )
         is PriceDbOutcome.SourceLagging -> HistorySides(
-            // With a source code write it directly (youjia / xxapi / ruseo); the generic "data source"
+            // With a source code write it directly (youjia / xxapi); the generic "data source"
             // only says "one channel did not update", never which one — and that channel is exactly what the user must judge
             source ?: stringResource(R.string.koil_pdb_hs_l_source),
             if (outcome.repaired > 0) {

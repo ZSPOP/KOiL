@@ -99,7 +99,15 @@ object OcrDocumentClassifier {
         "\u767e\u516c\u91cc\u6cb9\u8017",
     )
 
-    private val consumptionUnit = Regex("L\\s*/\\s*100\\s*(?:km|KM)", RegexOption.IGNORE_CASE)
+    /**
+     * The litre mark of a consumption unit is thin print: it comes back as "1", "I" or a bar as often
+     * as it comes back as "L", and the zeros come back as "O". Matching only a real "L" and a real
+     * "100" let a cluster's "7.2 1/100KM" be read as a fuelling volume.
+     */
+    private val consumptionUnit = Regex(
+        "[Ll1I|]\\s*[/\\uFF0F]\\s*1[0O]{2}\\s*(?:km|KM)?",
+        RegexOption.IGNORE_CASE,
+    )
     private val speedUnit = Regex("KM\\s*/\\s*H", RegexOption.IGNORE_CASE)
     private val distanceUnit = Regex("\\d[\\d,]*\\s*(?:km|KM)(?![\\w/])")
     private val tachoUnit = Regex("R\\s*/\\s*MIN|RPM|x\\s*1000\\s*r", RegexOption.IGNORE_CASE)

@@ -13,7 +13,6 @@ object SourceCodes {
 
     const val TENCENT = "tencent"
     const val XXAPI = "xxapi"
-    const val RUSEO = "ruseo"
     const val YOUJIA = "youjia"
     const val ABAPI = "abapi"
     const val NDRC = "ndrc"
@@ -29,7 +28,6 @@ object SourceCodes {
     fun labelRes(code: String): Int = when (code) {
         TENCENT -> R.string.koil_source_tencent
         XXAPI -> R.string.koil_source_xxapi
-        RUSEO -> R.string.koil_source_ruseo
         YOUJIA -> R.string.koil_source_youjia
         ABAPI -> R.string.koil_source_abapi
         NDRC -> R.string.koil_source_ndrc

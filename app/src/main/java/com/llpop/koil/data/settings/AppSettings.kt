@@ -74,7 +74,7 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_LAST_WINDOW_DAY_REMINDED = stringPreferencesKey("KOiL-price-last-window-day-reminded")
         // Latest sync-source snapshot (for the settings page's multi-source consistency display)
         private val KEY_PRICE_DB_LAST_SOURCES = stringPreferencesKey("KOiL-price-db-last-sources")
-        // Latest anchor-hit source (xxapi/ruseo/abapi/ndrc/none)
+        // Latest anchor-hit source (xxapi/abapi/ndrc/none)
         private val KEY_PRICE_DB_LAST_ANCHOR_SOURCE = stringPreferencesKey("KOiL-price-db-last-anchor-source")
         private val KEY_LOCATION_ENABLED = booleanPreferencesKey("KOiL-location-enabled")
         private val KEY_HAS_PROMPTED_LOCATION = booleanPreferencesKey("KOiL-has-prompted-location")
@@ -102,6 +102,7 @@ class AppSettings(private val context: Context) {
         private val KEY_EIA_ENABLED = booleanPreferencesKey("KOiL-eia-enabled")
         private val KEY_EIA_PROBE = stringPreferencesKey("KOiL-eia-probe")
         private val KEY_EIA_LAST_SUCCESS = stringPreferencesKey("KOiL-eia-last-success")
+        private val KEY_EIA_PROBE_SUCCEEDED_AT = longPreferencesKey("KOiL-eia-probe-succeeded-at")
         private val KEY_FORECAST_SNAPSHOT = stringPreferencesKey("KOiL-forecast-snapshot")
         private val KEY_FORECAST_SNAPSHOT_AT = longPreferencesKey("KOiL-forecast-snapshot-at")
 
@@ -324,14 +325,14 @@ class AppSettings(private val context: Context) {
     }
 
     // Latest sync-source snapshot (settings page multi-source display, e.g. "anchor:xxapi · today:xxapi";
-    // the today-price source follows the live source and falls back to ruseo / youjia when xxapi is unavailable; labels are written by OilPriceDbSyncer per actual source)
+    // the today-price source follows the live source and falls back to youjia when xxapi is unavailable; labels are written by OilPriceDbSyncer per actual source)
     val priceDbLastSources: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_LAST_SOURCES] ?: "" }
     suspend fun setPriceDbLastSources(value: String) {
         context.KOiLDataStore.edit { it[KEY_PRICE_DB_LAST_SOURCES] = value }
     }
 
-    // Latest anchor-hit source (xxapi/ruseo/abapi/ndrc/none)
+    // Latest anchor-hit source (xxapi/abapi/ndrc/none)
     val priceDbLastAnchorSource: Flow<String> =
         context.KOiLDataStore.data.distinctValue { legacyAnchorSource(it[KEY_PRICE_DB_LAST_ANCHOR_SOURCE]) }
     suspend fun setPriceDbLastAnchorSource(value: String) {
@@ -607,6 +608,21 @@ class AppSettings(private val context: Context) {
 
     suspend fun setEiaLastSuccess(raw: String) {
         context.KOiLDataStore.edit { it[KEY_EIA_LAST_SUCCESS] = raw }
+    }
+
+    /**
+     * When "save and test" last reached the EIA endpoint, 0 when it never has.
+     *
+     * A signal rather than a value shown anywhere: the forecast subscribes to it so a key that starts working repaints
+     * the card instead of waiting for the eight-hour cycle or a manual tap. Written by the settings page alone, and
+     * deliberately kept apart from [eiaProbe] and [eiaLastSuccess] — those two are also written by the estimator on
+     * every forecast refresh, so subscribing to them would make the forecast retrigger itself in a loop.
+     */
+    val eiaProbeSucceededAt: Flow<Long> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_EIA_PROBE_SUCCEEDED_AT] ?: 0L }
+
+    suspend fun setEiaProbeSucceededAt(atMillis: Long) {
+        context.KOiLDataStore.edit { it[KEY_EIA_PROBE_SUCCEEDED_AT] = atMillis }
     }
 
     // ---- Cloud sync (Nutstore WebDAV, docs/cloud-sync-design.md) ----

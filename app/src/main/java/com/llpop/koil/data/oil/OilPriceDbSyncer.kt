@@ -336,7 +336,7 @@ class OilPriceDbSyncer(
         val nextAdjustment = samplePrimary.nextAdjustment ?: sampleSecondary.nextAdjustment
 
         // ── Cross-day repair: not dependent on "is it today" ──
-        // xxapi/ruseo's date is "the latest window's effective date", not "today's price". The day after it takes effect it already != today
+        // xxapi's date is "the latest window's effective date", not "today's price". The day after it takes effect it already != today
         // and gets filtered out of usableSources below; if the repair only ran on same-day checks, the past wrong
         // "11-13 stranded 8.91" could only be fixed by users who opened the app on the effective day itself, while later upgraders / opens
         // would stay stuck on the old price until the next adjustment window. The live source's change is itself authoritative evidence, independent of the date,
@@ -348,9 +348,17 @@ class OilPriceDbSyncer(
         } ?: ReconcileResult(0, null)
         val repaired = recon.repaired
 
-        // Only sources whose "data date == today" are trusted for today's check; when both primary and secondary lag the check is skipped (window archiving still applies, no fake adjustment record)
+        // A live source is current when its date is today **or the effective day of the most recent window**.
+        // xxapi reports "the latest window's effective date", not "the day this data was updated", so comparing it
+        // with today alone marked the channel lagging on every day except the one the price took effect — about 28
+        // days a month — while the data was already the newest round. An empty calendar degrades to the old rule,
+        // because adjustToWindow then returns today and "tomorrow" never matches a source date.
+        val recentEffective = addOneDay(adjustToWindow(today, calendar.getAdjustDates()))
         val usableSources = listOf(samplePrimary, sampleSecondary)
-            .filter { it.success && it.data.isNotEmpty() && it.updateDate == today }
+            .filter {
+                it.success && it.data.isNotEmpty() &&
+                    (it.updateDate == today || it.updateDate == recentEffective)
+            }
         if (usableSources.isEmpty()) {
             val lagDate = (samplePrimary.updateDate ?: sampleSecondary.updateDate) ?: "unknown"
             // This is the normal path (youjia always lags), so the snapshot must be written or the settings page stays on the previous round's source tag
@@ -369,7 +377,7 @@ class OilPriceDbSyncer(
             )
         }
 
-        // The check source prefers a live source "with change" (xxapi → the ruseo mirror); only when neither exists is the youjia curve source the fallback
+        // The check source prefers a live source "with change" (xxapi); only when neither exists is the youjia curve source the fallback
         val sampleLive = usableSources.firstOrNull { src -> src.data.any { it.change != null } }
             ?: usableSources.first()
         // 92 is used for the before/after comparison (xxapi returns 4 grades, and whichever is taken must be compared with the same grade in the database, never mixed)
@@ -577,7 +585,7 @@ class OilPriceDbSyncer(
      * (2) the database has no record for that day → write it from the live source (change≈0 is written as stranded; non-default provinces are left to the seeder's whole-year seeding,
      * never contended here); (3) the day is already a real adjustment → skip, never overwrite.
      *
-     * **Nationwide**: one xxapi/ruseo response already covers 31 provinces, and fixing only the default province would leave users who switch province on the old price
+     * **Nationwide**: one xxapi response already covers 31 provinces, and fixing only the default province would leave users who switch province on the old price
      * (it once wrote all 31 provinces for the day as "stranded + old price"). [OilPriceResponse.siblings] is iterated nationwide,
      * adding no network requests.
      *

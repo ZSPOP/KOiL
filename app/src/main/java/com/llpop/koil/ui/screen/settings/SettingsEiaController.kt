@@ -136,6 +136,9 @@ class SettingsEiaController(
             )
             settings.setEiaProbe(probe.encode())
             if (status == EiaProbeStatus.OK) settings.setEiaLastSuccess(probe.encode())
+            // A key that starts working must repaint the forecast at once: the card would otherwise stay on the
+            // Tencent fallback until the eight-hour cycle, even though the page just said "connected".
+            if (status == EiaProbeStatus.OK) settings.setEiaProbeSucceededAt(probe.atMillis)
             _eiaProbe.value = probe
             if (status == EiaProbeStatus.OK) _eiaLastSuccess.value = probe
             _eiaTestResult.value = when (status) {

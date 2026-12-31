@@ -30,6 +30,9 @@ object ReceiptParser {
      */
     private const val FUEL_COST_CONFIDENCE = 0.99f
 
+    /** Confidence of a figure the ticket proved by its own arithmetic; see [ReceiptVerifier]. */
+    private const val VERIFIED_CONFIDENCE = 0.99f
+
     /** Rank bump for a figure the ticket prints twice; see [ReceiptAmountCandidate.corroborated]. */
     private const val REPEAT_BONUS = 0.03f
 
@@ -43,7 +46,21 @@ object ReceiptParser {
 
     private val gradeNumbers = setOf(92.0, 95.0, 98.0)
 
-    private val volumeWithUnit = Regex("(\\d{1,3}(?:\\.\\d{1,3})?)\\s*(?:L|l|$SHENG)")
+    private val volumeWithUnit = Regex("(\\d{1,3}(?:\\.\\d{1,3})?)\\s*(?:L|l|$SHENG)(?![\\s]*[/\\uFF0F])")
+
+    /** A distance cell: a number followed by a kilometre unit, or a mileage label followed by one. */
+    private val mileageUnitCell = Regex(
+        "(\\d[\\d,]*\\.?\\d{0,2})\\s*(?:km|\\u516c\\u91cc)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val mileageLabelCell = Regex(
+        "(?:\\u91cc\\u7a0b|ODO|ODOMETER)\\D{0,6}(\\d[\\d,]*\\.?\\d{0,2})",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A unit price cell: the price behind its label, or a figure written as money per litre. */
+    private val unitPriceCell = Regex("(?:$UNIT_PRICE_LABEL)\\D{0,6}(\\d[\\d,]*\\.?\\d{0,2})")
+    private val perLitreCell = Regex("(\\d[\\d,]*\\.?\\d{0,2})\\s*[/\\uFF0F]\\s*(?:[Ll]|$SHENG)")
     private val quantityLabels = listOf(
         "\u6570\u91cf",
         "\u52a0\u6cb9\u91cf",
@@ -132,7 +149,17 @@ object ReceiptParser {
 
     fun parse(rawText: String): ReceiptOcrResult {
         val lines = OcrTextNormalizer.normalize(rawText)
-        val volume = findFuelAmount(lines)
+
+        // The ticket's own arithmetic outranks the labels when it closes: a bare "7.85" under a
+        // unit-price heading carries no unit, no slash and no label once one character is dropped,
+        // and became a 7.85 litre volume. The proof also says what the price and the volume are, so
+        // the amount column can no longer offer either of them as money.
+        //
+        // The printed amount is deliberately not replaced by the product: a ticket with a discount
+        // multiplies out to a gross figure while the customer paid less, and the paid figure is what
+        // belongs in the record.
+        val verified = ReceiptVerifier.verify(lines)
+        val volume = verified?.let { OcrField(it.volume, VERIFIED_CONFIDENCE, null) } ?: findFuelAmount(lines)
         val candidates = findAmounts(lines, volume?.value).toMutableList()
         val fuelCost = findFuelCost(lines, candidates, volume?.value)
 
@@ -148,13 +175,45 @@ object ReceiptParser {
             )
         }
 
+        val settled = verified?.let { dropProvenCells(candidates, it) } ?: candidates
+        val safeFuelCost = verified?.let { proof ->
+            fuelCost?.takeIf { !proof.isProvenCell(it.amount) }
+        } ?: fuelCost
+
         return ReceiptOcrResult(
             fuelAmount = volume,
-            amountCandidates = candidates.sortedWith(amountOrder()).take(MAX_CANDIDATES),
+            amountCandidates = settled.sortedWith(amountOrder()).take(MAX_CANDIDATES),
             grade = findGrade(lines),
             receiptDate = findDate(lines),
             rawText = rawText,
-            fuelCost = fuelCost?.let { OcrField(it.amount, FUEL_COST_CONFIDENCE, it.sourceLine) },
+            fuelCost = safeFuelCost?.let { OcrField(it.amount, FUEL_COST_CONFIDENCE, it.sourceLine) },
+            verified = verified,
+        )
+    }
+
+    /**
+     * Removes the figures the arithmetic already assigned to another role.
+     *
+     * Once the ticket has proved which cell is the litre price and which is the volume, neither may
+     * also stand as the amount: the 8.96 of a 8.96 x 40.00 = 358.40 ticket was offered as "98# petrol
+     * 8.96" and preselected as the paid amount, and the 7.85 of the previous ticket became the fill.
+     * The remaining amounts keep their own labels, because a discounted ticket pays less than the
+     * product and that paid figure is the one to record.
+     */
+    private fun dropProvenCells(
+        candidates: List<ReceiptAmountCandidate>,
+        verified: ReceiptVerifier.Verified,
+    ): List<ReceiptAmountCandidate> {
+        val kept = candidates.filterNot { verified.isProvenCell(it.amount) }
+        if (kept.isNotEmpty()) return kept
+        return listOf(
+            ReceiptAmountCandidate(
+                amount = verified.amount,
+                kind = ReceiptAmountKind.FINAL_PAID,
+                label = null,
+                confidence = VERIFIED_CONFIDENCE,
+                sourceLine = verified.evidence(),
+            )
         )
     }
 
@@ -172,10 +231,14 @@ object ReceiptParser {
             // A fuel product row carries the grade, not the volume: its separator is often read as
             // an "L", which used to turn "92# gasoline" into a 92 litre fill.
             val graded = gradePatterns.any { it.containsMatchIn(line) } || fuelWords.any { line.contains(it) }
+            val unitPrices = unitPriceValues(line)
 
             volumeWithUnit.findAll(line).forEach { match ->
                 val value = match.groupValues[1].toDoubleOrNull() ?: return@forEach
                 if (value !in 0.5..500.0) return@forEach
+                // The litre price sits in the same row and carries the same mark; a mark lost to the
+                // print makes "7.85/L" a 7.85 litre fill, so the price cell is never the volume.
+                if (value in unitPrices) return@forEach
                 if (graded && value % 1.0 == 0.0 && value in gradeNumbers) return@forEach
                 val labeled = quantityLabels.any { line.contains(it) } || line.contains(SHENG)
                 val confidence = when {
@@ -332,6 +395,14 @@ object ReceiptParser {
                 if (isDiscountOnly(current.text)) break
                 if (OcrTextNormalizer.moneyValues(current.text).isEmpty()) break
                 if (!moneyColumn.containsMatchIn(current.text)) break
+                // A row whose only money-shaped cell is the odometer is not part of the money column.
+                // Skipping it — instead of letting it take a label — keeps the wallet-payment label
+                // paired with the 254.73 below it rather than with the 42158.00 printed on the
+                // mileage row.
+                if (amountCells(current.text, volume).isEmpty()) {
+                    index++
+                    continue
+                }
                 moneyBlock.add(current)
                 index++
             }
@@ -435,7 +506,44 @@ object ReceiptParser {
                 index != productStart && index != productStart + 1
             }
         }
-        return cells.filterNot { repeatsVolume(text, it.first, volume) }
+        val distances = mileageValues(text)
+        val unitPrices = unitPriceValues(text)
+        return cells.filterNot { cell ->
+            repeatsVolume(text, cell.first, volume) ||
+                cell.first in distances ||
+                cell.first in unitPrices
+        }
+    }
+
+    /**
+     * The distance cells of a row.
+     *
+     * A ticket prints the odometer beside the litres and the amount, and the cell is read with cents
+     * ("42158.00"), so it looks exactly like money: the payment label printed above it paired with
+     * this number and the sheet opened with 42158.00 paid for a 254.73 fill.
+     */
+    private fun mileageValues(line: String): Set<Double> = cellValues(line, mileageUnitCell, mileageLabelCell)
+
+    /**
+     * The unit price cells of a row.
+     *
+     * A litre price is a number with cents in the same columns as a volume and an amount. When the
+     * litre mark itself was lost the price became the fuelling volume ("7.85 L"), and when the volume
+     * was lost it became the amount paid.
+     */
+    private fun unitPriceValues(line: String): Set<Double> = cellValues(line, unitPriceCell, perLitreCell)
+
+    private fun cellValues(line: String, vararg patterns: Regex): Set<Double> {
+        val values = mutableSetOf<Double>()
+        patterns.forEach { pattern ->
+            pattern.findAll(line).forEach { match ->
+                match.groupValues.getOrNull(1)
+                    ?.replace(",", "")
+                    ?.toDoubleOrNull()
+                    ?.let(values::add)
+            }
+        }
+        return values
     }
 
     /**
