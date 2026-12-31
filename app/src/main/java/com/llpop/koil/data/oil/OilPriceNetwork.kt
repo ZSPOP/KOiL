@@ -28,7 +28,7 @@ import com.llpop.koil.data.net.KOiLHttpClient
  *
  * Source inventory / measured responses / dependencies live in API_SOURCES.md at the repo root — update it whenever the network layer or a source changes;
  * per user requirement the source is never shown on the settings page. Division of labour: the historical price curve and today's price go through abapi; window days go through
- * xxapi/ruseo anchors → abapi curve → local projection (see OilPriceDbSyncer); the predicted magnitude goes through the official EIA estimate
+ * the xxapi anchor → abapi curve → local projection (see OilPriceDbSyncer); the predicted magnitude goes through the official EIA estimate
  * plus a Tencent live fallback (see CrudeOilEstimator); holidays come from the chinese-days CDN.
  */
 /**
@@ -82,10 +82,8 @@ open class OilPriceNetwork internal constructor(
 
     companion object {
         const val TIMEOUT_MS = 8000L
-        /** Live price source (xxapi primary) — one response covers all 31 provinces, including this round's change */
+        /** Live price source — one response covers all 31 provinces, including this round's change */
         private const val XXAPI_URL = "https://v2.xxapi.cn/api/oilPrice"
-        /** Live source backup (ruseo, a same-source mirror of xxapi with different field names) */
-        private const val RUSEO_URL = "https://api.ruseo.cn/api/oilprice"
         /**
          * Measured: without this UA some nodes return an empty array, and a wrong province code silently returns empty too
          */
@@ -361,7 +359,7 @@ open class OilPriceNetwork internal constructor(
 
     /**
      * Today's price fetch: live source first, historical curve source as fallback. The two roles differ (see API_SOURCES.md):
-     * - today's price: xxapi (primary) → ruseo (same-source mirror) → youjia (fallback, lags 1–2 days)
+     * - today's price: xxapi → youjia (fallback, lags 1–2 days)
      * - historical curve / seeding: youjia `range=year` (the only source with a full-year curve; its lag is absorbed by window normalization)
      *
      * Today's price must come from a live source: when youjia lags it pushes the date to today but keeps the old price, and the check becomes
@@ -373,9 +371,10 @@ open class OilPriceNetwork internal constructor(
      */
     suspend fun fetchBothSources(province: String): Pair<OilPriceResponse, OilPriceResponse> =
         coroutineScope {
-            val liveDeferred = async {
-                fetchFromXxapi(province).takeIf { it.success } ?: fetchFromRuseo(province)
-            }
+            // The live channel has a single source now: its former backup was a mirror of the same upstream that has since
+            // started requiring an API key (asked the same data for the same prices), so a failure drops straight to the
+            // youjia curve instead of spending a request on a copy that is down as often as the original.
+            val liveDeferred = async { fetchFromXxapi(province) }
             val historyDeferred = async { fetchFromYoujia(province) }
             val live = liveDeferred.await()
             val history = historyDeferred.await()
@@ -401,35 +400,6 @@ open class OilPriceNetwork internal constructor(
                         item.n95?.let { "95" to (it to item.n95Change) },
                         item.n98?.let { "98" to (it to item.n98Change) },
                         item.n0?.let { "0" to (it to item.n0Change) },
-                    ),
-                )
-            },
-        )
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        OilPriceResponse(success = false, province = province, error = PriceDbFailure.NETWORK)
-    }
-
-    /** Live source ruseo (same-source mirror of xxapi, different field names): the backup when xxapi fails */
-    open suspend fun fetchFromRuseo(province: String): OilPriceResponse = try {
-        val body = client.get(RUSEO_URL) {
-            header("User-Agent", LIVE_SOURCE_UA)
-        }.bodyAsText()
-        val items = json.decodeFromString<RuseoResponse>(body).data?.list.orEmpty()
-        liveNationwide(
-            province = province,
-            source = "ruseo",
-            rawCount = items.size,
-            parsed = items.mapNotNull { item ->
-                val name = normalizeRegionName(item.region) ?: return@mapNotNull null
-                name to LiveRow(
-                    date = item.date,
-                    rows = listOfNotNull(
-                        item.g92?.let { "92" to (it to item.g92Chg) },
-                        item.g95?.let { "95" to (it to item.g95Chg) },
-                        item.g98?.let { "98" to (it to item.g98Chg) },
-                        item.d0?.let { "0" to (it to item.d0Chg) },
                     ),
                 )
             },
@@ -484,7 +454,7 @@ open class OilPriceNetwork internal constructor(
         )
     }
 
-    /** Assembles [OilPriceInfo] for one province's 4 grades (shared by xxapi / ruseo) */
+    /** Assembles [OilPriceInfo] for one province's 4 grades (shared by the live source) */
     private fun buildLiveRow(
         date: String?,
         source: String,
@@ -504,38 +474,10 @@ open class OilPriceNetwork internal constructor(
         }
     }
 
-    // ===== Anchor backup sources: ruseo / xxapi =====
-    // Measured (1998-10-26): both are mirrors of the same source (identical prices) and both dates are the latest window's effective date
+    // ===== Anchor source: xxapi =====
+    // Measured (1998-10-26): its date is the latest window's effective date
     // (e.g. 10-16 = the 10-15 window effective at 24:00); so date − 1 = the real window day (including stranded windows).
-    // Both are used only for the anchor window day; the historical curve comes from abapi (fetchYoujiaHistory).
-
-    @Serializable
-    private data class RuseoPriceItem(
-        val region: String? = null,
-        val date: String? = null,
-        @SerialName("gasoline_92") val g92: Double? = null,
-        @SerialName("gasoline_95") val g95: Double? = null,
-        @SerialName("gasoline_98") val g98: Double? = null,
-        @SerialName("diesel_0") val d0: Double? = null,
-        @SerialName("gasoline_92_chg") val g92Chg: Double? = null,
-        @SerialName("gasoline_95_chg") val g95Chg: Double? = null,
-        @SerialName("gasoline_98_chg") val g98Chg: Double? = null,
-        @SerialName("diesel_0_chg") val d0Chg: Double? = null,
-    )
-
-    @Serializable
-    private data class RuseoData(
-        val success: Boolean = false,
-        val count: Int = 0,
-        val list: List<RuseoPriceItem> = emptyList(),
-    )
-
-    @Serializable
-    private data class RuseoResponse(
-        val code: Int = -1,
-        val msg: String? = null,
-        val data: RuseoData? = null,
-    )
+    // Used only for the anchor window day; the historical curve comes from abapi (fetchYoujiaHistory).
 
     @Serializable
     private data class XxapiPriceItem(
@@ -558,9 +500,8 @@ open class OilPriceNetwork internal constructor(
         val data: List<XxapiPriceItem> = emptyList(),
     )
 
-    /** Anchor window day: xxapi → ruseo (xxapi first, same-source backup),
-     *  taking the latest window effective date (date) − 1 day; null when both fail.
-     *  The result carries a source tag (xxapi/ruseo) for the settings page's "multi-source consistency" display. */
+    /** Anchor window day from xxapi, taking the latest window effective date (date) − 1 day; null when the call fails or the date cannot be parsed.
+     *  The result carries the source tag for the settings page's "multi-source consistency" display. */
     suspend fun fetchAnchorWindowDate(): AnchorWindow? {
         val xxapiDate = runCatching {
             val body = client.get(XXAPI_URL) {
@@ -569,22 +510,8 @@ open class OilPriceNetwork internal constructor(
             json.decodeFromString<XxapiResponse>(body).data
                 .firstOrNull { !it.date.isNullOrBlank() }?.date
         }.getOrNull()
-        // toAnchorWindow returns null when the date format cannot be parsed. It must not return directly here,
-        // otherwise "got a date but cannot read the format" would be mistaken for "already have a result" and ruseo skipped, degrading a level for nothing.
-        if (xxapiDate != null) {
-            xxapiDate.toAnchorWindow("xxapi")?.let { return it }
-        }
-        val ruseoDate = runCatching {
-            val body = client.get(RUSEO_URL) {
-                header("User-Agent", LIVE_SOURCE_UA)
-            }.bodyAsText()
-            json.decodeFromString<RuseoResponse>(body).data?.list
-                ?.firstOrNull { !it.date.isNullOrBlank() }?.date
-        }.getOrNull()
-        if (ruseoDate != null) {
-            return ruseoDate.toAnchorWindow("ruseo")
-        }
-        return null
+        // toAnchorWindow returns null when the date format cannot be parsed, which the caller already treats as "no anchor"
+        return xxapiDate?.toAnchorWindow("xxapi")
     }
 
     /** Anchor window day + hit source (used by feature 3's multi-source consistency display) */

@@ -174,7 +174,7 @@ class SettingsViewModel(
 
     /** One sync flow entry (diagnostics page's "recent sync"). outcome null = legacy dirty data, rendered as "no change" */
     /**
-     * One sync flow entry. [source] is the upstream code this round's "today's price" actually hit (xxapi / ruseo / youjia);
+     * One sync flow entry. [source] is the upstream code this round's "today's price" actually hit (xxapi / youjia);
      * old records stored only ts+o without this field, so it reads null and the UI falls back to the generic "data source".
      */
     data class SyncLogEntry(

@@ -27,27 +27,26 @@ Table `koil_prices`, primary key `(province, grade, effectiveDate)`:
 
 ## 2. Anchor chain
 
-An anchor is one known window day. **①②③④ only provide a single anchor date; ⑤ infers the whole current-year window calendar**.
+An anchor is one known window day. **①②③ only provide a single anchor date; ④ infers the whole current-year window calendar**.
 
 | Level | Source | What is taken | Notes |
 |---|---|---|---|
-| ① | **xxapi** (v2.xxapi.cn/api/oilPrice) | latest window's effective day − 1 day | **Preferred** (primary of the same-origin pair) |
-| ② | **ruseo** (api.ruseo.cn/api/oilprice) | latest window's effective day − 1 day | Same-origin backup to ① (fallback) |
-| ③ | **abapi full-year curve** (abapiAnchor) | latest adjustment day (**effective day − 3 days**) | Measured 18/18 matching the NDRC notice |
-| ④ | **NDRC notice** | notice title year + month/day = authoritative window day (stranded included) | Scraped page; when the notice format changes the scrape is empty → skipped automatically, the main chain is unaffected |
-| ⑤ | **Local inference** (calculateAdjustDates) | the current year's window-day list inferred from the anchor | Pure local computation, works offline |
+| ① | **xxapi** (v2.xxapi.cn/api/oilPrice) | latest window's effective day − 1 day | **Preferred and only** live source |
+| ② | **abapi full-year curve** (abapiAnchor) | latest adjustment day (**effective day − 3 days**) | Measured 18/18 matching the NDRC notice |
+| ③ | **NDRC notice** | notice title year + month/day = authoritative window day (stranded included) | Scraped page; when the notice format changes the scrape is empty → skipped automatically, the main chain is unaffected |
+| ④ | **Local inference** (calculateAdjustDates) | the current year's window-day list inferred from the anchor | Pure local computation, works offline |
 
-> **Multi-source consistency is observable**: the anchor hit source (xxapi/ruseo/abapi/ndrc/none) is persisted to `KOiL-price-db-last-anchor-source`; each successful sync writes the composite snapshot `KOiL-price-db-last-sources` ("anchor:xxapi · today's price:abapi"), and the price-database area of the settings page shows "sync sources".
+> **Multi-source consistency is observable**: the anchor hit source (xxapi/abapi/ndrc/none) is persisted to `KOiL-price-db-last-anchor-source`; each successful sync writes the composite snapshot `KOiL-price-db-last-sources` ("anchor:xxapi · today's price:abapi"), and the price-database area of the settings page shows "sync sources".
 
 **Supporting caches (not a level, but critical)**:
 - An in-memory cache (`cachedAdjustDates`) plus a persisted cache (`settings.priceDbAdjustDates`, comma separated): after a restart the app reuses the window calendar it inferred last time;
-- **A cache hit means no empty degradation even when ①-④ all fail** (eliminating fake effective dates); a cache hit still runs the fake-date purge as usual;
+- **A cache hit means no empty degradation even when ①-③ all fail** (eliminating fake effective dates); a cache hit still runs the fake-date purge as usual;
 - **Cross-year invalidation**: when the first day's year in the memory/persisted cache differs from this year → clear the cache and recompute (rolling automatically onto the new year's calendar, the current-year basis recounted from zero, no need to clear the database);
 - **When the anchor is missing**: `getAdjustDates()` returns an empty list → the caller degrades (seedProvince uses abapi's original date); the top-up chain does not seed before the calendar is ready (fake-date discipline, the launch task polls every 30s until it is ready).
 
 ---
 
-## 3. Window-calendar inference rules (⑤)
+## 3. Window-calendar inference rules (④)
 
 `calculateAdjustDates(anchor, holidaySet, workdaySet)`:
 
@@ -199,8 +198,8 @@ Fetch one province's current-year curve (abapi range=year, measured at roughly 2
 
 | Item | Notes |
 |---|---|
-| **Unofficial sources** | abapi/ruseo/xxapi are all third-party, and prices and dates may lag or differ slightly by 1–3 days — **the database logic is closed; the remaining uncertainty is the sources** (today's price trusts only updateDate==today and skips verification when it lags) |
-| Extreme anchor degradation | ①-④ all failing with no cache → empty degradation (seedProvince uses abapi's original date); ⑤ works offline, so a missing anchor is very unlikely; the launch top-up polls every 30s waiting for the calendar |
+| **Unofficial sources** | abapi and xxapi are both third-party, and prices and dates may lag or differ slightly by 1–3 days — **the database logic is closed; the remaining uncertainty is the sources** (today's price trusts only updateDate==today and skips verification when it lags) |
+| Extreme anchor degradation | ①-③ all failing with no cache → empty degradation (seedProvince uses abapi's original date); ④ works offline, so a missing anchor is very unlikely; the launch top-up polls every 30s waiting for the calendar |
 | abapi only provides the current year | the first-window stranded held price cannot be taken → that record is skipped (kept as is, no wrong price) |
 | Per-province missing windows | abapi occasionally misses a province/window → the gap red bar prompts a top-up |
 | Fresh install offline | empty database; seeding resumes automatically on launch / immediate update once online |

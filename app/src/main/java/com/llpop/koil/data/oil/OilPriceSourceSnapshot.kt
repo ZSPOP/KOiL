@@ -17,7 +17,7 @@ object OilPriceSourceSnapshot {
      * but a lamp or a feed entry only has room for one code, so everything collapses into these words; an unrecognised name is returned verbatim.
      * The order matters: `youjia.abapi.cn` matches both youjia and abapi, so youjia must come first.
      */
-    private val KNOWN_LABELS = listOf("xxapi", "ruseo", "youjia", "abapi", "ndrc", "eia")
+    private val KNOWN_LABELS = listOf("xxapi", "youjia", "abapi", "ndrc", "eia")
 
     private const val DATE_SEP = "@"
     private const val CHANNEL_SEP = " · "
@@ -28,8 +28,18 @@ object OilPriceSourceSnapshot {
     data class Channel(val name: String?, val date: String?) {
         val isPresent: Boolean get() = name != null
 
-        /** It counts as today's price only when the date is today; no date (unavailable) or an older date does not count */
-        fun freshToday(today: String): Boolean = date != null && date == today
+        /**
+         * Whether this channel already carries the newest price round.
+         *
+         * A live source dates its payload with the window's effective day, not with the day it was fetched, so
+         * "is the date today" only holds on the effective day itself. [settled] is the newest effective day the
+         * library actually holds: matching it means the channel delivered the round the app is already on, and
+         * anything older is a genuine lag.
+         */
+        fun freshOn(today: String, settled: String?): Boolean {
+            if (date == null) return false
+            return date == today || (settled != null && date == settled)
+        }
     }
 
     fun encode(anchor: String?, live: String?, liveDate: String?): String = buildString {

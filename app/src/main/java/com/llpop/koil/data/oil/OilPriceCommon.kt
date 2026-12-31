@@ -158,7 +158,7 @@ internal fun hasTodayAdjustment(latestDate: String?, latestIsStranded: Boolean?,
 /**
  * Whether this round produced "no price change" (the stranded criterion).
  *
- * - When a live source (xxapi / ruseo) provides this round's [change], that wins: only `|change| ≈ 0` is stranded.
+ * - When the live source (xxapi) provides this round's [change], that wins: only `|change| ≈ 0` is stranded.
  *   A lagging source cannot fool it — this is the core fix of a past incident: the site pushed the date to 11-13 while
  *   the price stayed at the previous round's 8.91, so a price-difference check calls it "stranded" although the official price actually dropped 645 CNY/tonne.
  * - With only a historical-curve source (youjia), [change] is null and the check falls back to "sampled price vs latest price in the database".

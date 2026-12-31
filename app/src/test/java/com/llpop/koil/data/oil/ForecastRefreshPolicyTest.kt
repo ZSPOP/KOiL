@@ -138,6 +138,29 @@ class ForecastRefreshPolicyTest {
         assertFalse(ForecastRefreshPolicy.mayRetryFx(-1))
     }
 
+    // ---------- Save-and-test signal ----------
+
+    @Test
+    fun probeSuccess_isIgnoredUntilTheSubscriberHasSeenAValue() {
+        // The first emission is whatever an earlier session stored: replaying it is not news.
+        assertFalse(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(null, 1_798_000_000_000L))
+        assertFalse(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(null, 0L))
+    }
+
+    @Test
+    fun probeSuccess_refreshesOnlyWhenTheStoredTimeActuallyMoves() {
+        val at = 1_798_000_000_000L
+        assertTrue(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(0L, at))
+        assertTrue(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(at - 60_000L, at))
+        assertFalse(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(at, at))
+    }
+
+    @Test
+    fun probeSuccess_neverFiresForADeviceThatHasNotTested() {
+        // Nothing written yet: no refresh, or a never-tested device would recompute on every cold start.
+        assertFalse(ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(0L, 0L))
+    }
+
     // ---------- Sample ----------
 
     @Test

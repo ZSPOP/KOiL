@@ -57,6 +57,16 @@ internal object ForecastRefreshPolicy {
      */
     fun shouldSkipResume(resumedOnce: Boolean): Boolean = !resumedOnce
 
+    /**
+     * Whether a successful "save and test" should force a refresh on its own.
+     *
+     * [previous] is null until the subscriber has seen its first value, which is whatever an earlier session stored;
+     * replaying that must not look like news. A stored 0 means no test has ever succeeded, so the first success still
+     * counts as a change while a device that never tested stays silent.
+     */
+    fun shouldRefreshOnProbeSuccess(previous: Long?, current: Long): Boolean =
+        previous != null && current > 0L && current != previous
+
     /** A missing exchange rate is retried a bounded number of times, so an offline device does not poll forever. */
     fun mayRetryFx(retriesLeft: Int): Boolean = retriesLeft > 0
 }

@@ -7,6 +7,7 @@ import com.llpop.koil.data.local.RecordStore
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.local.entity.KOiLRecordEntity
 import com.llpop.koil.data.oil.CrudeOilEstimator
+import com.llpop.koil.data.oil.ForecastRefreshPolicy
 import com.llpop.koil.data.oil.KOiLUsdCnyRateRepository
 import com.llpop.koil.data.location.LocationHelper
 import com.llpop.koil.data.oil.OilPriceDbSyncer
@@ -335,6 +336,18 @@ class AddViewModel(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { forecast.onEiaSourceChanged() }
+        }
+        // The other way the EIA answer can start working: a key that was failing now connects. The switch never flips,
+        // so the collector above stays silent and the card would sit on the Tencent fallback until the eight-hour cycle
+        // even though the settings page just reported "connected". The signal is written by the settings page alone.
+        viewModelScope.launch {
+            var previous: Long? = null
+            settings.eiaProbeSucceededAt.collect { at ->
+                if (ForecastRefreshPolicy.shouldRefreshOnProbeSuccess(previous, at)) {
+                    forecast.onEiaSourceChanged()
+                }
+                previous = at
+            }
         }
         // Keep listening to the API adjustment window / forecast: after a settings page "update now" or an automatic sync write, the home page block refreshes automatically
         viewModelScope.launch {

@@ -144,7 +144,7 @@ internal fun calculateAdjustWindowDates(
 /**
  * Fuel-price database window-calendar engine (split out of OilPriceDbSyncer, M-09, behaviour unchanged):
  * - anchor chain (the apizero API is gone, 4 levels):
- *   ① xxapi date−1 → ② ruseo date−1 (same-source backup, xxapi first) →
+ *   ① xxapi date−1 →
  *   ③ the abapi yearly curve's latest adjustment date (effective date − 3) → ④ calculateAdjustDates locally projecting the yearly window calendar
  * - in-memory + persisted cache reuse (a restart never degrades to empty); a cache hit still purges fake dates as usual
  * - idempotent purge of fake effective dates (purgeIllegalEffectiveDates)
@@ -241,7 +241,7 @@ internal class OilPriceAdjustCalendar(
         }
         // 3) Fetch and project (only when there is no cache at all)
         // Anchor fallback chain (the apizero API is gone; same-source backup with xxapi first):
-        // ① xxapi date−1 → ② ruseo date−1 → ③ the primary abapi yearly curve's latest adjustment date (effective date − 3 days,
+        // ① xxapi date−1 → ② the primary abapi yearly curve's latest adjustment date (effective date − 3 days,
         // measured 18/18 matching NDRC announcements) → ④ NDRC announcements (title year + month/day = authoritative window day,
         // including stranded windows; but it is a web scrape, and any change in the announcement format yields an empty fetch → skipped automatically, never affecting the main anchor)
         // Anchor-hit source recording (multi-source consistency display) — the source follows the node actually hit
