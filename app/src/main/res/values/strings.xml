@@ -805,7 +805,6 @@
     <!-- ===== Price source labels (storage codes live in SourceCodes) ===== -->
     <string name="koil_source_tencent">Tencent</string>
     <string name="koil_source_xxapi">xxAPI</string>
-    <string name="koil_source_ruseo">Ruseo</string>
     <string name="koil_source_youjia">Youjia</string>
     <string name="koil_source_abapi">abapi</string>
     <string name="koil_source_ndrc">NDRC</string>
@@ -882,6 +881,7 @@
     <string name="koil_ocr_date_future_hint">The recognized date is in the future. Continue to backfill and correct it if it was misread.</string>
     <string name="koil_ocr_backfill_action">Backfill</string>
     <string name="koil_ocr_backfill_notice">Historical receipt for %1$s. Values will be opened in backfill.</string>
+    <string name="koil_ocr_unverified_amount">Not cross-checked, taken from the ticket</string>
     <string name="koil_ocr_backfill_opened">Receipt values opened in backfill. Verify before saving.</string>
     <string name="koil_ocr_got_it">Got it</string>
     <string name="koil_ocr_amount_hint_discounted">The selected amount is the discounted receivable. If the final payment differs, edit it directly.</string>

@@ -46,6 +46,36 @@ class OcrParserTest {
     }
 
     @Test
+    fun amountThatDidNotMultiplyOutIsMarkedUnverified() {
+        // A discounted ticket pays less than its own product, so the printed payment cannot be
+        // derived. The figure still belongs in the field, but it must be labelled as unproven.
+        val text = """
+            \u6570\u91cf 39.76L
+            \u8ba2\u5355\u91d1\u989d 311.00
+            \u6cb9\u54c1\u6298\u540e\u91d1\u989d 285.12
+        """.trimIndent()
+
+        val result = parse(text)
+
+        assertNull(result.verified)
+        assertTrue(result.amountUnverified)
+    }
+
+    @Test
+    fun amountThatMultipliedOutIsNotMarkedUnverified() {
+        val text = """
+            \u5355\u4ef7 8.96
+            \u6570\u91cf 40.00L
+            \u5b9e\u4ed8 358.40
+        """.trimIndent()
+
+        val result = parse(text)
+
+        assertNotNull(result.verified)
+        assertTrue(!result.amountUnverified)
+    }
+
+    @Test
     fun finalPaymentWinsOverDiscountedReceivable() {
         val text = """
             \u6570\u91cf 39.76L
@@ -395,6 +425,24 @@ class OcrParserTest {
     }
 
     @Test
+    fun odometerKeepsTheReadingWhenTheSpeedUnitSharesItsRow() {
+        // A dense cluster puts the speedometer's unit on the odometer's visual row once the
+        // recognizer merges cells. The unit is cut out of the row; the reading must survive, because
+        // dropping the whole row is what made a correctly read odometer disappear.
+        val result = parseOdometer("ODO 123456 km km/h")
+
+        assertEquals(123456.0, result.best?.mileage ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun odometerKeepsTheReadingWhenTheTachoScaleSharesItsRow() {
+        val result = parseOdometer("123456 km x1000 r/min")
+
+        assertEquals(123456.0, result.best?.mileage ?: 0.0, 0.01)
+        assertTrue(result.candidates.none { it.mileage == 1000.0 })
+    }
+
+    @Test
     fun odometerDropsTripWhenTheTotalIsOnScreen() {
         val result = parseOdometer("ODO 128934 km\nTRIP B 042.7 km")
 
@@ -578,5 +626,106 @@ class OcrParserTest {
 
         assertEquals(299.88, result.bestAmount?.amount ?: 0.0, 0.001)
         assertEquals(299.88, result.fuelCost?.value ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun receiptKeepsTheOdometerOutOfTheAmountColumn() {
+        // The mileage row is printed with cents, so it looks exactly like the money column. The
+        // payment label above it used to pair with the odometer and the sheet opened with 42158.00.
+        val text = """
+            \u5fae\u4fe1\u652f\u4ed8
+            \u91cc\u7a0b 42158.00 km
+            \u5b9e\u4ed8\u91d1\u989d
+            254.73
+        """.trimIndent()
+
+        val result = parse(text)
+
+        assertTrue(result.amountCandidates.none { it.amount == 42158.0 })
+        assertEquals(254.73, result.bestAmount?.amount ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun receiptKeepsTheLitrePriceOutOfTheVolume() {
+        // The litre mark in front of a unit price is often lost, which turned 7.85/L into a 7.85
+        // litre fill.
+        val text = """
+            95#\u6c7d\u6cb9
+            7.85/L 32.45L 254.73
+        """.trimIndent()
+
+        val result = parse(text)
+
+        assertEquals(32.45, result.fuelAmount?.value ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun consumptionMarkReadAsADigitIsStillConsumption() {
+        // "L/100KM" comes back as "1/100KM" often enough that the litre mark alone cannot guard it.
+        assertNull(parse("7.2 1/100KM").fuelAmount)
+        assertNull(parse("7.2 l/1O0KM").fuelAmount)
+    }
+
+    @Test
+    fun odometerReadsTheTotalWhenTheUnitIsPrintedOnItsOwnLine() {
+        // A full-screen cluster printed as separate lines used to yield nothing at all, because the
+        // number had neither a label nor a unit beside it.
+        val result = parseOdometer(
+            """
+            TOTAL
+            45820
+            km
+            7.2 L/100KM
+            """.trimIndent()
+        )
+
+        assertEquals(45820.0, result.best?.mileage ?: 0.0, 0.01)
+        assertEquals(OdometerKind.TOTAL, result.best?.kind)
+    }
+
+    @Test
+    fun odometerReadsTheNumberPrintedAboveABareUnitLine() {
+        val result = parseOdometer(
+            """
+            45820
+            km
+            """.trimIndent()
+        )
+
+        assertEquals(45820.0, result.best?.mileage ?: 0.0, 0.01)
+        assertTrue(result.best!!.confidence >= 0.75f)
+    }
+
+    @Test
+    fun odometerIgnoresADialTickOnTheUnitLine() {
+        val result = parseOdometer(
+            """
+            123456 km
+            20 km
+            """.trimIndent()
+        )
+
+        assertTrue(result.candidates.none { it.mileage == 20.0 })
+        assertEquals(123456.0, result.best?.mileage ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun odometerRepairsTheInventedDigitAgainstThePreviousRecord() {
+        // The recognizer ran the odometer into the tick beside it and read one digit too many. Which
+        // digit is the spare one is only decidable against the previous record, so the repaired
+        // reading is what gets prefilled and the raw one stays selectable.
+        val result = parseOdometer("1231456 km", previousMileage = 123450.0)
+
+        assertEquals(123456.0, result.best?.mileage ?: 0.0, 0.01)
+        assertTrue(result.candidates.any { it.mileage == 1231456.0 })
+    }
+
+    @Test
+    fun odometerDoesNotInventAReadingWithoutAPreviousRecord() {
+        // Nothing says which digit was invented, so guessing one would prefill a number no meter
+        // ever showed.
+        val result = parseOdometer("1231456 km")
+
+        assertEquals(1231456.0, result.best?.mileage ?: 0.0, 0.01)
     }
 }

@@ -24,6 +24,7 @@ import android.view.ViewTreeObserver
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -102,6 +103,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -176,7 +178,6 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
@@ -294,6 +295,17 @@ private val OcrGuideCornerInset = 28.dp
 private const val OCR_SCAN_LINE_PERIOD_MS = 2400
 
 /**
+ * How long the framing caption stays fully legible before it fades out, and how long that fade takes.
+ *
+ * The caption is centred on the guide window - the same spot where a receipt's amount column or a
+ * cluster's mileage digits sit - so it would otherwise cover the very thing being photographed.
+ * Long enough to read the two lines once, short enough that the shot is unobstructed by the time the
+ * user has framed it. Shared by both orientations, since portrait and landscape draw one caption.
+ */
+private const val OCR_GUIDE_CAPTION_HOLD_MS = 2500L
+private const val OCR_GUIDE_CAPTION_FADE_MS = 400
+
+/**
  * Thickness of the sweep's bright core: a hairline, so it reads as a scanner beam and not a band.
  */
 private val OcrScanCoreThickness = 1.dp
@@ -373,6 +385,16 @@ private sealed interface OcrPhase {
         val amountCandidates: List<ReceiptAmountCandidate>,
         val selectedAmount: ReceiptAmountCandidate?,
         val fillGrade: Boolean,
+        /**
+         * The arithmetic the ticket proved, shown under the fields so the prefilled numbers can be
+         * checked at a glance instead of trusted. Null when the figures did not close.
+         */
+        val evidence: String? = null,
+        /**
+         * An amount is prefilled that the ticket never proved. Shown instead of [evidence], so an
+         * unproven figure can never look like a checked one.
+         */
+        val amountUnverified: Boolean = false,
     ) : OcrPhase
     data class OdometerConfirm(
         val mileage: String,
@@ -1253,9 +1275,23 @@ private fun GuideCaption(
     hintSize: TextUnit,
     modifier: Modifier = Modifier,
 ) {
+    // The caption is centred on the guide window, which is exactly where the amount column or the
+    // mileage digits sit, so it covers the target while the user is trying to frame it. It steps
+    // aside once it has been read. Keyed on the title, so switching between receipt and odometer
+    // inside one dialog brings the new instruction back instead of leaving it unexplained.
+    var captionVisible by remember(title) { mutableStateOf(true) }
+    LaunchedEffect(title) {
+        delay(OCR_GUIDE_CAPTION_HOLD_MS)
+        captionVisible = false
+    }
+    val captionAlpha by animateFloatAsState(
+        targetValue = if (captionVisible) 1f else 0f,
+        animationSpec = tween(OCR_GUIDE_CAPTION_FADE_MS),
+        label = "ocrGuideCaption",
+    )
     val shadow = Shadow(color = Color(0x66000000), blurRadius = 14f)
     Column(
-        modifier = modifier,
+        modifier = modifier.alpha(captionAlpha),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -1998,6 +2034,11 @@ private fun ReceiptPanel(
     val canFill = phase.volume.isNotBlank() ||
         phase.amount.isNotBlank() ||
         (phase.fillGrade && phase.grade != null)
+    // The one line that says where the numbers came from: the ticket's own multiplication when it
+    // closed, otherwise a plain warning that the amount was never proved. Neither is optional — an
+    // unproven figure the user cannot tell apart from a proven one is the failure this path removes.
+    val proofLine = phase.evidence
+        ?: appStringResource(R.string.koil_ocr_unverified_amount).takeIf { phase.amountUnverified }
     // Which printed row a chip came from, shown only while the user holds that chip. A wrong pairing
     // is otherwise impossible to explain: two chips can carry the same wording and differ by cents.
     var revealedSource by remember { mutableStateOf<String?>(null) }
@@ -2010,9 +2051,10 @@ private fun ReceiptPanel(
     ) {
         Column {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-                if (dateNotice != null || sessionSummary != null) {
+                if (dateNotice != null || sessionSummary != null || proofLine != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         dateNotice?.let { OcrInfoHint(it) }
+                        proofLine?.let { OcrInfoHint(it) }
                         sessionSummary?.let { OcrInfoHint(it) }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -2327,27 +2369,6 @@ private fun CircleTextButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * Centre-crops [this] to [aspect] (width / height), which is the window the preview was showing.
- * Returns the receiver untouched when it all but matches, so an exact 4:3 view costs nothing.
- */
-private fun Bitmap.cropToAspect(aspect: Float): Bitmap {
-    if (aspect <= 0f || width <= 0 || height <= 0) return this
-    val current = width.toFloat() / height
-    if (abs(current - aspect) < 0.01f) return this
-    // The still is expected to match the window, so this branch should stay cold. If it ever starts
-    // firing, the capture pipeline changed and the centre crop is silently dropping an edge of what
-    // the user framed - including, on a receipt, the amount column.
-    Log.d(OCR_TAG, "still ${width}x$height does not match the frame aspect $aspect; centre-cropping")
-    return if (current > aspect) {
-        val croppedWidth = (height * aspect).roundToInt().coerceIn(1, width)
-        Bitmap.createBitmap(this, (width - croppedWidth) / 2, 0, croppedWidth, height)
-    } else {
-        val croppedHeight = (width / aspect).roundToInt().coerceIn(1, height)
-        Bitmap.createBitmap(this, 0, (height - croppedHeight) / 2, width, croppedHeight)
-    }
-}
-
 @Composable
 private fun CameraPreview(
     onReady: (() -> Unit) -> Unit,
@@ -2405,14 +2426,13 @@ private fun CameraPreview(
                     override fun onCaptureSuccess(image: ImageProxy) {
                         val rotationDegrees = image.imageInfo.rotationDegrees
                         try {
+                            // The still reaches the recognizer exactly as the sensor produced it.
+                            // It used to be centre-cropped to the preview window first, on the
+                            // assumption that the two shared an aspect ratio; they do not - a 4:3
+                            // still against a tall preview meant roughly two fifths of every
+                            // capture was thrown away, and the crop fired on every single shot.
                             val upright = image.toUprightBitmap(rotationDegrees)
-                            // The preview fills a window of its own aspect ratio, so trim the still to
-                            // the same window: what was framed is what is recognised, to the pixel.
-                            onCaptured(
-                                upright.cropToAspect(
-                                    aspect = previewView.width.toFloat() / previewView.height,
-                                )
-                            )
+                            onCaptured(upright)
                         } catch (error: Exception) {
                             onImageError(error)
                         } finally {
@@ -2679,11 +2699,22 @@ private fun parseOcrPass(
                     amountCandidates = result.amountCandidates,
                     selectedAmount = amount,
                     fillGrade = result.grade?.value != null,
+                    evidence = result.verified?.evidence(),
+                    amountUnverified = result.amountUnverified,
                 )
             } else {
                 null
             }
             val phase = when {
+                // A cluster frame must never be confirmed as a receipt, even when the receipt parser
+                // found something it likes: the consumption figure "7.2 L/100KM" was accepted as a
+                // fuelling volume and the sheet opened with 7.2 litres filled in. The mode prompt
+                // therefore outranks the confirmation instead of following it.
+                documentType == OcrDocumentClassifier.DocumentType.ODOMETER -> OcrPhase.Error(
+                    OcrErrorKind.MODE_MISMATCH,
+                    stringContext.getString(R.string.koil_ocr_mismatch_odometer_message),
+                    OcrMode.ODOMETER,
+                )
                 date != null && (
                     dateKind == OcrReceiptDateKind.PAST ||
                         dateKind == OcrReceiptDateKind.FUTURE
@@ -2693,11 +2724,6 @@ private fun parseOcrPass(
                     receipt = confirmation,
                 )
                 confirmation != null -> confirmation
-                documentType == OcrDocumentClassifier.DocumentType.ODOMETER -> OcrPhase.Error(
-                    OcrErrorKind.MODE_MISMATCH,
-                    stringContext.getString(R.string.koil_ocr_mismatch_odometer_message),
-                    OcrMode.ODOMETER,
-                )
                 else -> OcrPhase.Error(
                     OcrErrorKind.NO_RESULT,
                     stringContext.getString(R.string.koil_ocr_no_result_receipt_mode),
@@ -2829,6 +2855,11 @@ private class ChineseOcrEngine {
      * the whole ticket; the floor on the range keeps a nearly uniform frame from being amplified into
      * noise. The reduction doubles as the anti-moiré step: a photographed screen prints its pixel grid
      * over every glyph, and averaging the frame down is what removes it.
+     *
+     * The cap therefore stays above the height of the smallest digit that has to survive, not below
+     * it. At 2048 a 4000 px cluster frame lost half its text height, so a dark instrument panel - the
+     * one place where the lettering is already tiny - was retried on an image with the digits cut to
+     * half. 3072 keeps a real downscale for the moiré while leaving the text its height.
      */
     private fun Bitmap.enhancedCopy(): Bitmap? = runCatching {
         val (low, high) = luminancePercentiles() ?: return@runCatching null
@@ -2900,7 +2931,7 @@ private class ChineseOcrEngine {
     }
 
     private companion object {
-        const val ENHANCED_MAX_DIMENSION = 2048
+        const val ENHANCED_MAX_DIMENSION = 3072
         const val HISTOGRAM_EDGE = 256
         const val HISTOGRAM_BINS = 256
         const val MIN_LUMA_RANGE = 32f
