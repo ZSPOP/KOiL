@@ -2,7 +2,7 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
-## Unreleased
+## 1.1.5
 
 - Receipt capture now cross-checks what it reads: the printed unit price times the printed volume has to match a third printed number before that pair is trusted, so the volume no longer depends on which side of the ticket the layout was read from. A unit price is no longer offered as the paid amount, and a discount ticket keeps the amount actually paid instead of being replaced by the original total. When the three numbers do not multiply out, the amount still comes from the ticket and is marked as not cross-checked, so an unusual ticket is filled and flagged instead of silently accepted.
 - A cluster reading printed on the same row as a gauge scale no longer disappears with it: the `x1000 r/min` and `km/h` marks are removed from the number extraction instead of the whole line being dropped, so `123456 km` beside a tacho scale is still read as the mileage and the scale figure is not.
