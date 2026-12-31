@@ -198,7 +198,7 @@ Fetch one province's current-year curve (abapi range=year, measured at roughly 2
 
 | Item | Notes |
 |---|---|
-| **Unofficial sources** | abapi and xxapi are both third-party, and prices and dates may lag or differ slightly by 1–3 days — **the database logic is closed; the remaining uncertainty is the sources** (today's price trusts only updateDate==today and skips verification when it lags) |
+| **Unofficial sources** | abapi and xxapi are both third-party, and prices and dates may lag or differ slightly by 1–3 days — **the database logic is closed; the remaining uncertainty is the sources** (today's price trusts a source dated today or dated the latest effective date of the current adjustment window, and skips verification when it lags) |
 | Extreme anchor degradation | ①-③ all failing with no cache → empty degradation (seedProvince uses abapi's original date); ④ works offline, so a missing anchor is very unlikely; the launch top-up polls every 30s waiting for the calendar |
 | abapi only provides the current year | the first-window stranded held price cannot be taken → that record is skipped (kept as is, no wrong price) |
 | Per-province missing windows | abapi occasionally misses a province/window → the gap red bar prompts a top-up |
