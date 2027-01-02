@@ -24,8 +24,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Seeding rules (seedProvince): idempotent (province|grade|effective-date key); only price change points are stored (abapi's lagging date is merged to
  * window day + 1); stranded back-fill — when a past window has no effective record, insert a holding-price record with isStranded=true, the holding price being
- * abapi's last price ≤ the window day (the first stranded window falls back to last year's year-end price with no current-year lower bound); equal-price fake-record purge — a historical
- * fake point with isStranded=false and the same price as the previous one is deleted first (letting the stranded idempotency key through).
+ * abapi's last price ≤ the window day among points allowed by the province's seeding lower bound (the first stranded window can
+ * fall back to the reversed opening change); equal-price fake-record purge — a historical fake point with isStranded=false and
+ * the same price as the previous one is deleted first (letting the stranded idempotency key through).
  *
  * Back-fill state is exposed to the settings page by the OilPriceDbSyncer facade; mechanics: docs/fuel-price-database.md.
  */
@@ -88,10 +89,10 @@ internal class OilPriceSeeder(
     suspend fun initPriceDb() {
         if (priceDao.count() > 0) return
         val home = settings.koilDefaultProvince()
-        val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
-        // Only a current-year authoritative calendar may normalize source dates. Without it the retry loop waits;
-        // writing raw lagging source dates would create the fake effective dates this pipeline later has to purge.
-        val adjustDates = calendar.getAdjustDates().filter { it.take(4) == currentYear }
+        // Alignment calendar keeps last year's full windows too: right after New Year the upstream curve still carries
+        // last year's history, which must snap to last year's real windows. Without it the retry loop waits; writing raw
+        // lagging source dates would create the fake effective dates this pipeline later has to purge.
+        val adjustDates = calendar.getAlignmentWindowDates()
         if (adjustDates.isEmpty()) return
         seedProvince(home, adjustDates)
     }
@@ -114,20 +115,23 @@ internal class OilPriceSeeder(
         if (!seedLock.compareAndSet(false, true)) return false
         try {
             val todayDate = AppClock.todayIn(CN_ZONE)
-            val currentYear = todayDate.year.toString()
-            // A stale previous-year projection is useful for rolling window display, but it must never map new
-            // current-year source points onto old effective-date keys. Seeding waits for the current-year calendar.
-            val adjustDates = calendar.getAdjustDates().filter { it.take(4) == currentYear }
+            val yearStart = "${todayDate.year}-01-01"
+            // Alignment calendar keeps last year's full windows for the rolling-year history; it must never map a new
+            // current-year source point onto an old effective-date key on its own. Seeding waits for a ready calendar.
+            val adjustDates = calendar.getAlignmentWindowDates()
             if (adjustDates.isEmpty()) {
                 // No seeding while the calendar is not ready (fake effective dates), but the state must be reported —
                 // otherwise both the retry loop and the user think "back-fill is done", which is exactly the most common first-install / weak-network blocker.
                 seedState = SeedState.WAITING
                 return false
             }
-            // Expected coverage = the number of past window days (including stranded windows, which should have holding records after seeding);
-            // each province is fetched independently and a failure does not affect the others
+            // Expected coverage = the number of past window days in the current policy year (including stranded windows,
+            // which should have holding records after seeding). Archived prior-year windows stay alignment-only: the
+            // rolling-year source cannot reach all of them, so counting them would trap fresh installs in GAVE_UP.
+            // Each province is fetched independently and a failure does not affect the others.
             // A window day is not past before 24:00 → strictly < today (a window day that is today is not counted in the expected coverage)
-            val threshold = adjustDates.count { it < todayDate.format(KOIL_DATE_FMT) }
+            val coverageDates = seedingCoverageWindows(adjustDates, yearStart)
+            val threshold = coverageDates.count { it < todayDate.format(KOIL_DATE_FMT) }
             lastSeedAttemptAt = AppClock.millis()
             seedState = SeedState.RUNNING
             seedTotal = PROVINCES.size
@@ -143,10 +147,19 @@ internal class OilPriceSeeder(
                             // and rethrow to terminate the launch retry loop — one blow-up here on a weak-network first install skips the other 30 provinces.
                             // Cancellation must not be swallowed: swallowing would keep the whole back-fill running after the user leaves (async gets no cancellation signal).
                             try {
-                                val covered = priceDao.countDatesForProvince(province)
-                                // covered < threshold (too few windows) or a stranded gap exists (no record / a same-price fake record occupying window day + 1)
-                                // both trigger the back-fill — preventing a same-price fake record inserted by verifyProvince from reaching covered and losing the stranding forever
-                                if (covered < threshold || hasStrandedGap(province, adjustDates)) {
+                                // Opening state (whole library has at most one effective date: empty, or the live check wrote
+                                // only its first round) must still seed last year's reachable history; right after New Year
+                                // the current-year threshold can be 0, so without this check an empty or one-round province
+                                // would be skipped. A province stuck at one effective date keeps retrying on every check and
+                                // counts as failed when it writes nothing; no persisted flag suppresses that retry.
+                                val opening = priceDao.countDatesForProvince(province) <= 1
+                                // Current-year coverage uses the same basis as threshold (strictly after January 1, so a
+                                // 12-31 window's 01-01 effective row stays with the prior window year). A stranded gap
+                                // (no record / a same-price fake record occupying window day + 1) also triggers the back-fill,
+                                // preventing a same-price fake record inserted by verifyProvince from reaching coverage and
+                                // losing the stranding forever.
+                                val coveredThisYear = priceDao.countDatesForProvinceSince(province, yearStart)
+                                if (opening || coveredThisYear < threshold || hasStrandedGap(province, coverageDates)) {
                                     // seedProvince returns 0 and **throws nothing** when "the network works but there is no data"
                                     // (an empty fetchYoujiaHistory → return 0); ignoring the return value would let an empty-data province
                                     // increment successfully → seedState goes IDLE, seedRemainingProvinces stays true forever,
@@ -204,7 +217,8 @@ internal class OilPriceSeeder(
      * and hardcoding true here would make the retry loop think "already ran" and exit early, parking the back-fill in the waiting state forever.
      */
     suspend fun fillRemainingProvincesIfCalendarReady(): Boolean {
-        if (calendar.getAdjustDates().isEmpty()) {
+        // Alignment readiness, not the degraded previous-year fallback: seeding must wait until the active projection exists.
+        if (calendar.getAlignmentWindowDates().isEmpty()) {
             seedState = SeedState.WAITING
             return false
         }
@@ -321,13 +335,34 @@ internal class OilPriceSeeder(
 
             val today = AppClock.todayIn(CN_ZONE).format(KOIL_DATE_FMT)
             val yearStart = "${AppClock.todayIn(CN_ZONE).year}-01-01"
+            // Rolling-year curve lower bound for an opening province: follow the earliest past window in the alignment
+            // calendar rather than the natural-year New Year. Right after New Year the upstream range=year curve still covers
+            // last year, so its earliest points predate this year's 1-1; anchoring the range to the calendar's earliest past
+            // window keeps them, and the calendar still bounds the span. An established province keeps the natural-year start
+            // (see [inSeedDateRange]), so stale history is never back-filled into it incrementally.
+            val earliestPastWindow = adjustDates.filter { it < today }.minOrNull()
+            val rangeStart = earliestPastWindow ?: yearStart
             // Idempotency key: province|grade|effective date (no duplicate insert on a repeated re-seed / back-fill); mutable: a change point removes the key when it overrides a stranded row
             val existing = priceDao.keysForProvince(province).toMutableSet()
+            // Fresh/opening province: before seeding ran the live check may have written only the current round (one effective
+            // date) into this province, so it still lacks a prior-year history basis and accepts last year's opening points.
+            // A province already holding several rounds keeps the current-year-only basis so stale history is never back-filled
+            // incrementally. The current-round-only single date is not enough to count as an established history.
+            val existingEffDates = existing.mapNotNull {
+                it.substringAfterLast("|").takeIf { d -> d.isNotBlank() }
+            }
+            val isFreshProvince = isOpeningProvince(existingEffDates)
+            val writeLowerBound = seedWriteLowerBound(yearStart, rangeStart, isFreshProvince)
             val entities = mutableListOf<KOiLPriceEntity>()
             // The last seen price per grade: the key is the grade (92/95/98/0), and the first sighting also writes a row
             val lastPriceByGrade = mutableMapOf<String, Double>()
             val orderedPoints = points.sortedBy { it.date }
-            val firstPoint = orderedPoints.firstOrNull()
+            // Only source points allowed by the province's lower bound participate in seeding and holding-price recovery.
+            // An established province must not use a prior-year point to back-fill stranded rows into the previous year.
+            val seededPoints = orderedPoints.filter { pt ->
+                !pt.date.isBlank() && inSeedDateRange(pt.date, today, yearStart, rangeStart, isFreshProvince)
+            }
+            val firstPoint = seededPoints.firstOrNull()
             val openingPriceByGrade = mapOf(
                 FuelGrades.GAS92 to reverseOpeningHeldPrice(firstPoint?.p92, firstPoint?.change92),
                 FuelGrades.GAS95 to reverseOpeningHeldPrice(firstPoint?.p95, firstPoint?.change95),
@@ -335,10 +370,7 @@ internal class OilPriceSeeder(
                 FuelGrades.DIESEL0 to reverseOpeningHeldPrice(firstPoint?.p0, firstPoint?.change0),
             )
             val openingRecoveryWindows = leadingOpeningRecoveryWindows(adjustDates, firstPoint?.date)
-            orderedPoints.forEach { pt ->
-                if (pt.date.isBlank()) return@forEach
-                // Only the current year from 1 January to today is kept (user-facing basis: the first fetch covers this year's adjustments)
-                if (pt.date < yearStart || pt.date > today) return@forEach
+            seededPoints.forEach { pt ->
                 val eff = if (adjustDates.isEmpty()) pt.date else addOneDay(adjustToWindow(pt.date, adjustDates))
                 // Write gate: an effective date > today (a source releasing next-day prices early on the window day) is always skipped,
                 // waiting for the next day's merge to write it naturally — a "future effective" record never appears in the database
@@ -405,13 +437,14 @@ internal class OilPriceSeeder(
             // (past case: the 11-12 window took effect on 11-13, the site still showed 8.91 → the database ended up with "11-13 stranded 8.91").
             // The effective day's verdict is instead written directly by OilPriceDbSyncer after judging the live source's change, so the two bases never overlap.
             adjustDates.filter { w ->
-                runCatching { LocalDate.parse(w).plusDays(1).toString() < today }.getOrDefault(false)
+                w >= writeLowerBound &&
+                    runCatching { LocalDate.parse(w).plusDays(1).toString() < today }.getOrDefault(false)
             }.forEach { w ->
                 val eff = runCatching { LocalDate.parse(w).plusDays(1).toString() }.getOrNull() ?: return@forEach
                 // The holding price is abapi's last price ≤ the window day. When the yearly curve starts after an early
                 // stranded window, reverse the first point's source-provided change to recover the price carried into it.
                 // Without either basis the window stays missing instead of inventing a price.
-                val keptPoint = orderedPoints.lastOrNull { it.date <= w && !it.date.isBlank() }
+                val keptPoint = seededPoints.lastOrNull { it.date <= w && !it.date.isBlank() }
                 val canRecoverOpening = keptPoint == null && w in openingRecoveryWindows
                 val opening92 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS92] else null
                 val opening95 = if (canRecoverOpening) openingPriceByGrade[FuelGrades.GAS95] else null

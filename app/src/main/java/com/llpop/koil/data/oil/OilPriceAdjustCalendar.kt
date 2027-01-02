@@ -21,6 +21,13 @@ private const val MAX_WINDOW_SPAN_DAYS = 30L
 /** Spacing of one adjustment window: 10 workdays */
 private const val WORKDAYS_PER_WINDOW = 10
 
+/**
+ * Most recent prior-year windows kept when projecting the current year.
+ * Across the New Year the first rounds still carry the last round of the previous year as their baseline;
+ * dropping those tail windows left the estimator / status engine with no real previous-window anchor and fell back to a guessed date.
+ */
+private const val TAIL_PRIOR_YEAR_WINDOWS = 2
+
 /** Upper bound for catching up from a stale anchor to the first upcoming cross-year window. */
 private const val MAX_FORWARD_WINDOWS_UNTIL_TODAY = 26
 
@@ -95,15 +102,18 @@ internal fun calculateNextAdjustWindowDate(
 }
 
 /**
- * Projects the whole year's window days from an anchor (ascending, including past and future).
+ * Projects the window days of [year] from an anchor (ascending, past and future).
  *
  * Rule: one window every 10 workdays, effective at 24:00, postponed at holidays, make-up workdays count as workdays.
- * Pure function, never touches network/storage/clock (the year is passed in), so it can be unit-tested directly —
- * this is the project's only core algorithm with no test coverage at all, and a wrong result pollutes the "adjustment count" and
- * `purgeIllegalEffectiveDates`' whitelist of legal effective dates.
+ * Pure function, never touches network/storage/clock (the year is passed in), so it can be unit-tested directly.
+ *
+ * The result is **strictly year-scoped**: every returned date belongs to [year], so a projection can be archived under
+ * that year as-is. The anchor only seeds the projection chain; it joins the result only when it falls inside [year]
+ * (a late-December anchor kept in a next-year projection would otherwise leak into the archived previous-year list).
+ * Callers that also need the last prior-year windows as a baseline use [withPriorYearTail] explicitly.
  *
  * @param anchor A known window day (from a data source)
- * @param year Target year: only window days inside that year are emitted
+ * @param year Target year: only windows inside that year are returned
  * @return Ascending window days; an empty list when the anchor is invalid or the holiday set is untrustworthy (the guard bound is exhausted),
  *   and the caller degrades to the data source's original date as "calendar not ready", **never** substituting a fallback value for a window day
  */
@@ -123,15 +133,16 @@ internal fun calculateAdjustWindowDates(
     // so the whole year's calendar degrades into "one window every 14 days" and both the adjustment count and the legal effective-date set go wrong.
     // Returning null voids the whole calendar and the upper layer degrades to the data source's original date as "calendar not ready".
     val result = sortedSetOf<String>()
-    // Forward projection (including the anchor itself when it is in this year)
+    // The anchor is a real window day by definition; it joins this year's list only when it belongs to the target year.
+    if (!anchorDate.isBefore(yearStart) && !anchorDate.isAfter(yearEnd)) result.add(anchorDate.toString())
+    // Forward projection (later windows inside the target year)
     var cur = anchorDate
-    if (!cur.isBefore(yearStart) && !cur.isAfter(yearEnd)) result.add(cur.toString())
     while (true) {
         cur = workdayCalendar.nthWorkdayAfter(cur) ?: return emptyList()
         if (cur.isAfter(yearEnd)) break
-        result.add(cur.toString())
+        if (!cur.isBefore(yearStart)) result.add(cur.toString())
     }
-    // Backward projection
+    // Backward projection stops at the year boundary: earlier windows of the target year join the list, the prior year is out of scope.
     cur = anchorDate
     while (true) {
         cur = workdayCalendar.nthWorkdayBefore(cur) ?: return emptyList()
@@ -139,6 +150,35 @@ internal fun calculateAdjustWindowDates(
         result.add(cur.toString())
     }
     return result.toList()
+}
+
+/**
+ * Prepends the at most [TAIL_PRIOR_YEAR_WINDOWS] most recent windows before [year] to a year-scoped calendar ([yearDates]
+ * as returned by [calculateAdjustWindowDates]).
+ *
+ * Only the **active** calendar carries this tail: right after New Year the estimator and the status engine resolve
+ * "the last window < today" from it, and without the tail that anchor came back null at the year boundary and the
+ * chain fell back to a guessed "next − 14 days" date. Archived per-year calendars and statistics stay year-scoped.
+ */
+internal fun withPriorYearTail(
+    yearDates: List<String>,
+    year: Int,
+    holidaySet: Set<String>,
+    workdaySet: Set<String>,
+): List<String> {
+    if (yearDates.isEmpty()) return yearDates
+    val yearStart = LocalDate.of(year, 1, 1)
+    val workdayCalendar = WorkdayCalendar(holidaySet, workdaySet)
+    val tail = mutableListOf<String>()
+    var cur = try { LocalDate.parse(yearDates.first()) } catch (e: Exception) { return yearDates }
+    repeat(TAIL_PRIOR_YEAR_WINDOWS) {
+        // An untrustworthy holiday set yields no tail rather than a guessed one; the year list itself is already valid.
+        val prev = workdayCalendar.nthWorkdayBefore(cur) ?: return yearDates
+        if (!prev.isBefore(yearStart)) return yearDates
+        tail.add(0, prev.toString())
+        cur = prev
+    }
+    return tail + yearDates
 }
 
 /**
@@ -178,6 +218,12 @@ internal class OilPriceAdjustCalendar(
     private var cachedAdjustDates: List<String>? = null
 
     /**
+     * The year that owns a projected active calendar. The active list may carry a few prior-year tail windows at its head,
+     * so the year is identified by the last entry (the forward projection runs to the end of the target year), never the first.
+     */
+    private fun projectedYearOf(dates: List<String>): String? = dates.lastOrNull()?.take(4)
+
+    /**
      * Primary source abapi yearly curve → latest price-change day (effective date) − 3 days = the real adjustment window day.
      * Measured (2026): all 18 price changes matched an NDRC announcement window (offset 1–4 days, the latest 4 all 3 days);
      * returns null when the curve fails / has no change (the caller keeps degrading).
@@ -208,9 +254,10 @@ internal class OilPriceAdjustCalendar(
         withTimeoutOrNull(ADJUST_DATES_TOTAL_TIMEOUT_MS) { getAdjustDatesInner() } ?: emptyList()
 
     private suspend fun getAdjustDatesInner(): List<String> {
+        val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
         // 1) In-memory cache first (also invalidated across a year boundary — an app that does not restart across New Year — cleared to go to persistence/recompute)
         cachedAdjustDates?.let { dates ->
-            if (dates.firstOrNull()?.take(4) == AppClock.todayIn(CN_ZONE).year.toString()) return dates
+            if (projectedYearOf(dates) == currentYear) return dates
             cachedAdjustDates = null
         }
         // 2) Persisted cache (reuse the last projected window days after a restart, ruling out an empty degrade from a temporary secondary-source failure → fake effective dates)
@@ -220,23 +267,30 @@ internal class OilPriceAdjustCalendar(
         // Calendar of the previous year kept across a year boundary: used only as a fallback when this projection fails, never written into the cache, never used for purging
         var staleFromLastYear: List<String>? = null
         if (persisted.isNotEmpty()) {
-            // Year-boundary check: the cached calendar's year ≠ this year → void and recompute (after New Year it rolls to the new calendar automatically,
-            // the yearly adjustment count restarts from zero and new windows are stored incrementally, no clearing or reinstall needed)
-            val yearOfCache = persisted.firstOrNull()?.take(4)
-            val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
-            if (yearOfCache != currentYear) {
-                // Only the in-memory cache is voided, **the persisted one is not deleted**: if it were cleared first on a weak-network first launch on 1 January,
-                // a failed projection for that year would leave no calendar at all — the settings page's "next adjustment" row disappears
-                // and the adjustment count falls back to a DISTINCT count polluted by fake effective dates.
-                // The new calendar overwrites the old value when computed and written, so no up-front cleanup is needed.
+            // Format check: a calendar written before the persisted schema marker cannot be reused — the year check alone cannot
+            // tell an older one-year-scoped projection apart from a current one, so a stale list would otherwise keep bypassing recompute after an upgrade.
+            val persistedFormat = settings.priceDbCalendarFormat.first()
+            if (persistedFormat != AppSettings.PRICE_DB_CALENDAR_FORMAT) {
                 cachedAdjustDates = null
                 staleFromLastYear = persisted
             } else {
-                cachedAdjustDates = persisted
-                // Cache reads do no full-table DISTINCT / delete: getAdjustDates is called frequently by sync, seed decisions and
-                // settings status refreshes, and a read path that writes is both slower and harder to reason about.
-                // Cleanup moved to the maintenance entry triggered when the settings page opens; only same-price isolated days are deleted (see AUTO_PURGE_ENABLED).
-                return persisted
+                // Year-boundary check: the cached calendar's year ≠ this year → void and recompute (after New Year it rolls to the new calendar automatically,
+                // the yearly adjustment count restarts from zero and new windows are stored incrementally, no clearing or reinstall needed)
+                val yearOfCache = projectedYearOf(persisted)
+                if (yearOfCache != currentYear) {
+                    // Only the in-memory cache is voided, **the persisted one is not deleted**: if it were cleared first on a weak-network first launch on 1 January,
+                    // a failed projection for that year would leave no calendar at all — the settings page's "next adjustment" row disappears
+                    // and the adjustment count falls back to a DISTINCT count polluted by fake effective dates.
+                    // The new calendar overwrites the old value when computed and written, so no up-front cleanup is needed.
+                    cachedAdjustDates = null
+                    staleFromLastYear = persisted
+                } else {
+                    cachedAdjustDates = persisted
+                    // Cache reads do no full-table DISTINCT / delete: getAdjustDates is called frequently by sync, seed decisions and
+                    // settings status refreshes, and a read path that writes is both slower and harder to reason about.
+                    // Cleanup moved to the maintenance entry triggered when the settings page opens; only same-price isolated days are deleted (see AUTO_PURGE_ENABLED).
+                    return persisted
+                }
             }
         }
         // 3) Fetch and project (only when there is no cache at all)
@@ -271,16 +325,50 @@ internal class OilPriceAdjustCalendar(
                 workdaySet.addAll(h.workdayDates)
             }
         }
-        val dates = calculateAdjustWindowDates(anchor, AppClock.todayIn(CN_ZONE).year, holidaySet, workdaySet)
-        if (dates.isNotEmpty()) {
+        val yearDates = calculateAdjustWindowDates(anchor, todayYear, holidaySet, workdaySet)
+        if (yearDates.isNotEmpty()) {
+            // The active calendar prepends the short prior-year tail as the latest real round's baseline; the tail never enters
+            // an archived year list (archives come from the year-scoped projection below).
+            val dates = withPriorYearTail(yearDates, todayYear, holidaySet, workdaySet)
             cachedAdjustDates = dates
-            // This single write also completes "cleanup of the previous year's cache": writing the new calendar overwrites it, so nothing is cleared first
-            settings.setPriceDbAdjustDates(dates)
+            // Prior-year full projection for the archived alignment calendar: the upstream yearly curve still carries last year's
+            // history right after New Year, and those points must snap to last year's real windows. Same anchor + same holiday rules,
+            // strictly scoped to that year so the archive never mixes in the anchor's year or the year before.
+            val priorYear = calculateAdjustWindowDates(anchor, todayYear - 1, holidaySet, workdaySet)
+            // Persist the current-year main calendar; the prior-year full projection goes into the per-year archive so the
+            // statistics / record page can resolve last year's windows after the annual projection rolls over.
+            settings.setPriceDbAdjustDates(dates, mapOf((todayYear - 1).toString() to priorYear))
             purgeIllegalEffectiveDates(dates)
             return dates
         }
         // Projection failed (bad anchor / untrustworthy holiday set): the previous-year calendar is a read-only fallback, neither cached nor used for purging
         return staleFromLastYear ?: emptyList()
+    }
+
+    /**
+     * The last successfully projected current-year calendar, or empty when projection has not succeeded this session.
+     * The degraded previous-year fallback is deliberately excluded: seeding and the estimator must not treat a non-ready
+     * projection as an authoritative window grid.
+     */
+    suspend fun getActiveAdjustDates(): List<String> {
+        getAdjustDates() // populate caches; on failure cachedAdjustDates stays null
+        return cachedAdjustDates?.takeIf { it.isNotEmpty() } ?: emptyList()
+    }
+
+    /**
+     * Seeder-only alignment calendar: the active projection merged with the archived full previous-year list, sorted.
+     * Right after New Year the upstream rolling curve still carries last year's history; those points must snap to last year's
+     * real windows. Both lists are filtered to real calendar years, so one stray date never pulls the seeder's range start
+     * into a year with no authoritative windows. Returns empty when the active calendar is not ready, so callers keep the
+     * WAITING / degrade discipline.
+     */
+    suspend fun getAlignmentWindowDates(): List<String> {
+        val active = getActiveAdjustDates()
+        if (active.isEmpty()) return emptyList()
+        val prevYear = (AppClock.todayIn(CN_ZONE).year - 1).toString()
+        val archived = settings.priceDbWindowCalendars.first()[prevYear].orEmpty()
+            .filter { it.startsWith(prevYear) }
+        return (active + archived).distinct().sorted()
     }
 
     /**
@@ -441,9 +529,11 @@ internal class OilPriceAdjustCalendar(
             .split(",").map { it.trim() }.filter { it.isNotBlank() }
         // Year-boundary gate: when the persisted calendar is still last year's, all its "legal effective dates" fall in last year,
         // and using it as the whitelist would judge every effective date of this year illegal (only the safety gate kept it from deleting everything).
-        // Once the new calendar is written this passes naturally.
-        if (dates.isNotEmpty() && dates.first().take(4) == AppClock.todayIn(CN_ZONE).year.toString()) {
-            purgeIllegalEffectiveDates(dates)
+        // Once the new calendar is written this passes naturally. The active list may carry prior-year tail windows at its head, so check the last entry;
+        // only current-year windows form this year's legal whitelist.
+        val currentYear = AppClock.todayIn(CN_ZONE).year.toString()
+        if (dates.isNotEmpty() && dates.last().take(4) == currentYear) {
+            purgeIllegalEffectiveDates(dates.filter { it.take(4) == currentYear })
         }
     }
 }

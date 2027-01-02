@@ -139,11 +139,14 @@ class OilPriceDbSyncer(
 
     /** Rolls the previous next-window archive forward and stores a normalized future/expired window date. */
     private suspend fun archiveAndStoreNextWindow(newNextRaw: String?, today: String) {
+        val authoritativeWindows = settings.priceDbAdjustDates.first()
+            .split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
         val update = resolveWindowArchiveUpdate(
             candidateRaw = newNextRaw,
             today = today,
             currentNextRaw = settings.priceDbNextAdjustment.first(),
             currentPrevRaw = settings.priceDbPrevNextAdjustment.first(),
+            authoritativeWindows = authoritativeWindows,
         ) ?: return
 
         update.prevAdjustment?.let { settings.setPriceDbPrevNextAdjustment(it) }
@@ -348,16 +351,17 @@ class OilPriceDbSyncer(
         } ?: ReconcileResult(0, null)
         val repaired = recon.repaired
 
-        // A live source is current when its date is today **or the effective day of the most recent window**.
-        // xxapi reports "the latest window's effective date", not "the day this data was updated", so comparing it
-        // with today alone marked the channel lagging on every day except the one the price took effect — about 28
-        // days a month — while the data was already the newest round. An empty calendar degrades to the old rule,
-        // because adjustToWindow then returns today and "tomorrow" never matches a source date.
+        // A live source is current when its date is today, the effective day of the most recent window, **or the library's latest settled date**.
+        // xxapi reports "the latest window's effective date", not "the day this data was updated", so comparing it with today alone marked the
+        // channel lagging on every day except the one the price took effect — about 28 days a month — while the data was already the newest round.
+        // The latest settled date is the same accepted-date basis the source lamp (SourceSnapshot.freshOn) uses, so the two surfaces must not diverge:
+        // one side calling it lagging and the other lighting it green for the very same date.
         val recentEffective = addOneDay(adjustToWindow(today, calendar.getAdjustDates()))
+        val latestSettled = priceDao.maxDateUpTo(today)
         val usableSources = listOf(samplePrimary, sampleSecondary)
             .filter {
                 it.success && it.data.isNotEmpty() &&
-                    (it.updateDate == today || it.updateDate == recentEffective)
+                    isFreshSourceDate(it.updateDate, today, recentEffective, latestSettled)
             }
         if (usableSources.isEmpty()) {
             val lagDate = (samplePrimary.updateDate ?: sampleSecondary.updateDate) ?: "unknown"

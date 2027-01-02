@@ -6,7 +6,7 @@ import org.junit.Test
 /**
  * The exact rule behind every numeric field: which characters survive, and why Unicode digits must not reach the parser.
  *
- * Regression: the filter used `Char.isDigit()`, which is true for Unicode digits (full-width `１`, Arabic-Indic `١`),
+ * Regression: the filter used `Char.isDigit()`, which is true for Unicode digits (full-width `U+FF11`, Arabic-Indic `U+0661`),
  * while `toDoubleOrNull()` / `toIntOrNull()` only accept ASCII — the digit stayed in the field and the parse returned
  * null, so the user saw "invalid input" for a number that looked perfectly fine.
  *
@@ -23,21 +23,21 @@ class SanitizeDecimalTextTest {
 
     @Test
     fun `full-width digits become ASCII so the parser accepts them`() {
-        assertEquals("123", sanitizeDecimalText("\uFF11\uFF12\uFF13"))       // １２３
-        assertEquals("12", sanitizeDecimalText("\uFF11" + "2"))             // １2
-        assertEquals("12.5", sanitizeDecimalText("\uFF11\uFF12\uFF0E\uFF15")) // １２．５
+        assertEquals("123", sanitizeDecimalText("\uFF11\uFF12\uFF13"))       // three full-width digits
+        assertEquals("12", sanitizeDecimalText("\uFF11" + "2"))             // full-width then ASCII
+        assertEquals("12.5", sanitizeDecimalText("\uFF11\uFF12\uFF0E\uFF15")) // full-width decimal point
     }
 
     @Test
     fun `other Unicode digits are dropped, never converted`() {
         // Arabic-Indic digits are Unicode digits as well, and no keyboard this app targets produces them
-        assertEquals("", sanitizeDecimalText("\u0661\u0662\u0663"))         // ١٢٣
+        assertEquals("", sanitizeDecimalText("\u0661\u0662\u0663"))         // Arabic-Indic digits
     }
 
     @Test
     fun `separators and letters are dropped`() {
         assertEquals("1234", sanitizeDecimalText("1,234"))
-        assertEquals("1234", sanitizeDecimalText("1\uFF0C234"))             // 1，234 (full-width comma)
+        assertEquals("1234", sanitizeDecimalText("1\uFF0C234"))             // full-width comma
         assertEquals("12.56", sanitizeDecimalText("12.5a6"))
         assertEquals("15", sanitizeDecimalText(" 1 5 "))
         assertEquals(".5", sanitizeDecimalText("abc.5"))

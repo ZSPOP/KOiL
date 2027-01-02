@@ -98,8 +98,9 @@ class SettingsViewModel(
         /** Earliest effective day in the library (yyyy-MM-dd); empty = the library is empty. Used by the settings card's main block subtitle "start to now" */
         val earliestDate: String = "",
         /**
-         * The settings card main block's "year basis" is all computed around [mainYear], not the fixed calendar year:
-         * when the first round of adjustments of a new year is not in the library yet, the data is still last year's, avoiding the main block showing "0/0 periods" as if the data were broken.
+         * The settings card main block's "year basis" is the calendar year of today. Before the first round of the new
+         * year lands, the block shows an empty current-year state; last year's completed total lives on the records page's
+         * year switcher. A 12-31 window opening on 01-01 still belongs to the previous year on the record basis.
          */
         val mainYear: String = "",
         /** Number of periods that actually got a price within [mainYear] (distinct effective days) */

@@ -195,6 +195,7 @@ internal class PriceDbStatusEngine(
         val adjustWindowDate: String?,
         val adjustWindowEffectiveDate: String?,
         val nextAdjustWindowDate: String?,
+        val adjustWindowAuthoritative: Boolean,
         val versionLabel: String,
     )
 
@@ -227,11 +228,20 @@ internal class PriceDbStatusEngine(
         }
 
         // Adjustment window (the API's official adjustment-calendar rolling archive): W1 = the next the API announced last time (a window already passed), W2 = the current API announcement
-        // Date normalization: tolerates the API returning "1998-10-29" / "2026/10/29" / "October 29" and other formats
+        // Date normalization: tolerates the API returning "1998-10-29" / "2026/10/29" / "October 29" and other formats.
+        // The rolling prev archive may hold an effective day written by an older build; only accept it when it is a genuine
+        // authoritative window day, otherwise fall through to the calendar's last past window (self-heals stale DataStore values).
         val prevWindow = OilPriceDateUtil.normalize(settings.priceDbPrevNextAdjustment.first())
+            ?.takeIf { it in windowDates }
         val nextWindow = OilPriceDateUtil.normalize(settings.priceDbNextAdjustment.first())
         var adjustWindowDate: String? = prevWindow
         var nextAdjustWindowDate: String? = nextWindow
+        // Whether [adjustWindowDate] is backed by an announced window. The API prev archive and the authoritative calendar are
+        // announcements; "next − 14 days" and "last checked" are estimated anchors with no announced window behind them. A missing
+        // row on an estimated anchor must not be reported as "new adjustment not synced" -- across the New Year, when the calendar
+        // holds only this year's windows and there is no prev archive, the next − 14 guess lands on a late-December date the library
+        // never seeded, and that reads as a phantom missing window.
+        var adjustWindowAuthoritative = prevWindow != null
         // When the API's next is stale / missing, take the authoritative window calendar's first window ≥ today; when both are available, the earlier one.
         // Both surfaces go through the same function now (the forecast card used to resolve it inline, and the two copies disagreed: this card fell back to
         // "last window + 14 days" here and counted down to a date no source had announced, while the card vanished on the very same screen).
@@ -239,16 +249,25 @@ internal class PriceDbStatusEngine(
         if (todayDate != null) {
             nextAdjustWindowDate = resolveNextWindowDate(nextWindow, windowDates, todayDate)?.toString()
         }
-        // W1 (the most recent passed adjustment window) priority: ① the API's prev archive (the rolling window chain) → ②
-        // the authoritative calendar's last entry < today (including stranded window days, no next − 14 days, so holidays do not shift) →
-        // ③ next − 14 days (when the first sync has no prev yet, 10-29 → 10-15, the real window) → ④ last resort lastWindowChecked
-        // (only when the API carries no window information at all; note the verification day may not be an adjustment window day, so it cannot be the first choice)
-        if (adjustWindowDate == null) {
-            adjustWindowDate = windowDates.filter { it < todayStr }.lastOrNull()
-                ?: runCatching {
+        // W1 (the most recent passed adjustment window): the API's prev archive and the authoritative calendar's last entry < today are the
+        // two candidates; the newer one wins, falling back to next − 14 days and finally the last checked day only when neither has a past window.
+        // The calendar's most recent past window is the authoritative projection: if it is newer than the stored prev archive, the rolling
+        // chain has not been advanced across that window, so the archive is stale and the calendar must win instead of pinning W1 to an old date.
+        val calendarPast = windowDates.filter { it < todayStr }.maxOrNull()
+        if (calendarPast != null && (prevWindow == null || calendarPast > prevWindow)) {
+            adjustWindowDate = calendarPast
+            adjustWindowAuthoritative = true
+        } else if (adjustWindowDate == null) {
+            if (calendarPast != null) {
+                adjustWindowDate = calendarPast
+                adjustWindowAuthoritative = true
+            } else {
+                adjustWindowDate = runCatching {
                     LocalDate.parse(nextAdjustWindowDate ?: "", DateTimeFormatter.ofPattern("yyyy-MM-dd"))
                 }.getOrNull()?.minusDays(14)?.toString()
-                ?: OilPriceDateUtil.normalize(lastWindowChecked)
+                    ?: OilPriceDateUtil.normalize(lastWindowChecked)
+                adjustWindowAuthoritative = false
+            }
         }
         // The effective day is computed once: the UI display ("effective from 11-13") and the library lookup (w1Eff) share the same basis
         val adjustWindowEffectiveDate: String? = adjustWindowDate?.let {
@@ -287,6 +306,7 @@ internal class PriceDbStatusEngine(
             adjustWindowDate = adjustWindowDate,
             adjustWindowEffectiveDate = adjustWindowEffectiveDate,
             nextAdjustWindowDate = nextAdjustWindowDate,
+            adjustWindowAuthoritative = adjustWindowAuthoritative,
             versionLabel = versionLabel,
         )
     }
@@ -316,12 +336,11 @@ internal class PriceDbStatusEngine(
             .getOrDefault(emptyList())
 
         // —— The settings card main block's year basis ——
-        // The year follows the latest policy window represented by the default grade. A 12-31 window takes effect on 01-01
-        // but must remain in the previous statistics year. After New Year without a first adjustment round, this is still
-        // last year; only an empty library falls back to the calendar year of today.
-        val homeLatestYear = homeRows.mapNotNull { windowYearFromEffective(it.effectiveDate) }.maxOrNull()
-        val globalLatestYear = presentDates.mapNotNull(::windowYearFromEffective).maxOrNull()
-        val mainYear = homeLatestYear ?: globalLatestYear ?: light.todayStr.take(4)
+        // The main block reports the *current* calendar policy year: its question is "how many rounds this year", so after
+        // New Year and before the first round lands it shows an empty current-year block instead of last year's completed
+        // total. A 12-31 window opening on 01-01 still belongs to the previous year by [windowYearFromEffective], so this
+        // choice does not move that record's statistics; last year's full total stays on the records page's year switcher.
+        val mainYear = currentYear
         val homeYearDates = homeRows
             .filter { windowYearFromEffective(it.effectiveDate) == mainYear }
             .map { it.effectiveDate }
@@ -330,8 +349,11 @@ internal class PriceDbStatusEngine(
         } else {
             presentDates.filter { windowYearFromEffective(it) == mainYear }
         }
-        val yearCalendar = windowCalendars[mainYear]
-            ?: light.windowDates.filter { it.startsWith(mainYear) }
+        // The archived map stores the current-year calendar under the year of its first entry; the tail carried
+        // across the New Year means one list can hold two years. Filter again by mainYear so a prior-year tail never
+        // leaks this year's windows into the main-year count/span (e.g. 2026's card showing a 2027-12 last month).
+        val yearCalendar = (windowCalendars[mainYear] ?: light.windowDates)
+            .filter { it.startsWith(mainYear) }
         val occurredYearWindows = if (yearCalendar.isEmpty()) {
             emptyList()
         } else if (mainYear == currentYear) {
@@ -436,8 +458,10 @@ internal class PriceDbStatusEngine(
                 }
                 // Missing data: the window has no row at all (not topped up / cleaned / default province just switched). Taking the stranded branch
                 // would assert "the commission confirmed holding" to the user and use the previous window's price to reinforce a wrong conclusion.
+                // An estimated anchor (next − 14 / last checked) has no announced window behind it: its absent row is not a confirmed missing adjustment,
+                // so it must not raise the "new adjustment not synced" flag (the cross-New-Year phantom window).
                 else -> {
-                    windowRecordMissing = true
+                    if (light.adjustWindowAuthoritative) windowRecordMissing = true
                 }
             }
         }
@@ -474,7 +498,10 @@ internal class PriceDbStatusEngine(
             mainYearUpCount = agg.upCount
             mainYearDownCount = agg.downCount
             mainYearStrandedCount = yearRows.count { it.isStranded }
-            mainYearStatisticsComplete = missingWindows.isEmpty() &&
+            // No round landed in the main year yet: an empty summary ("net ¥0.00, 0 up, 0 down") would read as a settled
+            // zero net change, so the yearly summary stays pending until the first round of the year exists.
+            mainYearStatisticsComplete = mainPeriods > 0 &&
+                missingWindows.isEmpty() &&
                 agg.items.none { !it.isStranded && it.diff == null }
         }.onFailure {
             mainYearStatisticsComplete = false

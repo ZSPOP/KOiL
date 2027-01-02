@@ -50,7 +50,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * EIA configuration dialog, opened by the "API（EIA）" row.
+ * EIA configuration dialog, opened by the "API (EIA)" row.
  *
  * The source switch lives in here instead of on the row because the row now carries a status capsule + chevron, the same
  * shape as the cloud-config row. Two switches stacked in one card read as two unrelated toggles; a row that opens a

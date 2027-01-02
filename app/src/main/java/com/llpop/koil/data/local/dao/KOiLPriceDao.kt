@@ -13,6 +13,12 @@ data class ProvinceDateCount(
     val dateCount: Int,
 )
 
+/** Per-grade row count projection for diagnostics */
+data class GradeRowCount(
+    val grade: String,
+    val rowCount: Int,
+)
+
 @Dao
 interface KOiLPriceDao {
 
@@ -105,6 +111,14 @@ interface KOiLPriceDao {
     suspend fun countDatesForProvince(province: String): Int
 
     /**
+     * Number of effective dates covered in the current policy year for a given province.
+     * Strictly greater than [yearStart] (January 1): a 12-31 window takes effect on 01-01 but belongs to the prior
+     * window year via windowYearFromEffective, so that row must not count as current-year coverage.
+     */
+    @Query("SELECT COUNT(DISTINCT effectiveDate) FROM koil_prices WHERE province = :province AND effectiveDate > :yearStart")
+    suspend fun countDatesForProvinceSince(province: String, yearStart: String): Int
+
+    /**
      * Number of effective dates covered per province (one GROUP BY aggregation).
      * The settings page's completeness-gap statistic used to run [countDatesForProvince] for each of the 31 provinces, making the first cold-start frame wait for 31 more queries;
      * one grouped aggregation replaces it, with missing provinces counted as 0 (the caller supplies the default).
@@ -114,6 +128,14 @@ interface KOiLPriceDao {
             "FROM koil_prices GROUP BY province"
     )
     suspend fun provinceDateCounts(): List<ProvinceDateCount>
+
+    /** Number of stranded holding rows (isStranded = 1) in the price library */
+    @Query("SELECT COUNT(*) FROM koil_prices WHERE isStranded = 1")
+    suspend fun countStranded(): Int
+
+    /** Per-grade row count, for diagnostics: which grades the nationwide library actually covered */
+    @Query("SELECT grade AS grade, COUNT(*) AS rowCount FROM koil_prices GROUP BY grade")
+    suspend fun gradeRowCounts(): List<GradeRowCount>
 
     /** Number of grades covered */
     @Query("SELECT COUNT(DISTINCT grade) FROM koil_prices")

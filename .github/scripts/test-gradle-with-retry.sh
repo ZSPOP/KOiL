@@ -109,6 +109,20 @@ case "$GRADLE_STUB_MODE" in
     exit 1
     ;;
 
+  hang-then-success)
+    if [ "$count" -eq 1 ]; then
+      echo "> Task :app:lintDebug"
+      exec sleep 30
+    fi
+    echo "BUILD SUCCESSFUL"
+    exit 0
+    ;;
+
+  hang-always)
+    echo "> Task :app:lintDebug"
+    exec sleep 30
+    ;;
+
   *)
     echo "unknown stub mode: $GRADLE_STUB_MODE" >&2
     exit 2
@@ -121,11 +135,13 @@ run_case() {
   local mode=$1
   local count_file=$2
   local output_file=$3
+  local timeout=${4:-60}
 
   rm -f "$count_file"
   GRADLE_STUB_MODE="$mode" \
   STUB_COUNT="$count_file" \
   KOIL_GRADLE_RETRY_SLEEP=0 \
+  KOIL_GRADLE_TIMEOUT="$timeout" \
     bash "$RETRY" "$STUB" > "$output_file" 2>&1
 }
 
@@ -230,7 +246,9 @@ RC=$?
 [ "$RC" -eq 0 ] && ok "invalid sleep override still retries successfully" || bad "invalid sleep override exited $RC"
 expect_count "invalid sleep override does not change attempts" 2 "$COUNT"
 expect_contains "invalid sleep override is named" "ignoring non-numeric KOIL_GRADLE_RETRY_SLEEP='not-a-number'; using 30s" "$OUT"
-if [ -f "$SLEEP_LOG" ] && [ "$(cat "$SLEEP_LOG")" = "30" ]; then
+# The watchdog polls with `sleep 1` and drains its log pipe with short sleeps, so the fake sleep log holds more than
+# the backoff call; what matters is that the invalid override still reached the production delay value.
+if [ -f "$SLEEP_LOG" ] && grep -qx '30' "$SLEEP_LOG"; then
   ok "invalid sleep override falls back to the production delay"
 else
   bad "invalid sleep override did not fall back to 30s: $(cat "$SLEEP_LOG" 2>/dev/null || echo missing)"
@@ -280,6 +298,32 @@ RC=$?
 expect_count "generic status assertion is not classified as a server response" 1 "$COUNT"
 expect_contains "generic status assertion is not retried" "not retrying" "$OUT"
 
+# A hung invocation (all tasks visible, process never exits) is not a code failure: the watchdog stops it at the
+# deadline, dumps diagnostics, and retries once with a fresh build.
+run_case hang-then-success "$COUNT" "$OUT" 2
+RC=$?
+[ "$RC" -eq 0 ] && ok "hung invocation then success exits 0" || bad "hung invocation then success exited $RC"
+expect_count "hang is retried once on a fresh invocation" 2 "$COUNT"
+expect_contains "hang is announced with its own class" "Gradle invocation hung on attempt 1; retrying a fresh build in 10s" "$OUT"
+expect_contains "hang diagnostics name the last started task" "last started task: > Task :app:lintDebug" "$OUT"
+expect_contains "hang diagnostics are grouped" "Hung Gradle diagnostics" "$OUT"
+expect_not_contains "hang is not classified as a dependency failure" "dependency failure" "$OUT"
+expect_contains "successful hang retry is announced" "retry passed on attempt 2" "$OUT"
+
+run_case hang-always "$COUNT" "$OUT" 2
+RC=$?
+[ "$RC" -ne 0 ] && ok "persistent hang exits non-zero" || bad "persistent hang unexpectedly exited 0"
+expect_count "persistent hang is bounded to two attempts" 2 "$COUNT"
+expect_contains "persistent hang fails with its own error" "Gradle invocation hung after 2 attempts" "$OUT"
+expect_not_contains "persistent hang names no dependency classification" "failure classification" "$OUT"
+
+# The watchdog deadline itself must be validated like the sleep override: a bad value falls back to the default.
+run_case success-always "$COUNT" "$OUT" "not-a-number"
+RC=$?
+[ "$RC" -eq 0 ] && ok "invalid timeout override still runs the build" || bad "invalid timeout override exited $RC"
+expect_count "invalid timeout override does not change attempts" 1 "$COUNT"
+expect_contains "invalid timeout override is named" "ignoring invalid KOIL_GRADLE_TIMEOUT='not-a-number'; using 600s" "$OUT"
+
 # Production timing constants must remain even though KOIL_GRADLE_RETRY_SLEEP=0 makes this rehearsal instant.
 expect_contains "production first server delay constant" '^SERVER_FIRST_DELAY=30$' "$RETRY"
 expect_contains "production second server delay constant" '^SERVER_SECOND_DELAY=60$' "$RETRY"
@@ -288,6 +332,10 @@ expect_contains "production server attempt cap" '^SERVER_MAX_ATTEMPTS=4$' "$RETR
 expect_contains "production generic attempt cap" '^GENERIC_MAX_ATTEMPTS=3$' "$RETRY"
 expect_contains "production first generic delay constant" '^GENERIC_FIRST_DELAY=5$' "$RETRY"
 expect_contains "production second generic delay constant" '^GENERIC_SECOND_DELAY=15$' "$RETRY"
+expect_contains "production hang attempt cap" '^HANG_MAX_ATTEMPTS=2$' "$RETRY"
+expect_contains "production hang retry delay constant" '^HANG_RETRY_DELAY=10$' "$RETRY"
+expect_contains "production hang timeout constant" '^HANG_TIMEOUT_SECONDS=600$' "$RETRY"
+expect_not_contains "thread dump is never truncated" 'jstack.*head -n' "$RETRY"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

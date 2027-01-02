@@ -226,6 +226,35 @@ class CrudeOilEstimatorTest {
         assertEquals(-278.0, r.amountPerTon, 1.5)
     }
 
+    @Test
+    fun `a stale anchor that cannot snap onto the grid returns null instead of an off-grid base span`() {
+        // A previous-year anchor (1998-09-01) lies outside the current window grid and outside the snap tolerance; snapping falls
+        // back to the raw date, which is not a grid day. Guard B must reject it rather than aligning the base span off the calendar.
+        val r = CrudeOilEstimator.calcFromEiaSeries(
+            points = eia,
+            adjustDates = adjustDates,
+            baseDate = "1998-09-01",
+            today = "1998-11-10",
+            fxRate = 6.6676,
+        )
+        assertNull(r)
+    }
+
+    @Test
+    fun `calendar ready but only future windows returns null instead of a 10v10 split`() {
+        // Year boundary / first round: the calendar has projected windows but none is past today, and the library has no
+        // adjustment record. There is no real previous round on the grid; a 10v10 fallback would compare unrelated segments.
+        val futureCalendar = listOf("1998-11-15")
+        val r = CrudeOilEstimator.calcFromEiaSeries(
+            points = eia,
+            adjustDates = futureCalendar,
+            baseDate = null,
+            today = "1998-11-10",
+            fxRate = 6.6676,
+        )
+        assertNull(r)
+    }
+
     // ---------- Window age: the count that decides "too young to judge" ----------
 
     @Test

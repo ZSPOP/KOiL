@@ -146,6 +146,7 @@ fun SettingsScreen(
                         context = context.applicationContext,
                         settings = koin.get(),
                         records = koin.get(),
+                        priceDao = koin.get(),
                     ).build()
                 }.getOrNull()
             }

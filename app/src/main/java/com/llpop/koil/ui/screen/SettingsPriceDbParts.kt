@@ -366,11 +366,7 @@ internal fun PdbStatsGrid(
                 // it visually reads as 10dp apart, so it is reduced to 3dp: glyph edge to text edge about 6dp.
                 Spacer(Modifier.width(3.dp))
                 Text(
-                    text = if (status.mainPeriods > 0) {
-                        stringResource(R.string.koil_pdb_main_label_year, status.mainYear)
-                    } else {
-                        stringResource(R.string.koil_pdb_main_label_plain)
-                    },
+                    text = stringResource(R.string.koil_pdb_main_label_year, status.mainYear),
                     fontSize = KOiLType.BodySmall,
                     // Line height reduced to the font size: the line box no longer exceeds the glyph by half a line, row 1's top is the text top.
                     lineHeight = KOiLType.BodySmall,
@@ -382,7 +378,20 @@ internal fun PdbStatsGrid(
             }
             Text(
                 text = if (status.mainPeriods <= 0) {
-                    stringResource(R.string.koil_pdb_main_empty)
+                    // Two different empty states: an empty library (nothing seeded yet / no calendar available) says so
+                    // instead of claiming the first round has not landed. Only a library that already holds records
+                    // (e.g. last year's history) reports "first adjustment round not landed yet"; the year's planned window
+                    // total is a denominator, not an executed count, and stays after that copy when a calendar exists.
+                    val hasLibraryData = status.total > 0 && status.earliestDate.isNotEmpty()
+                    when {
+                        !hasLibraryData -> stringResource(R.string.koil_pdb_main_empty)
+                        status.mainWindowTotal > 0 -> pluralStringResource(
+                            R.plurals.koil_pdb_main_empty_total,
+                            status.mainWindowTotal,
+                            status.mainWindowTotal,
+                        )
+                        else -> stringResource(R.string.koil_pdb_main_first_pending)
+                    }
                 } else {
                     spanLabel
                 },
@@ -402,7 +411,10 @@ internal fun PdbStatsGrid(
         // The badge reflects only "this window's actual direction", sharing its basis with the status row below:
         // stranded = really stranded (the library's record for that window is marked isStranded);
         // delta = the gap between this window's 92# and the previous non-stranded record. When the previous record is missing, draw nothing rather than showing flat.
+        // With no round landed yet in the main year the block shows "0 rounds": the previous period's direction must not
+        // hang next to that zero (the badge and its screen-reader text belong to a period this year has not had).
         val trend: PdbTrend? = when {
+            status.mainPeriods <= 0 -> null
             status.windowRecordMissing -> null
             status.windowStranded -> PdbTrend.FLAT
             else -> {

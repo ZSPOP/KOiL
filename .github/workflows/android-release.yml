@@ -192,8 +192,9 @@ jobs:
       - name: Build Release APK
         # Only when the reuse step above found nothing: otherwise this job publishes the bytes main already built.
         if: steps.artifact.outputs.reused != '1'
-        # Retry wrapper: same rules as android-build.yml (the Build #73 dependency-flake guard)
-        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --no-daemon --console=plain
+        # Retry wrapper: same rules as android-build.yml (the Build #73 dependency-flake guard); persistent Gradle
+        # daemon, no --no-daemon (the single-use daemon exit handshake is the recorded CI hang, see android-build.yml).
+        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --console=plain
 
       # Release gate 2: the APK must be production-signed, and its versionCode must be above everything already published.
       # The signing/versionCode block is shared with android-build.yml through the verify-release-apk action, which keeps

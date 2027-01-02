@@ -172,12 +172,19 @@ class CrudeOilEstimator(
         ): CrudeOilCalcResult? {
             if (points.size < MIN_EIA_POINTS) return null
             val prevWindow = adjustDates.filter { it < today }.lastOrNull()
+            // A ready calendar without any past window on the grid cannot bound the in-window span (a year rollover whose
+            // previous-year tail is unavailable). There is no real previous round to compare against; returning null lets the
+            // caller fall through to the live single-day reference instead of silently printing an overlapping 10-vs-10 difference.
+            if (prevWindow == null && adjustDates.isNotEmpty()) return null
 
             // Base day: the anchor prefers "effective date of the latest non-stranded adjustment" (falling back to the previous window), then snaps to the window grid.
             // An anchor later than [today] belongs to a round that has not happened yet at this cut-off; keeping it would make
             // baseWindow the *current* round and push basePrev one whole round back, so the base span would be misaligned with the window being judged.
             val rawAnchor = baseDate?.takeIf { it <= today } ?: prevWindow
             val baseWindow = rawAnchor?.let { snapToWindow(it, adjustDates) }
+            // An anchor that cannot be snapped onto the grid (a stale anchor from a previous year's calendar) has no reliable
+            // base span; return null instead of aligning the base span off the grid.
+            if (adjustDates.isNotEmpty() && rawAnchor != null && (baseWindow == null || baseWindow !in adjustDates)) return null
             val basePrev = baseWindow?.let { w -> adjustDates.getOrNull(adjustDates.indexOf(w) - 1) }
 
             val base: List<Double> = when {
@@ -192,7 +199,10 @@ class CrudeOilEstimator(
                     points.subList(maxOf(0, baseIndex - (WINDOW_DAYS - 1)), baseIndex + 1).map { it.second }
                 }
 
-                // No adjustment record in the database → hard "latest 10 vs previous 10" split (pure fallback, direction only)
+                // No adjustment record in the database.
+                // A ready calendar always resolves a base window here (the no-past-window and off-grid cases returned null above),
+                // so this branch is reached only when there is no calendar at all: the last-resort pure fallback
+                // (latest 10 vs previous 10, direction only).
                 else -> points.drop((points.size - WINDOW_DAYS * 2).coerceAtLeast(0))
                     .take(WINDOW_DAYS).map { it.second }
             }
@@ -265,7 +275,13 @@ class CrudeOilEstimator(
      */
     private suspend fun recordEiaProbe(status: EiaProbeStatus, dataDate: String?, sampleDays: Int?) {
         try {
-            val probe = EiaProbe(status, AppClock.millis(), dataDate, sampleDays)
+            val probe = EiaProbe(
+                status, AppClock.millis(), dataDate, sampleDays,
+                incHttp = network.lastEiaIncHttp,
+                incPoints = network.lastEiaIncPoints,
+                incReleaseRaw = network.lastEiaIncReleaseRaw,
+                incReleaseValidated = network.lastEiaIncReleaseValidated,
+            )
             settings.setEiaProbe(probe.encode())
             if (status == EiaProbeStatus.OK) settings.setEiaLastSuccess(probe.encode())
         } catch (e: CancellationException) {

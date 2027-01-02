@@ -45,6 +45,15 @@ class PriceDbSourceFreshnessTest {
     }
 
     @Test
+    fun theRecentWindowEffectiveDayAlsoCountsAsCurrent() {
+        // Third leg shared with the syncer: the source date matches the current window's effective day even when the library
+        // has not settled a record there yet, so the lamp and the syncer do not disagree on the same date.
+        val recentEffective = "2026-12-25"
+        assertTrue(Channel("xxapi", recentEffective).freshOn(today, null, recentEffective))
+        assertFalse(Channel("xxapi", "2026-12-18").freshOn(today, null, recentEffective))
+    }
+
+    @Test
     fun theDateSurvivesTheSnapshotRoundTrip() {
         val encoded = OilPriceSourceSnapshot.encode("xxapi", "xxapi", settled)
         val live = OilPriceSourceSnapshot.parse(encoded, OilPriceSourceSnapshot.KEY_LIVE)

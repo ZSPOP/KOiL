@@ -48,23 +48,30 @@ internal data class WindowArchiveUpdate(
  *
  * An expired candidate only updates prev when it is newer than the stored prev. A future candidate always becomes next;
  * the previous next is promoted only when it is chronologically older than the candidate.
+ *
+ * [authoritativeWindows], when non-empty, keeps the prev archive off non-window dates: an expired candidate and a promoted
+ * previous next must belong to the authoritative window grid. A future candidate may stay outside the annual grid (the
+ * cross-year rolling projection can lead it), but it must never promote a non-window date into prev.
  */
 internal fun resolveWindowArchiveUpdate(
     candidateRaw: String?,
     today: String,
     currentNextRaw: String?,
     currentPrevRaw: String?,
+    authoritativeWindows: Set<String>? = null,
 ): WindowArchiveUpdate? {
     val candidate = OilPriceDateUtil.normalize(candidateRaw) ?: return null
     val currentNext = OilPriceDateUtil.normalize(currentNextRaw)
     val currentPrev = OilPriceDateUtil.normalize(currentPrevRaw)
+    val onGrid: (String) -> Boolean = { date -> authoritativeWindows.isNullOrEmpty() || date in authoritativeWindows }
 
     if (candidate < today) {
+        if (!onGrid(candidate)) return null
         if (currentPrev != null && candidate <= currentPrev) return null
         return WindowArchiveUpdate(prevAdjustment = candidate)
     }
 
-    val promotedPrev = currentNext?.takeIf { it < candidate }
+    val promotedPrev = currentNext?.takeIf { it < candidate && onGrid(it) }
     return WindowArchiveUpdate(
         nextAdjustment = candidate,
         prevAdjustment = promotedPrev,

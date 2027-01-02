@@ -181,7 +181,11 @@ internal fun DiagnosticsChannels(
             // The live channel dates its payload with the window's effective day, so freshness is judged against
             // "today or the newest effective day the library holds" — not against today alone, which kept this lamp
             // amber for the whole month except the day the price took effect.
-            val liveFresh = live.freshOn(today, status.latestSettledDate.takeIf { it.isNotBlank() })
+            val liveFresh = live.freshOn(
+                today,
+                status.latestSettledDate.takeIf { it.isNotBlank() },
+                status.adjustWindowEffectiveDate,
+            )
             // An old snapshot has no date segment (written as `todayprice:xxapi` before the upgrade): it is neither fresh nor lagging,
             // so it gets a neutral "not verified". After one "update now" the snapshot carries the date and this row joins the normal judgement.
             val liveDated = live.date != null

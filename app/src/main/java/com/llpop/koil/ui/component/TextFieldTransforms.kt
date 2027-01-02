@@ -62,7 +62,7 @@ fun KOiLNoWhitespaceInput(onSubmitAttempt: () -> Unit = {}): InputTransformation
  * `Double.toString()` round-trips only accept ASCII. The old filter therefore let a full-width digit in and the parse
  * returned null, which the user reads as "I typed a number and the app says it is invalid".
  *
- * Full-width digits (`０`..`９`, what a Chinese IME in full-width mode produces) are **converted, not dropped**: dropping
+ * Full-width digits (`U+FF10`..`U+FF19`, what a Chinese IME in full-width mode produces) are **converted, not dropped**: dropping
  * makes the keystrokes disappear while the user types, which is as confusing as a failed parse. Other Unicode digits
  * (Arabic-Indic, Devanagari …) are not produced by any keyboard this app targets and are dropped as before.
  */
@@ -74,7 +74,7 @@ private fun asciiDigit(c: Char): Char? = when (c) {
 
 /**
  * Digits with at most one decimal point, ASCII throughout — the rule behind [KOiLDecimalInput] and [KOiLDigitsOnlyInput].
- * A full-width decimal point (`．`) counts as a decimal point too. Keeping this a plain function makes the exact rule
+ * A full-width decimal point (`U+FF0E`) counts as a decimal point too. Keeping this a plain function makes the exact rule
  * testable without a Compose host.
  */
 internal fun sanitizeDecimalText(text: CharSequence): String {

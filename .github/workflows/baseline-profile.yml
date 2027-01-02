@@ -105,7 +105,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./gradlew :app:generateReleaseBaselineProfile --no-daemon --console=plain
+          # No --no-daemon: the single-use daemon exit handshake is the recorded CI hang (see android-build.yml).
+          script: ./gradlew :app:generateReleaseBaselineProfile --console=plain
 
       # the artifact path is decided by the plugin, so print it before uploading in case the artifact is empty yet the step claims success.
       # always: even on failure, this is the first-hand material for diagnosis

@@ -55,6 +55,15 @@ jobs:
     # The reason this exists is that same run: every task had completed, then the Gradle client never exited and the step
     # sat silent for 25 minutes until it was cancelled by hand. Without a job-level bound that hang would have held the
     # runner until GitHub's default 360-minute ceiling -- far more wasted minutes than any deduplication here saves.
+    # Root cause of that hang (confirmed on PR #18 by the watchdog's two thread dumps): the Gradle daemon was waiting on
+    # a unit-test worker whose main thread was blocked in MainScreenWideSwitchTest.disableHeavyVisuals -> runBlocking ->
+    # DataStore edit. Robolectric creates a fresh dataDir per test method and deletes it afterwards, while the old
+    # preferencesDataStore delegate cached the first store bound to that deleted directory; a later write queued behind
+    # the stale store's stuck write actor and never returned. KoilDataStores now keys stores by resolved file path and drops entries whose directory is gone.
+    # --no-daemon was removed while investigating, but it was never the cause; setup-gradle's persistent daemon is kept
+    # because it is the standard faster path. gradle-with-retry.sh keeps its per-attempt deadline (KOIL_GRADLE_TIMEOUT,
+    # 600s) as a backstop for any future non-code hang: it dumps diagnostics, stops the daemon and retries a fresh build
+    # once; this job bound stays as the last backstop behind that watchdog.
     timeout-minutes: 25
     steps:
       # Full history: the fast-lane step below diffs this PR against its base, which a depth-1 clone cannot do.
@@ -187,7 +196,8 @@ jobs:
       - name: coverage-gate rehearsal
         run: bash .github/scripts/test-check-coverage.sh
 
-      # The four static checks (i18n parity / unused imports / dangling test references / a11y labels) live in one
+      # The five static checks (i18n parity / unused imports / dangling test references / a11y labels / no Chinese
+      # outside the five allowed files) live in one
       # script so this job and build-apk cannot drift: none of those defects breaks the build, so a check quietly missing
       # from one of the two places would ship the defect and still look green. Each one rehearses its own known
       # breakages first (--self-test), then scans the repository. Pure Python standard library, seconds, no JDK, so they
@@ -207,7 +217,8 @@ jobs:
         # emulator, so they cannot be *run* here (that is `connectedDebugAndroidTest` on a real device, see docs/testing.md),
         # but assembling the test APK still proves they compile against the current app sources and test libraries --
         # otherwise they rot silently until someone plugs in a phone.
-        run: .github/scripts/gradle-with-retry.sh ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :baselineprofile:compileBenchmarkBenchmarkKotlin --no-daemon --console=plain
+        # --no-daemon is not passed in CI; setup-gradle keeps one reusable daemon (see timeout-minutes comment).
+        run: .github/scripts/gradle-with-retry.sh ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :baselineprofile:compileBenchmarkBenchmarkKotlin --console=plain
 
       # Coverage (audit item A5). This step only renders the exec data the step above already produced and archives it
       # per run. Whether the numbers are acceptable is decided by `Coverage floors` below, which reads this same XML
@@ -216,7 +227,7 @@ jobs:
       # compile/test/lint run, and so it simply does not run when the tests themselves failed.
       - name: Unit-test coverage report
         if: success() && steps.fastlane.outputs.fast_lane != '1'
-        run: .github/scripts/gradle-with-retry.sh ./gradlew :app:jacocoDebugUnitTestReport --no-daemon --console=plain
+        run: .github/scripts/gradle-with-retry.sh ./gradlew :app:jacocoDebugUnitTestReport --console=plain
 
       # Judging the report is a separate step from producing it: "the report task broke" and "the tree lost coverage"
       # are different failures and should not arrive as the same red step. The floors and their reasoning live in the
@@ -358,7 +369,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The same four static checks pr-check runs, from the same entry point (see the comment there for why each one
+      # The same five static checks pr-check runs, from the same entry point (see the comment there for why each one
       # exists). This job runs on push to main / manual dispatch -- the paths that never see pr-check -- and none of those
       # defects breaks the build, so without them this job would ship them green. Seconds, no JDK/SDK dependency, so they
       # sit before the Gradle pass instead of after it.
@@ -389,7 +400,7 @@ jobs:
       # file nobody opens. Debug-variant compilation is still gated -- pr-check runs :app:compileDebugKotlin and
       # :app:assembleDebugAndroidTest on every PR, which is the coverage the debug APK was standing in for.
       - name: Build Release APK
-        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --no-daemon --console=plain
+        run: .github/scripts/gradle-with-retry.sh ./gradlew assembleRelease --console=plain
 
       # Release gate 2: the artifact must be signed with the production certificate, its versionCode must equal the planned
       # number, and that planned number must be higher than the largest published value at build start (both baselines come

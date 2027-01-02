@@ -67,6 +67,31 @@ object DiagnosticReport {
         val eiaKey: CredentialState,
         val syncEnabled: Boolean,
         val lastPushAt: String?,
+        val oilCalendarCount: Int,
+        val oilCalendarFirst: String?,
+        val oilCalendarLast: String?,
+        val oilPrevArchive: String?,
+        val oilNextArchive: String?,
+        val oilAnchorSource: String?,
+        val oilProbeStatus: String?,
+        val oilProbeDataDate: String?,
+        val oilProbeSampleDays: Int?,
+        val oilProbeIncHttp: Int? = null,
+        val oilProbeIncPoints: Int? = null,
+        val oilProbeIncReleaseRaw: String? = null,
+        val oilProbeIncReleaseValidated: String? = null,
+        val oilBaseDate: String?,
+        val oilLatestSettled: String?,
+        val oilStoredEffDates: List<String>,
+        val oilStrandedCount: Int,
+        val oilGradeCounts: List<String>,
+        val oilProvinceCoverage: List<String>,
+        val oilYearCounts: List<String>,
+        val oilHomeProvince: String,
+        val oilHomeGradeEffDates: List<String>,
+        val oilAdjustWindow: String?,
+        val oilAdjustEff: String?,
+        val oilW1Row: String,
         /** Up to three, newest first */
         val crashes: List<CrashHead>,
         /** How many entries the on-device log holds in total */
@@ -112,6 +137,29 @@ object DiagnosticReport {
             row("last push", lastPushAt ?: "never")
             appendLine()
 
+            appendLine("[oil-calendar]")
+            row("calendar count", oilCalendarCount.toString())
+            row("calendar first", oilCalendarFirst ?: "none")
+            row("calendar last", oilCalendarLast ?: "none")
+            row("prev archive", oilPrevArchive ?: "none")
+            row("next archive", oilNextArchive ?: "none")
+            row("anchor source", oilAnchorSource ?: "none")
+            row("probe", oilProbeText())
+            row("eia increment", oilIncText())
+            row("base date", oilBaseDate ?: "none")
+            row("latest settled", oilLatestSettled ?: "none")
+            row("stored eff dates", if (oilStoredEffDates.isEmpty()) "none" else oilStoredEffDates.joinToString(", "))
+            row("stranded rows", oilStrandedCount.toString())
+            row("grade rows", if (oilGradeCounts.isEmpty()) "none" else oilGradeCounts.joinToString(", "))
+            row("province periods", if (oilProvinceCoverage.isEmpty()) "none" else oilProvinceCoverage.joinToString(", "))
+            row("rounds by year", if (oilYearCounts.isEmpty()) "none" else oilYearCounts.joinToString(", "))
+            row("home province", oilHomeProvince)
+            row("home 92 eff dates", if (oilHomeGradeEffDates.isEmpty()) "none" else oilHomeGradeEffDates.joinToString(", "))
+            row("adjust window", oilAdjustWindow ?: "none")
+            row("adjust eff", oilAdjustEff ?: "none")
+            row("w1 row", oilW1Row)
+            appendLine()
+
             appendLine("[crashes]")
             if (crashTotal == 0) {
                 appendLine("  none recorded")
@@ -126,6 +174,22 @@ object DiagnosticReport {
 
         private fun StringBuilder.row(label: String, value: String) {
             appendLine("  " + label.padEnd(16) + value)
+        }
+
+        private fun oilProbeText(): String = when {
+            oilProbeStatus == null -> "none"
+            else -> listOfNotNull(oilProbeStatus, oilProbeDataDate, oilProbeSampleDays?.toString())
+                .joinToString(" ")
+        }
+
+        private fun oilIncText(): String {
+            if (oilProbeIncHttp == null && oilProbeIncPoints == null) return "none"
+            return listOfNotNull(
+                oilProbeIncHttp?.let { "http=$it" },
+                oilProbeIncPoints?.let { "points=$it" },
+                oilProbeIncReleaseRaw?.let { "release_raw=$it" },
+                oilProbeIncReleaseValidated?.let { "release=$it" },
+            ).joinToString(" ")
         }
 
         private fun credentialLabel(state: CredentialState) = when (state) {

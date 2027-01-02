@@ -80,6 +80,24 @@ open class OilPriceNetwork internal constructor(
     var lastEiaStatus: EiaProbeStatus = EiaProbeStatus.FAILED
         private set
 
+    /**
+     * Diagnostics for the WPSR incremental table channel (separate from the v2 history channel above). Records the
+     * HTTP code, parsed point count, and the release_date both before and after validation, so the diagnostic report
+     * can tell a 403/edge block from a structural drift from a release-date validation drop.
+     */
+    @Volatile
+    var lastEiaIncHttp: Int? = null
+        private set
+    @Volatile
+    var lastEiaIncPoints: Int? = null
+        private set
+    @Volatile
+    var lastEiaIncReleaseRaw: String? = null
+        private set
+    @Volatile
+    var lastEiaIncReleaseValidated: String? = null
+        private set
+
     companion object {
         const val TIMEOUT_MS = 8000L
         /** Live price source — one response covers all 31 provinces, including this round's change */
@@ -587,6 +605,10 @@ open class OilPriceNetwork internal constructor(
     // open: unit tests inject a fake EIA curve (verifying "after an EIA FX failure the Tencent path does not fetch FX again")
     open suspend fun fetchEiaBrentDaily(apiKey: String, length: Int = 30): KOiLEiaBrentSeries {
         if (apiKey.isBlank()) return KOiLEiaBrentSeries(emptyList())
+        lastEiaIncHttp = null
+        lastEiaIncPoints = null
+        lastEiaIncReleaseRaw = null
+        lastEiaIncReleaseValidated = null
         val url = "https://api.eia.gov/v2/petroleum/pri/spt/data/" +
             "?frequency=daily" +
             "&data%5B0%5D=value" +
@@ -616,10 +638,20 @@ open class OilPriceNetwork internal constructor(
         // and would disguise "the primary source failed" as "data obtained"
         if (base.isEmpty()) return KOiLEiaBrentSeries(emptyList())
         val table = try {
-            KOiLEiaSpotTableParser.parseWithMeta(client.get(KOiLEiaSpotTableParser.URL).bodyAsText())
+            val incResp = client.get(KOiLEiaSpotTableParser.URL) { header("User-Agent", EIA_USER_AGENT) }
+            val incParsed = KOiLEiaSpotTableParser.parseWithMeta(incResp.bodyAsText())
+            lastEiaIncHttp = incResp.status.value
+            lastEiaIncPoints = incParsed.points.size
+            lastEiaIncReleaseRaw = incParsed.rawReleaseDate
+            lastEiaIncReleaseValidated = incParsed.releaseDate
+            incParsed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            lastEiaIncHttp = null
+            lastEiaIncPoints = 0
+            lastEiaIncReleaseRaw = null
+            lastEiaIncReleaseValidated = null
             KOiLEiaSpotTableParser.EiaSpotTable(emptyList())
         }
         // The release date is validated again against the **merged** final point set: the increment's self-check only guarantees "release ≥ increment's last day",
@@ -627,9 +659,11 @@ open class OilPriceNetwork internal constructor(
         // "through 11-10 · source published 11-09" — a release earlier than the data, exactly what this PR's third invariant blocks.
         // Only releaseDate is dropped, points keep the v2 data.
         val merged = KOiLEiaSpotTableParser.merge(base, table.points)
+        val finalRelease = KOiLEiaSpotTableParser.resolveReleaseDate(table.releaseDate, merged)
+        lastEiaIncReleaseValidated = finalRelease
         return KOiLEiaBrentSeries(
             points = merged,
-            releaseDate = KOiLEiaSpotTableParser.resolveReleaseDate(table.releaseDate, merged),
+            releaseDate = finalRelease,
         )
     }
 

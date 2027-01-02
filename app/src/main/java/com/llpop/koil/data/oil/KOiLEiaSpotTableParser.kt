@@ -48,6 +48,8 @@ internal object KOiLEiaSpotTableParser {
     data class EiaSpotTable(
         val points: List<Pair<String, Double>>,
         val releaseDate: String? = null,
+        /** The raw `release_date` string before the validation invariants, kept for diagnostics only */
+        val rawReleaseDate: String? = null,
     )
 
     /**
@@ -105,18 +107,10 @@ internal object KOiLEiaSpotTableParser {
             .distinctBy { it.first }
             .sortedBy { it.first }
 
-        return EiaSpotTable(points, releaseDateOf(root, points))
-    }
-
-    /** Reads the top-level `release_date`, validates it against the three invariants above and returns null when violated */
-    private fun releaseDateOf(
-        root: JsonObject,
-        points: List<Pair<String, Double>>,
-    ): String? {
-        val raw = (root["release_date"] as? JsonPrimitive)?.content?.trim().orEmpty()
-        val released = runCatching { LocalDate.parse(raw, RELEASE_DATE_FORMAT).toString() }
-            .getOrNull() ?: return null
-        return resolveReleaseDate(released, points)
+        val raw = (root["release_date"] as? JsonPrimitive)?.content?.trim().orEmpty().ifBlank { null }
+        val released = runCatching { LocalDate.parse(raw, RELEASE_DATE_FORMAT) }.getOrNull()
+        val validated = resolveReleaseDate(released?.toString(), points)
+        return EiaSpotTable(points, validated, raw)
     }
 
     /**

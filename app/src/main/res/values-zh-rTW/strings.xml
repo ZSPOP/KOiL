@@ -260,8 +260,11 @@
     <string name="koil_home_price_down">下調 ¥%1$s</string>
     <string name="koil_home_price_stranded">不作調整</string>
     <string name="koil_pdb_main_label_year">%1$s 調價</string>
-    <string name="koil_pdb_main_label_plain">收錄調價</string>
     <string name="koil_pdb_main_empty">尚未收錄任何調價</string>
+    <string name="koil_pdb_main_first_pending">首輪調價尚未落地</string>
+    <plurals name="koil_pdb_main_empty_total">
+    <item quantity="other">首輪調價尚未落地 · 全年 %1$d 期</item>
+    </plurals>
     <plurals name="koil_pdb_main_span">
     <item quantity="other">%1$s 月 → %2$s 月 · 全年 %3$d 期</item>
     </plurals>
