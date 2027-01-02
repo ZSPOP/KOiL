@@ -10,6 +10,7 @@ import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.dao.KOiLRecordDao
 import com.llpop.koil.data.location.LocationHelper
 import com.llpop.koil.data.oil.EiaProbe
+import com.llpop.koil.data.oil.PriceDbWriteSummary
 import com.llpop.koil.data.oil.OilPriceNetwork
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.PriceDbOutcome
@@ -75,6 +76,13 @@ class SettingsViewModel(
     )
     val priceDbStatus: StateFlow<PriceDbStatus> = priceDb.status
     val priceDbUpdating: StateFlow<Boolean> = priceDb.updating
+
+    /** Clears the stored recent-sync history shown by the history sheet; the price database and records are unchanged. */
+    fun clearSyncHistory() {
+        viewModelScope.launch {
+            settings.clearPriceDbHistory()
+        }
+    }
 
     fun loadPriceDbStatus() = priceDb.load()
     fun runPriceDbMaintenanceOnce() = priceDb.runMaintenanceOnce()
@@ -182,6 +190,7 @@ class SettingsViewModel(
         val at: Long,
         val outcome: PriceDbOutcome?,
         val source: String? = null,
+        val writeSummary: PriceDbWriteSummary? = null,
     )
 
     // ===== EIA crude-estimate source =====

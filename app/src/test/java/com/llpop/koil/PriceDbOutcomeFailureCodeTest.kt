@@ -33,7 +33,7 @@ class PriceDbOutcomeFailureCodeTest {
     fun `non failure outcomes carry no failure code`() {
         assertNull(PriceDbOutcome.NoNewRecords.failureCode())
         assertNull(PriceDbOutcome.Busy.failureCode())
-        assertNull(PriceDbOutcome.Updated(records = 3, failedProvinces = 0).failureCode())
+        assertNull(PriceDbOutcome.Updated(added = 3, fixed = 0, holding = 0, failedProvinces = 0).failureCode())
         assertNull(PriceDbOutcome.Stranded(date = "1998-12-17", inserted = 1).failureCode())
     }
 }

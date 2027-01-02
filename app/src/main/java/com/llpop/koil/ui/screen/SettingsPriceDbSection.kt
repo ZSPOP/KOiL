@@ -23,6 +23,7 @@ import com.llpop.koil.ui.screen.settings.DiagnosticsHistory
 import com.llpop.koil.ui.screen.settings.DiagnosticsStatusHeader
 import com.llpop.koil.ui.screen.settings.HISTORY_VISIBLE_COMPACT
 import com.llpop.koil.ui.screen.settings.SettingsViewModel
+import com.llpop.koil.ui.screen.settings.filterRecentSyncHistory
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 
@@ -53,6 +54,8 @@ internal fun PriceDbSection(
             val priceDbStatus by viewModel.priceDbStatus.collectAsStateWithLifecycle()
             // The centred "net change this year" dialog popped by tapping the grid's main block
             var showYearAdjustDialog by remember { mutableStateOf(false) }
+            var showHistoryDialog by remember { mutableStateOf(false) }
+            val recentSyncHistory = filterRecentSyncHistory(syncHistory)
             // During a top-up, progress refreshes every 3 seconds (was 1). The ViewModel only recomputes when the row count changes,
             // and provinces that are "already covered, skipped" write nothing → progress sits on one number and looks stuck.
             // 3 s is enough to see it move; the ViewModel also guards against re-entry, so a timed-out query does not pile up.
@@ -143,9 +146,15 @@ internal fun PriceDbSection(
                 // One line above and below the flows: above separates them from the status row, below from the sources, so the three sections are flush peers.
                 if (mergedSync) {
                     DiagnosticsHistory(
-                        entries = syncHistory,
+                        entries = recentSyncHistory,
                         visibleMax = HISTORY_VISIBLE_COMPACT,
                         bottomDivider = true,
+                        showMoreHandle = recentSyncHistory.size > HISTORY_VISIBLE_COMPACT,
+                        onOpenDetails = if (recentSyncHistory.isNotEmpty()) {
+                            { showHistoryDialog = true }
+                        } else {
+                            null
+                        },
                     )
                     DiagnosticsChannels(priceDbStatus, showDivider = false)
                 }
@@ -160,6 +169,14 @@ internal fun PriceDbSection(
                 ) {
                     MainYearAdjustContent(priceDbStatus)
                 }
+            }
+            if (showHistoryDialog) {
+                SyncHistoryDialog(
+                    show = true,
+                    onDismissRequest = { showHistoryDialog = false },
+                    entries = recentSyncHistory,
+                    onClearHistory = viewModel::clearSyncHistory,
+                )
             }
 }
 

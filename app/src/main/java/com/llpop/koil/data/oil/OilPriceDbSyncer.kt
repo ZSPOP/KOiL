@@ -220,6 +220,7 @@ class OilPriceDbSyncer(
                         .put("ts", now)
                         .put("o", result.outcome.encode())
                         .put("src", historySource ?: "")
+                        .put("d", result.writeSummary.toJson())
                         .toString(),
                 )
             }.onFailure { Log.w("KOiL", "append price db history failed: $it") }
@@ -344,10 +345,11 @@ class OilPriceDbSyncer(
         // "11-13 stranded 8.91" could only be fixed by users who opened the app on the effective day itself, while later upgraders / opens
         // would stay stuck on the old price until the next adjustment window. The live source's change is itself authoritative evidence, independent of the date,
         // so the database records for "the most recent effective date" are aligned once using it (idempotent, see reconcileLatestWindow).
+        val writes = SyncWriteCollector()
         val liveAny = listOf(samplePrimary, sampleSecondary)
             .firstOrNull { it.success && it.data.any { d -> d.change != null } }
         val recon = liveAny?.let { live ->
-            runCatching { reconcileLatestWindow(sampleProvince, live) }.getOrNull()
+            runCatching { reconcileLatestWindow(sampleProvince, live, writes) }.getOrNull()
         } ?: ReconcileResult(0, null)
         val repaired = recon.repaired
 
@@ -377,6 +379,7 @@ class OilPriceDbSyncer(
                 outcome = PriceDbOutcome.SourceLagging(lagDate, repaired),
                 latestDate = recon.effectiveDate ?: getLastUpdatedAt().ifBlank { null },
                 newRecords = repaired,
+                writeSummary = writes.toSummary(),
                 nextAdjustment = nextAdjustment,
             )
         }
@@ -418,6 +421,7 @@ class OilPriceDbSyncer(
                     success = true,
                     outcome = PriceDbOutcome.WindowDay(today),
                     latestDate = latestDate,
+                    writeSummary = writes.toSummary(),
                     nextAdjustment = nextAdjustment,
                 )
             }
@@ -433,6 +437,7 @@ class OilPriceDbSyncer(
                         success = true,
                         outcome = PriceDbOutcome.UnchangedUnconfirmed(today),
                         latestDate = latestDate,
+                        writeSummary = writes.toSummary(),
                         nextAdjustment = nextAdjustment,
                     )
                 }
@@ -441,13 +446,14 @@ class OilPriceDbSyncer(
                 val adjustDates = calendar.getAdjustDates()
                 val eff = if (adjustDates.isEmpty()) today else addOneDay(adjustToWindow(today, adjustDates))
                 val inserted = if (eff == today) {
-                    writeLiveRows(sampleProvince, sampleLive.data, eff, stranded = true)
+                    writeLiveRows(sampleProvince, sampleLive.data, eff, stranded = true, writes = writes).total
                 } else 0
                 return OilPriceSyncResult(
                     success = true,
                     outcome = PriceDbOutcome.Stranded(today, inserted),
                     latestDate = if (inserted > 0) today else latestDate,
                     newRecords = inserted,
+                    writeSummary = writes.toSummary(),
                     strandedWindowDate = today,
                     nextAdjustment = nextAdjustment,
                 )
@@ -456,6 +462,7 @@ class OilPriceDbSyncer(
                 success = true,
                 outcome = PriceDbOutcome.Unchanged(today),
                 latestDate = latestDate,
+                writeSummary = writes.toSummary(),
                 nextAdjustment = nextAdjustment,
             )
         }
@@ -471,6 +478,7 @@ class OilPriceDbSyncer(
                 outcome = if (repaired > 0) PriceDbOutcome.RepairedOnly(repaired)
                 else PriceDbOutcome.AlreadyAdjusted,
                 newRecords = repaired,
+                writeSummary = writes.toSummary(),
                 latestDate = today,
                 nextAdjustment = nextAdjustment,
             )
@@ -480,28 +488,35 @@ class OilPriceDbSyncer(
         // with change null (the youjia fallback) verifyProvince's curve check still runs.
         // The effective date always goes through "window merge + 1 day" rather than the source's date:
         // the youjia curve lags 1–2 days, and a later back-fill hitting the same idempotency key (province|grade|effective date) aligns naturally instead of writing two rows.
-        val (verifiedRecords, failedProvinces) = if (sampledChange != null) {
+        val verifyResult = if (sampledChange != null) {
             val adjustDates = calendar.getAdjustDates()
             val eff = if (adjustDates.isEmpty()) today else addOneDay(adjustToWindow(today, adjustDates))
             val inserted = if (eff == today) {
-                writeLiveRows(sampleProvince, sampleLive.data, eff, stranded = false)
+                writeLiveRows(sampleProvince, sampleLive.data, eff, stranded = false, writes = writes).total
             } else 0
-            inserted to 0
+            VerifyProvinceResult(inserted = inserted)
         } else {
-            verifyProvince(defaultProvince(), today)
+            verifyProvince(defaultProvince(), today, writes)
         }
+        val verifiedRecords = verifyResult.inserted
+        val summary = writes.toSummary()
+        val failedProvinces = summary.failedProvinces.size
 
         // The cross-day repair already wrote what it had to before this check, so writing here usually skips everything as idempotent (inserted=0);
-        // summing only verifiedRecords would report "no new records appended", calling the repair that just finished doing nothing.
-        // Take the larger of the two: both count the same batch of (province|grade|effective date) records and never double count.
-        val effectiveRecords = maxOf(repaired, verifiedRecords)
-        val hasNew = effectiveRecords > 0
+        // the collector records each row key once, so its summary is the net set of rows written this run.
+        val hasNew = summary.total > 0
         return OilPriceSyncResult(
             success = true,
-            outcome = if (hasNew) PriceDbOutcome.Updated(effectiveRecords, failedProvinces)
+            outcome = if (hasNew) PriceDbOutcome.Updated(
+                added = summary.added,
+                fixed = summary.fixed,
+                holding = summary.holding,
+                failedProvinces = failedProvinces,
+            )
             else PriceDbOutcome.NoNewRecords,
             newAdjustments = if (hasNew) 1 else 0,
-            newRecords = effectiveRecords,
+            newRecords = summary.total,
+            writeSummary = summary,
             // The effective date must match what was actually written (B8 discipline): checkAndUpdate writes
             // priceDbLastUpdateDate/LastWindowChecked from it, and a wrong value pollutes the version label and the "price held since" date.
             // - verifiedRecords > 0: this run wrote under "today's effective date" → today
@@ -595,10 +610,107 @@ class OilPriceDbSyncer(
      *
      * Only the database's latest day is handled: when the database's latest date is newer than the live source's date it gives up, so a database already advanced to the next window is never moved back.
      */
+    private enum class SyncWriteKind { ADDED, FIXED, HOLDING }
+
+    private data class SyncWriteDelta(
+        val added: Int = 0,
+        val fixed: Int = 0,
+        val holding: Int = 0,
+    ) {
+        val total: Int get() = added + fixed + holding
+    }
+
+    /**
+     * Collects per-row writes across one check so the final history summary reflects the net effect of the run.
+     *
+     * A row key may be touched twice in the same run (for example reconcile writes a holding row and the normal
+     * path immediately replaces it with a real adjustment). The first touch records whether a row already existed
+     * before the run, while later touches only update the final row kind; each key is counted once.
+     */
+    private class SyncWriteCollector {
+        private data class RowKey(val province: String, val grade: String, val date: String)
+        private data class Pending(val originExistedBeforeRun: Boolean, var wroteReal: Boolean)
+
+        private val rows = LinkedHashMap<RowKey, Pending>()
+        private val failures = mutableListOf<PriceDbFailedProvince>()
+
+        fun record(
+            province: String,
+            grade: String,
+            date: String,
+            hadExistingRow: Boolean,
+            wroteReal: Boolean,
+        ) {
+            val key = RowKey(province, grade, date)
+            val pending = rows[key]
+            if (pending == null) {
+                rows[key] = Pending(hadExistingRow, wroteReal)
+            } else {
+                pending.wroteReal = wroteReal
+            }
+        }
+
+        fun recordFailure(province: String, reason: String) {
+            if (failures.none { it.province == province && it.reason == reason }) {
+                failures.add(PriceDbFailedProvince(province, reason))
+            }
+        }
+
+        fun toSummary(): PriceDbWriteSummary {
+            var added = 0
+            var fixed = 0
+            var holding = 0
+            val byProvince = LinkedHashMap<String, IntArray>()
+            val byGrade = LinkedHashMap<String, IntArray>()
+            for ((key, pending) in rows) {
+                val kind = when {
+                    pending.originExistedBeforeRun -> SyncWriteKind.FIXED
+                    pending.wroteReal -> SyncWriteKind.ADDED
+                    else -> SyncWriteKind.HOLDING
+                }
+                val provinceCounts = byProvince.getOrPut(key.province) { IntArray(3) }
+                val gradeCounts = byGrade.getOrPut(key.grade) { IntArray(3) }
+                when (kind) {
+                    SyncWriteKind.ADDED -> {
+                        added++
+                        provinceCounts[0]++
+                        gradeCounts[0]++
+                    }
+                    SyncWriteKind.FIXED -> {
+                        fixed++
+                        provinceCounts[1]++
+                        gradeCounts[1]++
+                    }
+                    SyncWriteKind.HOLDING -> {
+                        holding++
+                        provinceCounts[2]++
+                        gradeCounts[2]++
+                    }
+                }
+            }
+            return PriceDbWriteSummary(
+                added = added,
+                fixed = fixed,
+                holding = holding,
+                failedProvinces = failures.toList(),
+                byProvince = byProvince.map { (province, counts) ->
+                    PriceDbProvinceBreakdown(province, counts[0], counts[1], counts[2])
+                },
+                byGrade = byGrade.map { (grade, counts) ->
+                    PriceDbGradeBreakdown(grade, counts[0], counts[1], counts[2])
+                },
+            )
+        }
+    }
+
     /** Cross-day repair result: [repaired] the number actually written; [effectiveDate] the effective date written (the max across same-source provinces, reported back to the caller) */
     private data class ReconcileResult(val repaired: Int, val effectiveDate: String?)
 
-    private suspend fun reconcileLatestWindow(province: String, live: OilPriceResponse): ReconcileResult {
+    private suspend fun reconcileLatestWindow(
+        province: String,
+        live: OilPriceResponse,
+        writes: SyncWriteCollector,
+    ): ReconcileResult {
         val targets: List<Pair<String, List<OilPriceInfo>>> =
             if (live.siblings.isNotEmpty()) live.siblings.entries.map { it.key to it.value }
             else listOf(province to live.data)
@@ -612,9 +724,9 @@ class OilPriceDbSyncer(
             if (latest == null && name != province) continue
             if (!shouldReconcileWindow(latest?.effectiveDate, date)) continue
             val stranded = kotlin.math.abs(change) < STRANDED_EPSILON
-            val inserted = writeLiveRows(name, rows, date, stranded)
-            if (inserted > 0) {
-                repaired += inserted
+            val written = writeLiveRows(name, rows, date, stranded, writes)
+            if (written.total > 0) {
+                repaired += written.total
                 // Report back the effective date actually persisted by the repair (not today): the caller advances "last update" from it
                 if (effectiveDate == null || date > effectiveDate) effectiveDate = date
             }
@@ -626,7 +738,7 @@ class OilPriceDbSyncer(
      * Writes the live source straight into the database (both adjustment and stranded).
      *
      * - [eff] must be the window-merged real effective date, and the caller guarantees `eff == today` before calling (otherwise nothing is written).
-     * - Idempotent: a same-province same-grade same-effective-date **real adjustment** record is always skipped, never overwritten —
+     * - Idempotent: a same-province same-grade same-effective-date **real adjustment** record is always skipped, never overwritten -
      *   a lagging youjia back-fill hits the same key, takes the "existing record" branch and adds no extra row.
      * - **Repair**: when the existing record is **stranded** (`isStranded=true`) and the live source now reports a real adjustment, delete and rebuild it.
      *   Otherwise an already stored "11-13 stranded 8.91" row would survive forever through idempotency and the price would stay stuck on the old value.
@@ -637,12 +749,15 @@ class OilPriceDbSyncer(
         rows: List<OilPriceInfo>,
         eff: String,
         stranded: Boolean,
-    ): Int = db.withTransaction {
-        var inserted = 0
+        writes: SyncWriteCollector,
+    ): SyncWriteDelta = db.withTransaction {
+        var added = 0
+        var fixed = 0
+        var holding = 0
         for (item in rows) {
             val label = FuelGrades.normalize(item.grade) ?: continue
             val existing = priceDao.getPrice(province, label, eff)
-            // A real adjustment record already exists → idempotent skip; a stranded record with a real adjustment now → delete and rebuild
+            // A real adjustment record already exists -> idempotent skip; a stranded record with a real adjustment now -> delete and rebuild
             if (existing != null && !(existing.isStranded && !stranded)) continue
             if (existing != null) priceDao.deleteByKey(province, label, eff)
             priceDao.insertAll(
@@ -658,26 +773,53 @@ class OilPriceDbSyncer(
                     ),
                 ),
             )
-            inserted++
+            val wroteReal = !stranded
+            writes.record(
+                province = province,
+                grade = label,
+                date = eff,
+                hadExistingRow = existing != null,
+                wroteReal = wroteReal,
+            )
+            when {
+                existing != null -> fixed++
+                wroteReal -> added++
+                else -> holding++
+            }
         }
-        inserted
+        SyncWriteDelta(added = added, fixed = fixed, holding = holding)
     }
 
-    private suspend fun verifyProvince(province: String, today: String): Pair<Int, Int> {
+    private data class VerifyProvinceResult(
+        val inserted: Int,
+        val failed: PriceDbFailedProvince? = null,
+    )
+
+    private suspend fun verifyProvince(
+        province: String,
+        today: String,
+        writes: SyncWriteCollector,
+    ): VerifyProvinceResult {
         return try {
             val (primary, _) = network.fetchBothSources(province)
             val primaryMap = primary.data.associateBy { it.grade }
-            if (primaryMap.isEmpty()) return 0 to 1
+            if (primaryMap.isEmpty()) {
+                writes.recordFailure(province, PriceDbWriteFailureReason.EMPTY_SOURCE)
+                return VerifyProvinceResult(
+                    inserted = 0,
+                    failed = PriceDbFailedProvince(province, PriceDbWriteFailureReason.EMPTY_SOURCE),
+                )
+            }
             // Effective date = merged window day + 1; when the window calendar is not ready (never successfully projected) this incremental write is skipped
             // (better to omit than to approximate, leaving it to seedProvince's idempotent main path, and ruling out the degraded fake record "window day with today as effective date")
             val adjustDates = calendar.getAdjustDates()
-            if (adjustDates.isEmpty()) return 0 to 0
+            if (adjustDates.isEmpty()) return VerifyProvinceResult(inserted = 0)
             val eff = addOneDay(adjustToWindow(today, adjustDates))
-            // The incremental write is allowed only when "today == the day after the window day (the real effective date)" —
+            // The incremental write is allowed only when "today == the day after the window day (the real effective date)" -
             // price jitter on non-window days (source rounding / fluctuation) must not write a fake change point under "the previous window's effective date" and pollute
             // the adjustment history / rise-fall comparison / historical prices; the window day itself (eff > today, B8) and other days (eff < today) are all skipped,
             // and real adjustments are written naturally by the next day's checkAndUpdate / seeding.
-            if (eff != today) return 0 to 0
+            if (eff != today) return VerifyProvinceResult(inserted = 0)
 
             val toInsert = mutableListOf<KOiLPriceEntity>()
 
@@ -696,16 +838,29 @@ class OilPriceDbSyncer(
             }
 
             if (toInsert.isNotEmpty()) priceDao.insertAll(toInsert)
+            toInsert.forEach { row ->
+                writes.record(
+                    province = row.province,
+                    grade = row.grade,
+                    date = row.effectiveDate,
+                    hadExistingRow = false,
+                    wroteReal = true,
+                )
+            }
             // Report only the genuinely inserted count: the number iterated for the check is not the number inserted,
             // and 0 inserts would return 4, making the result page claim "4 records saved" and writing lastUpdateDate as the check date.
-            toInsert.size to 0
+            VerifyProvinceResult(inserted = toInsert.size)
         } catch (e: CancellationException) {
             // This is a suspend function: cancellation must propagate as is and must not be swallowed by the generic catch below and keep running
             throw e
         } catch (e: Exception) {
             // The result page only says "failed", the cause stays in the log
             Log.w("KOiL", "verify window insert failed: ${e.javaClass.simpleName} ${e.message}")
-            0 to 1
+            writes.recordFailure(province, PriceDbWriteFailureReason.EXCEPTION)
+            VerifyProvinceResult(
+                inserted = 0,
+                failed = PriceDbFailedProvince(province, PriceDbWriteFailureReason.EXCEPTION),
+            )
         }
     }
 

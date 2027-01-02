@@ -121,8 +121,8 @@ internal fun SettingsDiagnosticSheet(
                     Text(
                         // Monospace so the column alignment survives a paste into a chat; the report is read line by line
                         text = if (loading) stringResource(R.string.koil_set_diag_loading) else text,
-                        fontSize = KOiLType.CaptionLarge,
-                        lineHeight = KOiLLineHeight.LineFourteen,
+                        fontSize = KOiLType.BodySmall,
+                        lineHeight = KOiLLineHeight.LineSixteen,
                         fontFamily = FontFamily.Monospace,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )

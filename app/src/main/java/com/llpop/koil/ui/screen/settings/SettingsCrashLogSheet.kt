@@ -152,8 +152,8 @@ internal fun SettingsCrashLogSheet(
                 ) {
                     Text(
                         text = current,
-                        fontSize = KOiLType.CaptionLarge,
-                        lineHeight = KOiLLineHeight.LineFourteen,
+                        fontSize = KOiLType.BodySmall,
+                        lineHeight = KOiLLineHeight.LineSixteen,
                         color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
                 }

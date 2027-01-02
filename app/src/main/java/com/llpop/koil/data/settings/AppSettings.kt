@@ -147,10 +147,10 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_DB_AUTO_UPDATE = booleanPreferencesKey("KOiL-price-db-auto-update")
         private val KEY_DEVIATION_THRESHOLD = doublePreferencesKey("KOiL-deviation-threshold")
         private val KEY_PRICE_DB_CACHE = stringPreferencesKey("KOiL-price-db-cache")
-        /** Latest sync entries (JSON array, newest first, at most [PRICE_DB_HISTORY_MAX] entries), used by the diagnostics page */
+        /** Latest sync entries (JSON array, newest first, retained for [SYNC_HISTORY_RETENTION_DAYS] natural days), used by the home card and the detail dialog */
         private val KEY_PRICE_DB_HISTORY = stringPreferencesKey("KOiL-price-db-history")
-        /** Number of sync entries kept for the diagnostics page */
-        const val PRICE_DB_HISTORY_MAX = 5
+        /** Hard safety cap for the rolling seven-day history so repeated manual checks cannot grow DataStore without bound */
+        const val PRICE_DB_HISTORY_MAX = 200
         // ---- Price-database sync state (mirrors the Web appConfig's koil_price_* keys) ----
         private val KEY_PRICE_DB_LAST_CHECK_AT = longPreferencesKey("KOiL-price-db-last-check-at")
 
@@ -512,14 +512,18 @@ class AppSettings(private val context: Context) {
     }
 
     /**
-     * Latest sync entries (JSON array string, newest first). Shown only on the "diagnostics and sync" page;
-     * stored separately from [priceDbCache] because cache is the single "last verdict" value while entries keep a few for context.
+     * Latest sync entries (JSON array string, newest first). The home card shows the newest three and the detail dialog shows the last seven days;
+     * stored separately from [priceDbCache] because cache is the single "last verdict" value while entries keep the recent history.
      */
     val priceDbHistory: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_HISTORY] ?: "" }
 
-    /** Appends one sync entry: the new item goes to the front and the list truncates at the limit. The record is encoded by the Syncer. */
+    /**
+     * Appends one sync entry: the new item goes to the front, older entries are kept only while inside the seven-day window,
+     * and the list is capped at [max] as a safety bound. The record is encoded by the Syncer.
+     */
     suspend fun appendPriceDbHistory(record: String, max: Int = PRICE_DB_HISTORY_MAX) {
+        val cutoff = syncHistoryCutoffMillis()
         context.KOiLDataStore.edit { prefs ->
             val current = prefs[KEY_PRICE_DB_HISTORY]?.let { raw ->
                 runCatching {
@@ -530,10 +534,28 @@ class AppSettings(private val context: Context) {
             // It must be put as a JSON object: put(String) would insert the record as a plain string element,
             // optJSONObject would then read null back and the whole entry would be silently skipped (the historical "never records anything" bug)
             next.put(runCatching { org.json.JSONObject(record) }.getOrElse { record })
-            for (i in 0 until minOf(current.length(), max - 1)) {
-                next.put(current.optString(i))
+            var kept = 1
+            if (max > 1) {
+                for (i in 0 until current.length()) {
+                    if (kept >= max) break
+                    val item = current.optJSONObject(i)
+                        ?: current.optString(i).takeIf { it.startsWith("{") }
+                            ?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                        ?: continue
+                    val ts = item.optLong("ts")
+                    if (ts <= 0L || ts < cutoff) continue
+                    next.put(item)
+                    kept++
+                }
             }
             prefs[KEY_PRICE_DB_HISTORY] = next.toString()
+        }
+    }
+
+    /** Removes the stored recent-sync history; live sync state and fuel records are untouched. */
+    suspend fun clearPriceDbHistory() {
+        context.KOiLDataStore.edit { prefs ->
+            prefs.remove(KEY_PRICE_DB_HISTORY)
         }
     }
 

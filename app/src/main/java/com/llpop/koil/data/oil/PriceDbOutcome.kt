@@ -56,8 +56,20 @@ sealed interface PriceDbOutcome {
 
     data object AlreadyAdjusted : PriceDbOutcome
 
-    /** [records] rows actually stored this run; [failedProvinces] > 0 means some provinces failed verification */
-    data class Updated(val records: Int, val failedProvinces: Int) : PriceDbOutcome
+    /**
+     * [added] rows newly inserted this run, [fixed] existing stranded rows rebuilt as real adjustments and [holding] new stranded holding rows.
+     * [failedProvinces] > 0 means some provinces failed verification.
+     * [legacy] marks an old two-number encoding where the split cannot be recovered; the UI keeps the old wording for it.
+     */
+    data class Updated(
+        val added: Int,
+        val fixed: Int,
+        val holding: Int,
+        val failedProvinces: Int,
+        val legacy: Boolean = false,
+    ) : PriceDbOutcome {
+        val records: Int get() = added + fixed + holding
+    }
 
     data object NoNewRecords : PriceDbOutcome
 
@@ -90,7 +102,17 @@ sealed interface PriceDbOutcome {
         is Unchanged -> listOf(CODE_UNCHANGED, date.clean()).joinToString(SEP)
         is RepairedOnly -> listOf(CODE_REPAIRED_ONLY, repaired.toString()).joinToString(SEP)
         AlreadyAdjusted -> CODE_ALREADY_ADJUSTED
-        is Updated -> listOf(CODE_UPDATED, records.toString(), failedProvinces.toString()).joinToString(SEP)
+        is Updated -> if (legacy) {
+            listOf(CODE_UPDATED, records.toString(), failedProvinces.toString()).joinToString(SEP)
+        } else {
+            listOf(
+                CODE_UPDATED,
+                added.toString(),
+                fixed.toString(),
+                holding.toString(),
+                failedProvinces.toString(),
+            ).joinToString(SEP)
+        }
         NoNewRecords -> CODE_NO_NEW_RECORDS
         is Failed -> listOf(CODE_FAILED, detail.clean()).joinToString(SEP)
     }
@@ -144,7 +166,27 @@ fun decodePriceDbOutcome(raw: String): PriceDbOutcome? {
         "unchanged" -> PriceDbOutcome.Unchanged(str(1))
         "repaired_only" -> PriceDbOutcome.RepairedOnly(int(1))
         "already_adjusted" -> PriceDbOutcome.AlreadyAdjusted
-        "updated" -> PriceDbOutcome.Updated(int(1), int(2))
+        "updated" -> when {
+            parts.size >= 5 -> PriceDbOutcome.Updated(
+                added = int(1),
+                fixed = int(2),
+                holding = int(3),
+                failedProvinces = int(4),
+            )
+            parts.size == 4 -> PriceDbOutcome.Updated(
+                added = int(1),
+                fixed = int(2),
+                holding = 0,
+                failedProvinces = int(3),
+            )
+            else -> PriceDbOutcome.Updated(
+                added = int(1),
+                fixed = 0,
+                holding = 0,
+                failedProvinces = int(2),
+                legacy = true,
+            )
+        }
         "no_new_records" -> PriceDbOutcome.NoNewRecords
         "failed" -> PriceDbOutcome.Failed(str(1))
         // Old-build Chinese sentences / unknown encodings: show nothing, throw nothing

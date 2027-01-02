@@ -230,6 +230,12 @@ internal fun EiaConfigDialog(onDismiss: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 GlassDialogTextButton(
+                    text = stringResource(R.string.koil_common_close),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.size(12.dp))
+                GlassDialogTextButton(
                     text = if (testing) stringResource(R.string.koil_set_eia_testing)
                     else stringResource(R.string.koil_set_eia_test),
                     onClick = {
@@ -239,12 +245,6 @@ internal fun EiaConfigDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.weight(1f),
                     enabled = !testing && enabled,
                     role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
-                )
-                Spacer(Modifier.size(10.dp))
-                GlassDialogTextButton(
-                    text = stringResource(R.string.koil_common_close),
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
                 )
             }
         }

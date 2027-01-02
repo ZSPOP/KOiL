@@ -54,6 +54,8 @@ data class OilPriceSyncResult(
     val outcome: PriceDbOutcome,
     val newAdjustments: Int = 0,
     val newRecords: Int = 0,
+    /** Granular write breakdown for the persistent sync-history detail view. */
+    val writeSummary: PriceDbWriteSummary = PriceDbWriteSummary(),
     val latestDate: String? = null,
     val strandedWindowDate: String? = null,
     val nextAdjustment: String? = null,

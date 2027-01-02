@@ -69,13 +69,18 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                // The official GlassDialog button-row basis: Row + spacedBy(GroupGap) + each weight(1f);
-                // all official Normal / Primary tiers, with no custom colours stacked on. The Row must fillMaxWidth,
+                // The Miuix dialog action row: dismissive Cancel left (default tier), the primary Clear right; equal width,
+                // Row + spacedBy(GroupGap) + each weight(1f), with no custom colours stacked on. The Row must fillMaxWidth,
                 // otherwise the weight children have no width to divide
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(KOiLSpace.GroupGap),
                 ) {
+                    GlassDialogTextButton(
+                        text = stringResource(R.string.koil_common_cancel),
+                        onClick = { confirmClear = false },
+                        modifier = Modifier.weight(1f),
+                    )
                     GlassDialogTextButton(
                         text = stringResource(R.string.koil_sync_backup_clear),
                         onClick = {
@@ -84,11 +89,6 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                         },
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Primary,
-                    )
-                    GlassDialogTextButton(
-                        text = stringResource(R.string.koil_common_cancel),
-                        onClick = { confirmClear = false },
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -147,15 +147,15 @@ internal fun LocalBackupDialog(viewModel: SyncViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(KOiLSpace.GroupGap),
             ) {
                 GlassDialogTextButton(
+                    text = stringResource(R.string.koil_common_cancel),
+                    onClick = { viewModel.dismissLocalBackups() },
+                    modifier = Modifier.weight(1f),
+                )
+                GlassDialogTextButton(
                     text = stringResource(R.string.koil_sync_backup_clear),
                     onClick = { confirmClear = true },
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Primary,
-                )
-                GlassDialogTextButton(
-                    text = stringResource(R.string.koil_common_cancel),
-                    onClick = { viewModel.dismissLocalBackups() },
-                    modifier = Modifier.weight(1f),
                 )
             }
         }

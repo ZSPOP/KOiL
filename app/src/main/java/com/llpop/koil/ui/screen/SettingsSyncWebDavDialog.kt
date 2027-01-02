@@ -361,12 +361,25 @@ internal fun WebDavConfigDialog(
                     // No surfaceVariant 0.6 pale base: it is nearly the same as the card background and
                     // on device reads as a plain line of text; use a solid primary button (transparency lowered while busy),
                     // the same button language as "back up now" above, so the form's submit action stands up.
-                    // The official button row: "test connection" left (persist config + PROPFIND verification), "close" right,
+                    // The Miuix dialog action row: dismissive "close" left, the sheet's primary "test connection" right,
                     // both at the ordinary level, no self-drawn corners or primary base any more
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        GlassDialogButton(
+                            onClick = {
+                                dropKeyboard()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Normal,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.koil_common_close),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
                         GlassDialogButton(
                             onClick = {
                                 // The result appears as a hint under the panel: drop the keyboard first so it is not sitting under the IME
@@ -384,19 +397,6 @@ internal fun WebDavConfigDialog(
                         ) {
                             Text(
                                 text = stringResource(R.string.koil_sync_webdav_test),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
-                        GlassDialogButton(
-                            onClick = {
-                                dropKeyboard()
-                                onDismiss()
-                            },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Normal,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.koil_common_close),
                                 style = MiuixTheme.textStyles.button,
                             )
                         }

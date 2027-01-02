@@ -428,6 +428,59 @@
     <string name="koil_pdb_ch_unknown">Unchecked</string>
     <string name="koil_pdb_ch_src_fmt">(%1$s)</string>
 <string name="koil_pdb_diag_recheck">Re-verify</string>
+    <string name="koil_pdb_history_title">Sync history</string>
+    <string name="koil_pdb_history_subtitle">Last 7 days · %1$d entries</string>
+    <string name="koil_pdb_history_empty">No updates in the last 7 days</string>
+    <string name="koil_pdb_history_clear">Clear history</string>
+    <string name="koil_pdb_history_handle_desc">View recent 7-day updates</string>
+    <string name="koil_pdb_hs_l_added">Added</string>
+    <string name="koil_pdb_hs_r_added_n">Added %1$d</string>
+    <string name="koil_pdb_hs_l_holding">Kept</string>
+    <string name="koil_pdb_hs_r_holding_n">Kept %1$d</string>
+    <string name="koil_pdb_hs_l_lagging_source">%1$s lagging</string>
+    <plurals name="koil_pdb_hs_r_provinces_failed">
+        <item quantity="one">%1$d province failed</item>
+        <item quantity="other">%1$d provinces failed</item>
+    </plurals>
+    <string name="koil_pdb_detail_lbl_source">Source</string>
+    <string name="koil_pdb_detail_lbl_lag_date">Lagging to</string>
+    <string name="koil_pdb_detail_lbl_window_date">Window day</string>
+    <string name="koil_pdb_detail_lbl_checked_date">Checked to</string>
+    <string name="koil_pdb_detail_lbl_stranded_date">Stranded on</string>
+    <string name="koil_pdb_detail_lbl_error">Error</string>
+    <plurals name="koil_pdb_detail_cnt_added">
+    <item quantity="one">%1$d row added</item>
+    <item quantity="other">%1$d rows added</item>
+</plurals>
+    <plurals name="koil_pdb_detail_cnt_fixed">
+    <item quantity="one">%1$d row fixed</item>
+    <item quantity="other">%1$d rows fixed</item>
+</plurals>
+    <plurals name="koil_pdb_detail_cnt_holding">
+    <item quantity="one">%1$d row kept</item>
+    <item quantity="other">%1$d rows kept</item>
+</plurals>
+    <string name="koil_pdb_detail_scope_provinces">%1$d provinces</string>
+    <string name="koil_pdb_detail_not_written">Not written</string>
+    <string name="koil_pdb_detail_no_writes">No rows written</string>
+    <string name="koil_pdb_detail_legacy">Old history entry without breakdown</string>
+    <string name="koil_pdb_fail_reason_empty_source">empty source data</string>
+    <string name="koil_pdb_fail_reason_exception">write error</string>
+    <string name="koil_pdb_detail_title_updated">Records updated</string>
+    <string name="koil_pdb_detail_title_source_lagging">Source lagging</string>
+    <string name="koil_pdb_detail_title_stranded">Stranded window</string>
+    <string name="koil_pdb_detail_title_window_day">Window day</string>
+    <string name="koil_pdb_detail_title_unchanged">No change</string>
+    <string name="koil_pdb_detail_title_unconfirmed">Unconfirmed</string>
+    <string name="koil_pdb_detail_title_repaired">Repaired</string>
+    <string name="koil_pdb_detail_title_already">Already adjusted</string>
+    <string name="koil_pdb_detail_title_checked">Checked</string>
+    <string name="koil_pdb_detail_title_failed">Check failed</string>
+    <string name="koil_pdb_detail_title_no_province">No province</string>
+    <string name="koil_pdb_detail_title_throttled">Throttled</string>
+    <string name="koil_pdb_detail_title_auto_off">Auto-update off</string>
+    <string name="koil_pdb_detail_title_busy">Sync running</string>
+    <string name="koil_pdb_detail_title_unknown">Unknown result</string>
     <string name="koil_pdb_diag_empty">No sync history yet</string>
     <!-- Recent sync history: one line per record, time on the left -->
             <!-- Sources card: overall health on the header, plain-language subtitles (no domains) -->

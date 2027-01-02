@@ -412,6 +412,55 @@
     <string name="koil_pdb_ch_unknown">未校驗</string>
     <string name="koil_pdb_ch_src_fmt">（%1$s）</string>
 <string name="koil_pdb_diag_recheck">重新校驗</string>
+    <string name="koil_pdb_history_title">同步記錄</string>
+    <string name="koil_pdb_history_subtitle">最近 7 天 · 共 %1$d 條</string>
+    <string name="koil_pdb_history_empty">最近 7 天暫無更新記錄</string>
+    <string name="koil_pdb_history_clear">清空記錄</string>
+    <string name="koil_pdb_history_handle_desc">查看最近 7 天更新記錄</string>
+    <string name="koil_pdb_hs_l_added">新增</string>
+    <string name="koil_pdb_hs_r_added_n">新增 %1$d 條</string>
+    <string name="koil_pdb_hs_l_holding">維持</string>
+    <string name="koil_pdb_hs_r_holding_n">維持 %1$d 條</string>
+    <string name="koil_pdb_hs_l_lagging_source">%1$s 滯後</string>
+    <plurals name="koil_pdb_hs_r_provinces_failed">
+        <item quantity="other">%1$d 省失敗</item>
+    </plurals>
+    <string name="koil_pdb_detail_lbl_source">來源</string>
+    <string name="koil_pdb_detail_lbl_lag_date">滯後至</string>
+    <string name="koil_pdb_detail_lbl_window_date">視窗日</string>
+    <string name="koil_pdb_detail_lbl_checked_date">核驗至</string>
+    <string name="koil_pdb_detail_lbl_stranded_date">擱淺確認</string>
+    <string name="koil_pdb_detail_lbl_error">錯誤</string>
+    <plurals name="koil_pdb_detail_cnt_added">
+    <item quantity="other">新增 %1$d 條</item>
+</plurals>
+    <plurals name="koil_pdb_detail_cnt_fixed">
+    <item quantity="other">修正 %1$d 條</item>
+</plurals>
+    <plurals name="koil_pdb_detail_cnt_holding">
+    <item quantity="other">維持 %1$d 條</item>
+</plurals>
+    <string name="koil_pdb_detail_scope_provinces">%1$d 省</string>
+    <string name="koil_pdb_detail_not_written">未寫入</string>
+    <string name="koil_pdb_detail_no_writes">本輪無寫入</string>
+    <string name="koil_pdb_detail_legacy">舊歷史記錄，無細分資料</string>
+    <string name="koil_pdb_fail_reason_empty_source">資料來源為空</string>
+    <string name="koil_pdb_fail_reason_exception">寫入異常</string>
+    <string name="koil_pdb_detail_title_updated">更新記錄</string>
+    <string name="koil_pdb_detail_title_source_lagging">資料來源滯後</string>
+    <string name="koil_pdb_detail_title_stranded">擱淺維持</string>
+    <string name="koil_pdb_detail_title_window_day">調價視窗日</string>
+    <string name="koil_pdb_detail_title_unchanged">價格無變化</string>
+    <string name="koil_pdb_detail_title_unconfirmed">暫未能確認</string>
+    <string name="koil_pdb_detail_title_repaired">修正記錄</string>
+    <string name="koil_pdb_detail_title_already">本視窗已調價</string>
+    <string name="koil_pdb_detail_title_checked">已核驗</string>
+    <string name="koil_pdb_detail_title_failed">核對失敗</string>
+    <string name="koil_pdb_detail_title_no_province">未設定省份</string>
+    <string name="koil_pdb_detail_title_throttled">節流中</string>
+    <string name="koil_pdb_detail_title_auto_off">自動更新已關閉</string>
+    <string name="koil_pdb_detail_title_busy">同步進行中</string>
+    <string name="koil_pdb_detail_title_unknown">未知結果</string>
     <string name="koil_pdb_diag_empty">暫無同步記錄</string>
     <!-- Recent sync log: one line per entry, time in the left column, the verdict within one screen width -->
             <!-- Source card: overall health at the top right + a plain-language subtitle (endpoint domains never shown) -->
