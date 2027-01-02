@@ -7,6 +7,26 @@ package com.llpop.koil.data.oil
  * Writing and parsing live in one place: parsing used to be scattered across the UI with regex guesses, so one changed character at the writer
  * silently broke the match and both lamps and subtitle turned into "looks fine but nothing is readable".
  */
+/**
+ * The single freshness rule shared by the syncer's `usableSources` gate and the settings page's source lamp.
+ *
+ * A live source dates its payload with the window's effective day, not with the day it was fetched, so the date matches
+ * neither "today" nor "recentEffective" on every day of a long hold except the effective day itself. Accepting the
+ * library's latest settled effective day as well keeps both surfaces in agreement: the same date cannot be "lagging"
+ * in one place and "fresh" in another.
+ */
+internal fun isFreshSourceDate(
+    sourceDate: String?,
+    today: String,
+    recentEffective: String? = null,
+    settled: String? = null,
+): Boolean {
+    if (sourceDate == null) return false
+    return sourceDate == today ||
+        (recentEffective != null && sourceDate == recentEffective) ||
+        (settled != null && sourceDate == settled)
+}
+
 object OilPriceSourceSnapshot {
 
     const val KEY_ANCHOR = "anchor"
@@ -36,10 +56,8 @@ object OilPriceSourceSnapshot {
          * library actually holds: matching it means the channel delivered the round the app is already on, and
          * anything older is a genuine lag.
          */
-        fun freshOn(today: String, settled: String?): Boolean {
-            if (date == null) return false
-            return date == today || (settled != null && date == settled)
-        }
+        fun freshOn(today: String, settled: String?, recentEffective: String? = null): Boolean =
+            isFreshSourceDate(date, today, recentEffective, settled)
     }
 
     fun encode(anchor: String?, live: String?, liveDate: String?): String = buildString {

@@ -11,23 +11,89 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.datastore.core.DataStore
 import com.llpop.koil.data.sync.RecordMerger
 import com.llpop.koil.util.AppClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.llpop.koil.data.oil.Provinces
+import java.io.File
 
-private val Context.KOiLDataStore by preferencesDataStore(name = "KOiL_settings")
+/**
+ * One Preferences DataStore per file path, shared by every caller in the same process.
+ *
+ * A plain `preferencesDataStore` delegate caches its instance forever, including the first Context's filesDir. Under
+ * Robolectric each test method gets a fresh filesDir and deletes it afterwards, so a cached store would keep pointing
+ * at a deleted directory; in the shared test JVM that left one store's write actor stuck with seven queued updates and
+ * blocked every later edit. Keys are resolved file paths, and entries whose data directory has disappeared are
+ * cancelled and dropped on the next lookup. Production has one stable filesDir, so pruning never fires there and the
+ * cache stays equivalent to the previous process-wide singleton.
+ */
+internal object KoilDataStores {
+    private class Entry(
+        val file: File,
+        val store: DataStore<Preferences>,
+        val scope: CoroutineScope,
+    )
+
+    private val lock = Any()
+    private val stores = HashMap<String, Entry>()
+
+    fun preferences(context: Context, name: String): DataStore<Preferences> {
+        val file = context.applicationContext.preferencesDataStoreFile(name)
+        val path = file.absolutePath
+        synchronized(lock) {
+            dropDeletedDirectories()
+            return stores[path]?.store ?: createEntry(file, path)
+        }
+    }
+
+    private fun createEntry(file: File, path: String): DataStore<Preferences> {
+        file.parentFile?.mkdirs()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = PreferenceDataStoreFactory.create(produceFile = { file }, scope = scope)
+        stores[path] = Entry(file, store, scope)
+        return store
+    }
+
+    private fun dropDeletedDirectories() {
+        val iterator = stores.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next().value
+            if (entry.file.parentFile?.isDirectory != true) {
+                entry.scope.cancel()
+                iterator.remove()
+            }
+        }
+    }
+
+    @VisibleForTesting
+    internal fun clearForTest() {
+        synchronized(lock) {
+            stores.values.forEach { it.scope.cancel() }
+            stores.clear()
+        }
+    }
+}
+
+private val Context.KOiLDataStore: DataStore<Preferences>
+    get() = KoilDataStores.preferences(this, "KOiL_settings")
 
 /**
  * **The cloud-sync app password lives in its own file**, isolated from the main settings file:
  * credentials never share storage with theme, province, threshold and other ordinary settings; reads and clears use a separate path.
  * System auto-backup is disabled; data is handled only by the user's explicit backup export or WebDAV sync.
  */
-private val Context.KOiLSecretStore by preferencesDataStore(name = "KOiL_secret")
+private val Context.KOiLSecretStore: DataStore<Preferences>
+    get() = KoilDataStores.preferences(this, "KOiL_secret")
 
 /**
  * DataStore's `data` re-emits the whole Preferences snapshot on **any** key change, and `map` alone does not filter duplicates,
@@ -97,6 +163,16 @@ class AppSettings(private val context: Context) {
         private val KEY_PRICE_DB_PREV_ADJUSTMENT = stringPreferencesKey("KOiL-price-db-prev-adjustment")
         private val KEY_PRICE_DB_ADJUST_DATES = stringPreferencesKey("KOiL-price-db-adjust-dates")
         private const val PRICE_DB_ADJUST_DATES_YEAR_PREFIX = "KOiL-price-db-adjust-dates-year-"
+        private val KEY_PRICE_DB_CALENDAR_FORMAT = stringPreferencesKey("KOiL-price-db-calendar-format")
+
+        /**
+         * Persisted schema version for the window-calendar cache.
+         *
+         * Bumped whenever the stored list's shape or the archived-year semantics change. A persisted calendar written by an
+         * older build cannot be trusted as the active whitelist: the year check alone cannot tell an older one-year-scoped
+         * projection apart from a current one, so a stale list would otherwise keep bypassing recompute after an upgrade.
+         */
+        internal const val PRICE_DB_CALENDAR_FORMAT = "2"
         // ---- Crude estimate (local fallback, no paid third-party forecast): EIA official Brent spot price, daily ----
         private val KEY_EIA_API_KEY = stringPreferencesKey("KOiL-eia-api-key")
         private val KEY_EIA_ENABLED = booleanPreferencesKey("KOiL-eia-enabled")
@@ -519,13 +595,23 @@ class AppSettings(private val context: Context) {
         context.KOiLDataStore.edit { it[KEY_NOTIFICATION_PERMISSION_REQUESTED] = requested }
     }
 
-    /** Computed authoritative window dates for the current projection year (comma-separated yyyy-MM-dd). */
+    /**
+     * Computed authoritative window dates for the current projection year (comma-separated yyyy-MM-dd).
+     * The active list opens with at most two prior-year tail windows as the latest real round's baseline; per-year archives
+     * ([priceDbWindowCalendars]) hold only dates of their own year.
+     */
     val priceDbAdjustDates: Flow<String> =
         context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_ADJUST_DATES] ?: "" }
+
+    /** Persisted window-calendar schema version; absent on calendars written before the format marker existed. */
+    val priceDbCalendarFormat: Flow<String> =
+        context.KOiLDataStore.data.distinctValue { it[KEY_PRICE_DB_CALENDAR_FORMAT] ?: "" }
 
     /**
      * Window calendars archived by policy year. The current key remains the fast path used by sync and reminders;
      * year-specific keys let the adjustment-record page reconcile a past year after the annual projection rolls over.
+     * Every per-year list is filtered to dates of its own year on read, so a value written before the archive was
+     * year-scoped self-heals instead of feeding a stray date into that year's statistics.
      */
     val priceDbWindowCalendars: Flow<Map<String, List<String>>> =
         context.KOiLDataStore.data
@@ -534,23 +620,39 @@ class AppSettings(private val context: Context) {
                     val name = entry.key.name
                     if (!name.startsWith(PRICE_DB_ADJUST_DATES_YEAR_PREFIX)) return@mapNotNull null
                     val year = name.removePrefix(PRICE_DB_ADJUST_DATES_YEAR_PREFIX)
+                    if (!isCalendarYearKey(year)) return@mapNotNull null
                     val raw = entry.value as? String ?: return@mapNotNull null
-                    year to parseStoredWindowDates(raw)
+                    year to parseStoredWindowDates(raw).filter { it.startsWith(year) }
                 }.toMap().toMutableMap()
                 parseStoredWindowDates(prefs[KEY_PRICE_DB_ADJUST_DATES])
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { dates -> archived[dates.first().take(4)] = dates }
-                archived.filterKeys { it.length == 4 && it.all(Char::isDigit) }
+                    .groupBy { it.take(4) }
+                    .forEach { (year, yearDates) ->
+                        archived.merge(year, yearDates) { existing, incoming ->
+                            (existing + incoming).distinct().sorted()
+                        }
+                    }
+                archived.filterKeys { isCalendarYearKey(it) }
             }
             .distinctUntilChanged()
 
-    suspend fun setPriceDbAdjustDates(dates: List<String>) {
-        val byYear = dates.groupBy { it.take(4) }
+    private fun isCalendarYearKey(year: String): Boolean = year.length == 4 && year.all(Char::isDigit)
+
+    suspend fun setPriceDbAdjustDates(dates: List<String>, archivedExtra: Map<String, List<String>> = emptyMap()) {
+        // Archives are keyed by policy year and hold only dates of that year: the storage layer enforces this itself, so a
+        // caller passing a mixed list (an anchor outside the year, a cross-year tail) can never write one year's archive
+        // with another year's dates.
+        val byYear = dates.groupBy { it.take(4) }.filterKeys(::isCalendarYearKey).toMutableMap()
+        archivedExtra.forEach { (year, extra) ->
+            if (!isCalendarYearKey(year)) return@forEach
+            val yearDates = extra.filter { it.startsWith(year) }
+            byYear[year] = ((byYear[year] ?: emptyList()) + yearDates).distinct().sorted()
+        }
         context.KOiLDataStore.edit { prefs ->
             prefs[KEY_PRICE_DB_ADJUST_DATES] = dates.joinToString(",")
+            prefs[KEY_PRICE_DB_CALENDAR_FORMAT] = PRICE_DB_CALENDAR_FORMAT
             byYear.forEach { (year, yearDates) ->
                 prefs[stringPreferencesKey(PRICE_DB_ADJUST_DATES_YEAR_PREFIX + year)] =
-                    yearDates.joinToString(",")
+                    yearDates.distinct().sorted().joinToString(",")
             }
         }
     }
@@ -694,8 +796,8 @@ class AppSettings(private val context: Context) {
     /**
      * Clears the credential file; test use only.
      *
-     * The credential DataStore is a process-wide singleton shared across test methods (the `preferencesDataStore` delegate is created once),
-     * so without cleanup a password written by one test case leaks into the next.
+     * Credentials live in their own file, and tests sharing an application data directory must clear them explicitly so a password
+     * written by one case cannot leak into the next.
      */
     @VisibleForTesting
     internal suspend fun clearSyncSecretForTest() {

@@ -62,7 +62,7 @@ internal fun LazyListScope.priceDbSection(
                     )
                 })
             }
-            // Auto update last: with API（EIA）now a link row, the two arrow rows sit next to each other
+            // Auto update last: with API (EIA) now a link row, the two arrow rows sit next to each other
             // and the only switch sits at the end of the card instead of splitting them.
             add(CardItem("auto") { PriceDbAutoUpdateRow(viewModel, uiState) })
             // The card face no longer pins the "sync source: ..." raw snapshot string: that string is a Chinese key

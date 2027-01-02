@@ -73,7 +73,7 @@ jobs:
             -Pandroid.testInstrumentationRunnerArguments.class=com.llpop.koil.baselineprofile.StartupBenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-            --no-daemon --console=plain
+            --console=plain
 
       - name: Locate benchmark output
         if: always()

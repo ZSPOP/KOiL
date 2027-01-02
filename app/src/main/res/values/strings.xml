@@ -265,8 +265,12 @@
     <string name="koil_home_price_down">Down ¥%1$s</string>
     <string name="koil_home_price_stranded">No change</string>
     <string name="koil_pdb_main_label_year">%1$s adjustments</string>
-    <string name="koil_pdb_main_label_plain">Collected changes</string>
     <string name="koil_pdb_main_empty">No adjustments captured yet</string>
+    <string name="koil_pdb_main_first_pending">First adjustment round not landed yet</string>
+    <plurals name="koil_pdb_main_empty_total">
+    <item quantity="one">First adjustment round not landed yet · %1$d round a year</item>
+    <item quantity="other">First adjustment round not landed yet · %1$d rounds a year</item>
+    </plurals>
     <plurals name="koil_pdb_main_span">
     <item quantity="one">Months %1$s–%2$s · %3$d round a year</item>
     <item quantity="other">Months %1$s–%2$s · %3$d rounds a year</item>

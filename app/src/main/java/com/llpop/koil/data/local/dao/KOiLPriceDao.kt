@@ -13,6 +13,12 @@ data class ProvinceDateCount(
     val dateCount: Int,
 )
 
+/** Per-grade row count projection for diagnostics */
+data class GradeRowCount(
+    val grade: String,
+    val rowCount: Int,
+)
+
 @Dao
 interface KOiLPriceDao {
 
@@ -114,6 +120,14 @@ interface KOiLPriceDao {
             "FROM koil_prices GROUP BY province"
     )
     suspend fun provinceDateCounts(): List<ProvinceDateCount>
+
+    /** Number of stranded holding rows (isStranded = 1) in the price library */
+    @Query("SELECT COUNT(*) FROM koil_prices WHERE isStranded = 1")
+    suspend fun countStranded(): Int
+
+    /** Per-grade row count, for diagnostics: which grades the nationwide library actually covered */
+    @Query("SELECT grade AS grade, COUNT(*) AS rowCount FROM koil_prices GROUP BY grade")
+    suspend fun gradeRowCounts(): List<GradeRowCount>
 
     /** Number of grades covered */
     @Query("SELECT COUNT(DISTINCT grade) FROM koil_prices")

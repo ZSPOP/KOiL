@@ -1,10 +1,10 @@
 package com.llpop.koil.data.oil
 
+import com.llpop.koil.data.settings.KoilDataStores
 import com.llpop.koil.util.AppClock
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.llpop.koil.util.bestEffort
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -37,7 +37,8 @@ import com.llpop.koil.data.net.KOiLHttpClient
  * It is not put into `KOiL_settings`: that file has 48 subscribers (every setting in `AppSettings` is its own collector),
  * and DataStore re-emits the whole Preferences on any key change, so a 6-hour FX refresh would wake every unrelated subscriber.
  */
-private val Context.KOiLFxStore by preferencesDataStore(name = "KOiL_fx_rate")
+private val Context.KOiLFxStore
+    get() = KoilDataStores.preferences(this, "KOiL_fx_rate")
 
 /** Which chain the rate came from. Used only for logs and cache snapshots, never shown in the UI. */
 @Serializable

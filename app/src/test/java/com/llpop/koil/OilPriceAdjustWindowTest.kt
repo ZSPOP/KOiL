@@ -2,6 +2,7 @@ package com.llpop.koil
 
 import com.llpop.koil.data.oil.calculateAdjustWindowDates
 import com.llpop.koil.data.oil.calculateNextAdjustWindowDate
+import com.llpop.koil.data.oil.withPriorYearTail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,7 +68,7 @@ class OilPriceAdjustWindowTest {
         // counting 10 workdays from 1998-01-05 (Monday) → 01-19; marking 01-12 as a holiday excludes that workday
         val withHoliday = calculateAdjustWindowDates(
             "1998-01-05", 1998, holidaySet = setOf("1998-01-12"), workdaySet = emptySet(),
-        ).map(LocalDate::parse)
+        ).filter { it.startsWith("1998") }.map(LocalDate::parse)
         assertEquals(LocalDate.parse("1998-01-20"), withHoliday[1])
     }
 
@@ -76,7 +77,7 @@ class OilPriceAdjustWindowTest {
         // 1998-01-10 is a Saturday and counts as a workday after the make-up shift → the first window moves from 01-19 to 01-16
         val withMakeup = calculateAdjustWindowDates(
             "1998-01-05", 1998, holidaySet = emptySet(), workdaySet = setOf("1998-01-10"),
-        ).map(LocalDate::parse)
+        ).filter { it.startsWith("1998") }.map(LocalDate::parse)
         assertEquals(LocalDate.parse("1998-01-16"), withMakeup[1])
     }
 
@@ -118,22 +119,44 @@ class OilPriceAdjustWindowTest {
     }
 
     @Test
-    fun `derived results are confined to the target year`() {
+    fun `the year projection only emits windows of the target year`() {
         val dates = calculateAdjustWindowDates("1998-06-15", 1998, emptySet(), emptySet())
-            .map(LocalDate::parse)
         assertTrue(dates.isNotEmpty())
-        dates.forEach {
-            assertEquals("$it falls outside 1998", 1998, it.year)
-        }
+        assertTrue("every projected date must belong to 1998, got ${dates.filter { it.take(4) != "1998" }}", dates.all { it.startsWith("1998") })
     }
 
     @Test
-    fun `an anchor outside the target year still derives that year's calendar`() {
-        // the cross-year case: the cache holds last year's anchor, and this year must still be derivable (the backward chain must cross last year's boundary)
+    fun `an anchor outside the target year still derives that year's calendar without leaking the anchor year`() {
+        // the cross-year case: the anchor sits in the previous year, and the target year must still be derivable (the forward
+        // chain crosses the boundary). The anchor itself is not a target-year window, so it must not enter the year list.
         val dates = calculateAdjustWindowDates("1997-12-25", 1998, emptySet(), emptySet())
-            .map(LocalDate::parse)
-        assertTrue("the cross-year derivation should not be empty", dates.isNotEmpty())
-        dates.forEach { assertEquals(1998, it.year) }
+        val currentYear = dates.filter { it.startsWith("1998") }
+        assertTrue("the cross-year derivation should not be empty", currentYear.isNotEmpty())
+        assertTrue("no 1997 date may leak into the 1998 projection, got ${dates.filter { it.take(4) != "1998" }}", dates.all { it.startsWith("1998") })
+    }
+
+    @Test
+    fun `a next-year anchor does not leak into the previous year archive`() {
+        // the New Year projection: the anchor is a January window and the archived year is the one before it
+        val archive = calculateAdjustWindowDates("1998-01-09", 1997, emptySet(), emptySet())
+        assertTrue("the archived year must still be projected", archive.isNotEmpty())
+        assertTrue(
+            "the 1997 archive must hold only 1997 windows, got ${archive.filter { it.take(4) != "1997" }}",
+            archive.all { it.startsWith("1997") },
+        )
+        // the next-year anchor is a real round, but it belongs to the active calendar's forward chain, not the archive
+        val active = calculateAdjustWindowDates("1998-01-09", 1998, emptySet(), emptySet())
+        assertTrue("the anchor inside the target year stays in it", active.contains("1998-01-09"))
+    }
+
+    @Test
+    fun `the active calendar adds at most two prior-year windows as its baseline tail`() {
+        val yearDates = calculateAdjustWindowDates("1998-06-15", 1998, emptySet(), emptySet())
+        val active = withPriorYearTail(yearDates, 1998, emptySet(), emptySet())
+        val priorYear = active.filter { it.take(4) != "1998" }
+        assertEquals("the prior-year tail is capped at 2", 2, priorYear.size)
+        assertEquals("the year list itself stays untouched after the tail", yearDates, active.drop(priorYear.size))
+        assertEquals("the tail must be ordered before the year list", active, active.sorted())
     }
 
     @Test
@@ -186,5 +209,21 @@ class OilPriceAdjustWindowTest {
         assertTrue("the anchor must be in the result", dates.contains("1998-06-15"))
         assertTrue("the projection must also run backwards", dates.any { it < "1998-06-15" })
         assertTrue("the projection must also run forwards", dates.any { it > "1998-06-15" })
+    }
+
+    @Test
+    fun `prior-year tail keeps a real previous-window anchor right after New Year`() {
+        // Today is the first round of 1999; the estimator / status engine resolve "last window < today" from this list.
+        // Without the tail that anchor came back null at the year boundary and fell back to a guessed next − 14 days date.
+        val yearDates = calculateAdjustWindowDates("1998-12-24", 1999, setOf("1999-01-01"), emptySet())
+        assertTrue("the year projection must be non-empty", yearDates.isNotEmpty())
+        assertTrue("the late-December anchor is not a 1999 window", yearDates.none { it.startsWith("1998") })
+        val dates = withPriorYearTail(yearDates, 1999, setOf("1999-01-01"), emptySet())
+        assertTrue("the late-December anchor itself must be kept", dates.contains("1998-12-24"))
+        val prev = dates.lastOrNull { it < "1999-01-01" }
+        assertTrue("a prior-year previous window must survive the year boundary", prev != null)
+        assertTrue("the surviving tail belongs to 1998", prev!!.startsWith("1998"))
+        val priorYear = dates.filter { it.take(4) != "1999" }
+        assertEquals("the prior-year tail is capped at 2", 2, priorYear.size)
     }
 }

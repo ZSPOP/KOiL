@@ -35,10 +35,53 @@ internal fun adjustToWindow(date: String, adjustDates: List<String>): String {
     return target ?: date
 }
 
+/**
+ * Whether a province still lacks an established history and should accept prior-year opening points on seeding.
+ * The live check may have written only the current round (one effective date) before seeding ran; that single date is not
+ * enough to count as an established history. A province already holding several distinct rounds keeps the current-year-only basis.
+ */
+internal fun isOpeningProvince(existingEffDates: Collection<String>): Boolean =
+    existingEffDates.distinct().size <= 1
+
 /** Actual effective trading date = the authoritative window day at 24:00 → the next day (window day + 1) */
 internal fun addOneDay(date: String): String {
     return try { LocalDate.parse(date).plusDays(1).toString() } catch (e: Exception) { date }
 }
+
+/**
+ * Whether an upstream curve point falls inside the seeding date range.
+ *
+ * A fresh (opening) province accepts points back to [rangeStart] — the earliest past window in the alignment calendar,
+ * which sits in the prior year right after New Year — as its opening held-price basis. An already-populated province
+ * keeps the current-year-only basis, starting at [yearStart], whatever the alignment calendar reaches back to.
+ * A future point (later than today) is always rejected, whichever basis.
+ */
+internal fun inSeedDateRange(
+    ptDate: String,
+    today: String,
+    yearStart: String,
+    rangeStart: String,
+    isFreshProvince: Boolean,
+): Boolean {
+    if (ptDate > today) return false
+    return ptDate >= seedWriteLowerBound(yearStart, rangeStart, isFreshProvince)
+}
+
+/**
+ * Earliest date a province is allowed to write while seeding: a fresh province may open last year's history,
+ * while an established province keeps the current-year-only basis.
+ */
+internal fun seedWriteLowerBound(yearStart: String, rangeStart: String, isFreshProvince: Boolean): String =
+    if (isFreshProvince) minOf(rangeStart, yearStart) else yearStart
+
+/**
+ * Alignment windows that the coverage verdict is responsible for: the current policy year only.
+ * The archived full previous-year calendar stays in the alignment list for mapping source points to real windows,
+ * but the upstream `range=year` curve covers a rolling twelve months; requiring an unreachable early prior-year
+ * window would keep a freshly seeded province permanently uncovered and stuck in GAVE_UP.
+ */
+internal fun seedingCoverageWindows(alignmentWindows: Collection<String>, yearStart: String): List<String> =
+    alignmentWindows.filter { it >= yearStart }
 
 /** Recovers the held price before a source point when the source supplies that point's signed adjustment. */
 internal fun reverseOpeningHeldPrice(price: Double?, change: Double?): Double? {

@@ -4,12 +4,20 @@ import android.content.Context
 import android.os.Build
 import com.llpop.koil.BuildConfig
 import com.llpop.koil.data.local.dao.DiagnosticTotals
+import com.llpop.koil.data.local.dao.KOiLPriceDao
 import com.llpop.koil.data.local.dao.KOiLRecordDao
+import com.llpop.koil.data.oil.CN_ZONE
+import com.llpop.koil.data.oil.EiaProbe
+import com.llpop.koil.data.oil.FuelGrades
+import com.llpop.koil.data.oil.OilPriceDateUtil
+import com.llpop.koil.data.oil.Provinces
+import com.llpop.koil.data.oil.windowYearFromEffective
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.data.sync.SyncConfig
 import com.llpop.koil.util.AppClock
 import com.llpop.koil.util.CrashReporter
 import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -31,6 +39,7 @@ class DiagnosticCollector(
     private val context: Context,
     private val settings: AppSettings,
     private val records: KOiLRecordDao,
+    private val priceDao: KOiLPriceDao,
 ) {
 
     suspend fun build(): String = assembleReport(read()).render()
@@ -40,6 +49,61 @@ class DiagnosticCollector(
         val density = metrics.density.takeIf { it > 0f } ?: 1f
         // Read once: the account value feeds both the comparison and the state rule
         val username = settings.syncUsername.first()
+
+        // —— Price-library window calendar, read-only diagnostic snapshot (mirrors the light-stage resolution) ——
+        val today = AppClock.todayIn(CN_ZONE).toString()
+        val calendar = settings.priceDbAdjustDates.first()
+            .split(",").map { it.trim() }.filter { it.isNotBlank() }
+        // The prev archive may hold an effective day written by an older build: accept it only when it is a genuine
+        // authoritative window day, mirroring the status engine and add feed.
+        val prevArchive = OilPriceDateUtil.normalize(settings.priceDbPrevNextAdjustment.first())
+            ?.takeIf { it in calendar }
+        val nextArchive = OilPriceDateUtil.normalize(settings.priceDbNextAdjustment.first())
+        val lastWindowChecked = OilPriceDateUtil.normalize(settings.priceDbLastWindowChecked.first())
+        val probe = EiaProbe.decode(settings.eiaProbe.first())
+        val latestSettled = priceDao.maxDateUpTo(today) ?: ""
+        val allStoredEff = priceDao.distinctEffectiveDates().sorted()
+        val storedEffDates = allStoredEff.takeLast(5)
+        val strandedCount = priceDao.countStranded()
+        // Per-grade and per-province row/period coverage: reveals whether the nationwide back-fill thinned every
+        // province or only the home one, without reading individual rows.
+        val gradeCounts = priceDao.gradeRowCounts()
+            .map { "${it.grade}:${it.rowCount}" }
+            .sorted()
+        val provinceCoverage = priceDao.provinceDateCounts()
+            .sortedBy { it.province }
+            .map { "${it.province}:${it.dateCount}" }
+        // Distinct effective days grouped by the policy year that owns the window (effective − 1 day).
+        // Exposes how many rounds actually landed in last year when the fresh-install seeding only writes the current year's basis.
+        val yearCounts = allStoredEff
+            .mapNotNull { windowYearFromEffective(it) }
+            .groupingBy { it }.eachCount()
+            .toSortedMap()
+            .map { "${it.key}:${it.value}" }
+        val baseDate = priceDao.getLatestNonStrandedEffectiveDate()
+        // Same precedence as PriceDbStatusEngine's light stage: prev archive → last past calendar day → next − 14 → last checked.
+        // The calendar's most recent past window wins when it is newer than the stored prev archive (stale rolling chain),
+        // mirroring the engine so the diagnostic snapshot never diverges from what the UI judges.
+        val calendarPast = calendar.lastOrNull { it < today }
+        val adjustWindow = when {
+            calendarPast != null && (prevArchive == null || calendarPast > prevArchive) -> calendarPast
+            prevArchive != null -> prevArchive
+            calendarPast != null -> calendarPast
+            else -> nextArchive?.let {
+                runCatching { LocalDate.parse(it).minusDays(14).toString() }.getOrNull()
+            } ?: lastWindowChecked
+        }
+        val adjustEff = adjustWindow?.let {
+            runCatching { LocalDate.parse(it).plusDays(1).toString() }.getOrNull()
+        }
+        val home = settings.defaultProvince.first().takeIf { it in Provinces.ALL } ?: Provinces.ALL[0]
+        val homeGradeEffDates = priceDao.getByProvinceGrade(home, FuelGrades.GAS92)
+            .map { it.effectiveDate }.distinct().sorted().takeLast(10)
+        val w1Row = when {
+            adjustEff == null -> "n/a"
+            priceDao.getPrice(home, FuelGrades.GAS92, adjustEff) != null -> "present"
+            else -> "missing"
+        }
 
         return DiagnosticReadings(
             generatedAtMillis = AppClock.millis(),
@@ -67,6 +131,31 @@ class DiagnosticCollector(
             defaultEiaKey = AppSettings.DEFAULT_EIA_API_KEY,
             syncEnabled = settings.syncEnabled.first(),
             lastPushAt = settings.syncLastPushAt.first(),
+            oilCalendarCount = calendar.size,
+            oilCalendarFirst = calendar.firstOrNull(),
+            oilCalendarLast = calendar.lastOrNull(),
+            oilPrevArchive = prevArchive,
+            oilNextArchive = nextArchive,
+            oilAnchorSource = settings.priceDbLastAnchorSource.first().ifBlank { null },
+            oilProbeStatus = probe?.status?.name,
+            oilProbeDataDate = probe?.dataDate,
+            oilProbeSampleDays = probe?.sampleDays,
+            oilProbeIncHttp = probe?.incHttp,
+            oilProbeIncPoints = probe?.incPoints,
+            oilProbeIncReleaseRaw = probe?.incReleaseRaw,
+            oilProbeIncReleaseValidated = probe?.incReleaseValidated,
+            oilBaseDate = baseDate,
+            oilLatestSettled = latestSettled.ifBlank { null },
+            oilStoredEffDates = storedEffDates,
+            oilStrandedCount = strandedCount,
+            oilGradeCounts = gradeCounts,
+            oilProvinceCoverage = provinceCoverage,
+            oilYearCounts = yearCounts,
+            oilHomeProvince = home,
+            oilHomeGradeEffDates = homeGradeEffDates,
+            oilAdjustWindow = adjustWindow,
+            oilAdjustEff = adjustEff,
+            oilW1Row = w1Row,
             crashEntries = CrashReporter.readEntries(context),
         )
     }
@@ -109,6 +198,31 @@ internal data class DiagnosticReadings(
     val defaultEiaKey: String,
     val syncEnabled: Boolean,
     val lastPushAt: Long,
+    val oilCalendarCount: Int,
+    val oilCalendarFirst: String?,
+    val oilCalendarLast: String?,
+    val oilPrevArchive: String?,
+    val oilNextArchive: String?,
+    val oilAnchorSource: String?,
+    val oilProbeStatus: String?,
+    val oilProbeDataDate: String?,
+    val oilProbeSampleDays: Int?,
+    val oilProbeIncHttp: Int? = null,
+    val oilProbeIncPoints: Int? = null,
+    val oilProbeIncReleaseRaw: String? = null,
+    val oilProbeIncReleaseValidated: String? = null,
+    val oilBaseDate: String?,
+    val oilLatestSettled: String?,
+    val oilStoredEffDates: List<String>,
+    val oilStrandedCount: Int,
+    val oilGradeCounts: List<String>,
+    val oilProvinceCoverage: List<String>,
+    val oilYearCounts: List<String>,
+    val oilHomeProvince: String,
+    val oilHomeGradeEffDates: List<String>,
+    val oilAdjustWindow: String?,
+    val oilAdjustEff: String?,
+    val oilW1Row: String,
     val crashEntries: List<String>,
 )
 
@@ -145,6 +259,31 @@ internal fun assembleReport(readings: DiagnosticReadings): DiagnosticReport.Inpu
     eiaKey = DiagnosticCredentials.eiaKey(readings.eiaKeyOrDefault, readings.defaultEiaKey),
     syncEnabled = readings.syncEnabled,
     lastPushAt = readings.lastPushAt.takeIf { it > 0 }?.let { formatTimestamp(it, "yyyy-MM-dd HH:mm") },
+    oilCalendarCount = readings.oilCalendarCount,
+    oilCalendarFirst = readings.oilCalendarFirst,
+    oilCalendarLast = readings.oilCalendarLast,
+    oilPrevArchive = readings.oilPrevArchive,
+    oilNextArchive = readings.oilNextArchive,
+    oilAnchorSource = readings.oilAnchorSource,
+    oilProbeStatus = readings.oilProbeStatus,
+    oilProbeDataDate = readings.oilProbeDataDate,
+    oilProbeSampleDays = readings.oilProbeSampleDays,
+    oilProbeIncHttp = readings.oilProbeIncHttp,
+    oilProbeIncPoints = readings.oilProbeIncPoints,
+    oilProbeIncReleaseRaw = readings.oilProbeIncReleaseRaw,
+    oilProbeIncReleaseValidated = readings.oilProbeIncReleaseValidated,
+    oilBaseDate = readings.oilBaseDate,
+    oilLatestSettled = readings.oilLatestSettled,
+    oilStoredEffDates = readings.oilStoredEffDates,
+    oilStrandedCount = readings.oilStrandedCount,
+    oilGradeCounts = readings.oilGradeCounts,
+    oilProvinceCoverage = readings.oilProvinceCoverage,
+    oilYearCounts = readings.oilYearCounts,
+    oilHomeProvince = readings.oilHomeProvince,
+    oilHomeGradeEffDates = readings.oilHomeGradeEffDates,
+    oilAdjustWindow = readings.oilAdjustWindow,
+    oilAdjustEff = readings.oilAdjustEff,
+    oilW1Row = readings.oilW1Row,
     crashes = DiagnosticReport.crashHeads(readings.crashEntries),
     crashTotal = readings.crashEntries.size,
 )

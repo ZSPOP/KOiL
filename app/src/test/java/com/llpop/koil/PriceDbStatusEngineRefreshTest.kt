@@ -5,11 +5,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.llpop.koil.data.local.AppDatabase
+import com.llpop.koil.data.local.entity.KOiLPriceEntity
+import com.llpop.koil.data.oil.CN_ZONE
 import com.llpop.koil.data.oil.OilPriceDbSyncer
 import com.llpop.koil.data.oil.OilPriceNetwork
 import com.llpop.koil.data.settings.AppSettings
 import com.llpop.koil.ui.screen.settings.ExportNotice
 import com.llpop.koil.ui.screen.settings.PriceDbStatusEngine
+import com.llpop.koil.util.AppClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,11 +23,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Regression for "the settings page's last-checked time freezes while the page stays open".
@@ -102,6 +109,41 @@ class PriceDbStatusEngineRefreshTest {
             engine.status.first { it.versionDate == window }
         }
         assertEquals(window, refreshed.versionDate)
+    }
+
+    /**
+     * On 1 January the main block switches to the new calendar year before its first round lands: zero periods out of the
+     * year's 25-window calendar, and the long-press yearly summary stays pending instead of reporting a settled "net ¥0.00".
+     */
+    @Test
+    fun `before the first round of the year the main block shows zero periods and a pending yearly summary`() = runBlocking {
+        AppClock.setTestClock(Clock.fixed(Instant.parse("2027-01-01T04:00:00Z"), CN_ZONE))
+        try {
+            val yearDates = (0 until 25).map { LocalDate.of(2027, 1, 1).plusDays(it * 14L).toString() }
+            // The active calendar carries this year's 25 windows after a two-window prior-year tail; last year has its own archive.
+            settings.setPriceDbAdjustDates(
+                listOf("2026-12-14", "2026-12-28") + yearDates,
+                mapOf("2026" to listOf("2026-12-14", "2026-12-28")),
+            )
+            // The library is not empty (last year's settled round is stored), but no 2027 window has occurred yet.
+            db.koilPriceDao().insertAll(
+                listOf(KOiLPriceEntity("GD", "92", "2026-12-15", 8.15, "test", false))
+            )
+            engine.load()
+
+            val snapshot = withTimeout(SNAPSHOT_TIMEOUT_MS) {
+                engine.status.first { it.statsLoaded && it.mainWindowTotal == 25 }
+            }
+            assertEquals("2027", snapshot.mainYear)
+            assertEquals(0, snapshot.mainPeriods)
+            assertEquals(25, snapshot.mainWindowTotal)
+            assertFalse(
+                "an empty yearly summary must stay pending instead of reading as a settled zero net change",
+                snapshot.mainYearStatisticsComplete,
+            )
+        } finally {
+            AppClock.setTestClock(null)
+        }
     }
 
     private companion object {

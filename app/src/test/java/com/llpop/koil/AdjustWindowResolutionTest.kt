@@ -157,6 +157,45 @@ class AdjustWindowResolutionTest {
     }
 
     @Test
+    fun `an expired effective day outside the authoritative grid is not written to prev`() {
+        // An older build may have archived an effective date (window + 1) instead of a window day. The grid guard rejects it;
+        // without the guard the stale value pins W1 to a date the library never seeded.
+        assertNull(
+            resolveWindowArchiveUpdate(
+                candidateRaw = "1998-12-25",
+                today = "1998-12-31",
+                currentNextRaw = "1998-12-24",
+                currentPrevRaw = null,
+                authoritativeWindows = setOf("1998-12-10", "1998-12-24"),
+            ),
+        )
+    }
+
+    @Test
+    fun `a future candidate does not promote a non-grid previous next into prev`() {
+        val update = resolveWindowArchiveUpdate(
+            candidateRaw = "1999-01-08",
+            today = "1998-12-31",
+            currentNextRaw = "1998-12-25",
+            currentPrevRaw = "1998-12-10",
+            authoritativeWindows = setOf("1998-12-10", "1999-01-08"),
+        )
+        assertEquals(WindowArchiveUpdate(nextAdjustment = "1999-01-08"), update)
+    }
+
+    @Test
+    fun `a candidate on the authoritative grid still updates prev`() {
+        val update = resolveWindowArchiveUpdate(
+            candidateRaw = "1998-12-24",
+            today = "1998-12-31",
+            currentNextRaw = "1998-12-24",
+            currentPrevRaw = "1998-12-10",
+            authoritativeWindows = setOf("1998-12-10", "1998-12-24"),
+        )
+        assertEquals(WindowArchiveUpdate(prevAdjustment = "1998-12-24"), update)
+    }
+
+    @Test
     fun `known window dates are normalized filtered deduplicated and sorted`() {
         val dates = mergeKnownWindowDates(
             annualDates = listOf("1999-01-08", "bad-date", "1998-12-24", "1998-12-24"),

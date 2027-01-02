@@ -32,6 +32,26 @@ class EiaProbeTest {
     }
 
     @Test
+    fun `increment diagnostics survive a round trip`() {
+        val probe = EiaProbe(
+            EiaProbeStatus.OK, 1L, "1998-12-15", 3,
+            incHttp = 200, incPoints = 6,
+            incReleaseRaw = "1998-12-15", incReleaseValidated = "1998-12-15",
+        )
+        assertEquals(probe, EiaProbe.decode(probe.encode()))
+    }
+
+    @Test
+    fun `old four-segment snapshot decodes with increment fields null`() {
+        val decoded = EiaProbe.decode("OK|123|1998-12-15|3")
+        assertEquals(EiaProbeStatus.OK, decoded?.status)
+        assertNull(decoded?.incHttp)
+        assertNull(decoded?.incPoints)
+        assertNull(decoded?.incReleaseRaw)
+        assertNull(decoded?.incReleaseValidated)
+    }
+
+    @Test
     fun `decode rejects garbage instead of inventing a state`() {
         assertNull(EiaProbe.decode(""))
         assertNull(EiaProbe.decode("OK|123"))

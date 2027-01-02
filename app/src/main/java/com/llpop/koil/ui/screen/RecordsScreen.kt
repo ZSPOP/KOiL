@@ -142,10 +142,10 @@ fun RecordsScreen(
     }
 
     val rangeLabels = listOf(
-        "all" to stringResource(R.string.koil_rec_range_all),
-        "year" to stringResource(R.string.koil_rec_range_year),
-        "6m" to stringResource(R.string.koil_rec_range_6m),
         "3m" to stringResource(R.string.koil_rec_range_3m),
+        "6m" to stringResource(R.string.koil_rec_range_6m),
+        "year" to stringResource(R.string.koil_rec_range_year),
+        "all" to stringResource(R.string.koil_rec_range_all),
     )
 
 

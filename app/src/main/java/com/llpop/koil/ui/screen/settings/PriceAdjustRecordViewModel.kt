@@ -89,7 +89,20 @@ class PriceAdjustRecordViewModel(
     ) { p, g, y, calendars -> PriceAdjustRecordParams(p, g, y, calendars) }
         .flatMapLatest { params ->
             priceDao.observeByProvinceGrade(params.province, params.grade).map { records ->
-                buildUiState(params, records)
+                val years = records.mapNotNull { windowYearFromEffective(it.effectiveDate) }
+                    .distinct()
+                    .sortedDescending()
+                // Fall back for display only to the latest policy year present in the library. Right after New Year the
+                // natural year is still empty, so the page must not open on an empty current-year list while the only
+                // history is last year; it only falls back when the stored records actually contain a different year (an
+                // empty library keeps today). Never write the fallback back into yearFlow: once pinned to last year, the
+                // arrival of the new year's first records would never switch the page back automatically.
+                val effectiveYear = when {
+                    params.year in years -> params.year
+                    years.isNotEmpty() -> years.first()
+                    else -> params.year
+                }
+                buildUiState(params.copy(year = effectiveYear), records)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PriceAdjustRecordUiState())

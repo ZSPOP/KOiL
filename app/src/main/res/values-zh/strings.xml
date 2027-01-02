@@ -263,8 +263,11 @@
     <string name="koil_home_price_down">下调 ¥%1$s</string>
     <string name="koil_home_price_stranded">不作调整</string>
     <string name="koil_pdb_main_label_year">%1$s 调价</string>
-    <string name="koil_pdb_main_label_plain">收录调价</string>
     <string name="koil_pdb_main_empty">尚未收录任何调价</string>
+    <string name="koil_pdb_main_first_pending">首轮调价尚未落地</string>
+    <plurals name="koil_pdb_main_empty_total">
+    <item quantity="other">首轮调价尚未落地 · 全年 %1$d 期</item>
+    </plurals>
     <!-- Upper block, row 2: covered months + the year's window count (same year) / both ends carry the year across a year boundary / month only when there is no denominator -->
     <plurals name="koil_pdb_main_span">
     <item quantity="other">%1$s 月 → %2$s 月 · 全年 %3$d 期</item>

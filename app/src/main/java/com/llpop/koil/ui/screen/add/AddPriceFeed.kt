@@ -248,11 +248,19 @@ internal class AddPriceFeed(
                 // Database version label: V + the most recent adjustment window day (the same basis as the settings page's price-library title).
                 // Take the API's prev archive (the rolling window chain) → the authoritative calendar's last entry < today (including stranded window days) →
                 // then the next − 14 derivation → finally the database's latest adjustment day as fallback (a top-up gives one, so V—— is not shown)
-                val prevWindow = OilPriceDateUtil.normalize(settings.priceDbPrevNextAdjustment.first())
-                val recentWindow: String? = prevWindow
-                    ?: adjustDates.filter { it < todayStr }.lastOrNull()
-                    ?: next?.minusDays(14)?.toString()
-                    ?: p.effectiveDate
+                // The prev archive may hold an effective day written by an older build: accept it only when it is a genuine
+                // authoritative window day, otherwise fall through to the calendar's last past window.
+                val prevArchive = OilPriceDateUtil.normalize(settings.priceDbPrevNextAdjustment.first())
+                    ?.takeIf { it in adjustDates }
+                val calendarPast = adjustDates.filter { it < todayStr }.lastOrNull()
+                // Same precedence as the status engine and diagnostic collector: the calendar's most recent past window wins when it is
+                // newer than the stored prev archive (stale rolling chain), so the version label never pins to an old round.
+                val recentWindow: String? = when {
+                    calendarPast != null && (prevArchive == null || calendarPast > prevArchive) -> calendarPast
+                    prevArchive != null -> prevArchive
+                    calendarPast != null -> calendarPast
+                    else -> next?.minusDays(14)?.toString() ?: p.effectiveDate
+                }
                 val versionLabel = recentWindow?.replace("-", "")?.let { "V$it" } ?: "V——"
                 state.value = state.value.copy(
                     versionLabel = versionLabel,
