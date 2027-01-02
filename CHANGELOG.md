@@ -2,7 +2,7 @@
 
 User-visible changes are staged under `## Unreleased`. The release tooling renames that section when a version tag is cut.
 
-## Unreleased
+## 1.1.6
 
 - A fresh install right after New Year now seeds last year's upstream history against last year's real adjustment windows: the seeding alignment calendar carries the prior-year full window projection, so the rolling-year curve points snap to authoritative window days instead of being stored as the source's lagging raw dates. The home province's prior-year history is no longer dropped just because the live check wrote the current round before seeding ran, and the adjustment-record page opens on the latest policy year present in the library rather than an empty current year.
 - Window statistics are counted by the year that owns each window, so the previous year's overview no longer mixes in the next year's early rounds across the year boundary. The active calendar keeps a short prior-year tail only to hold the most recent real round's baseline; annual counts and the legal effective-date whitelist stay year-scoped.
