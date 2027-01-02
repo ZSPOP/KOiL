@@ -111,6 +111,14 @@ interface KOiLPriceDao {
     suspend fun countDatesForProvince(province: String): Int
 
     /**
+     * Number of effective dates covered in the current policy year for a given province.
+     * Strictly greater than [yearStart] (January 1): a 12-31 window takes effect on 01-01 but belongs to the prior
+     * window year via windowYearFromEffective, so that row must not count as current-year coverage.
+     */
+    @Query("SELECT COUNT(DISTINCT effectiveDate) FROM koil_prices WHERE province = :province AND effectiveDate > :yearStart")
+    suspend fun countDatesForProvinceSince(province: String, yearStart: String): Int
+
+    /**
      * Number of effective dates covered per province (one GROUP BY aggregation).
      * The settings page's completeness-gap statistic used to run [countDatesForProvince] for each of the 31 provinces, making the first cold-start frame wait for 31 more queries;
      * one grouped aggregation replaces it, with missing provinces counted as 0 (the caller supplies the default).

@@ -152,14 +152,22 @@ class PriceDbMaintenanceRobolectricTest {
     @Test
     fun `an unreachable archived prior-year window does not keep fresh seeding in GAVE_UP`() = runBlocking {
         val (windows, effective) = currentYearWindows()
+        val today = AppClock.todayIn(CN_ZONE)
+        val prevYear = (today.year - 1).toString()
         settings.setPriceDbAdjustDates(
             windows,
-            mapOf("2026" to listOf("2026-01-08", "2026-01-22", "2026-02-05", "2026-12-25")),
+            mapOf(
+                prevYear to listOf(
+                    "$prevYear-01-08",
+                    "$prevYear-01-22",
+                    "$prevYear-02-05",
+                    "$prevYear-12-25",
+                )
+            ),
         )
-        val today = AppClock.todayIn(CN_ZONE)
         val network = object : OilPriceNetwork() {
             override suspend fun fetchYoujiaHistory(province: String): List<OilPriceNetwork.YoujiaHistoryPoint> = listOf(
-                OilPriceNetwork.YoujiaHistoryPoint("2026-02-06", 8.00, 8.50, 9.00, 7.50),
+                OilPriceNetwork.YoujiaHistoryPoint("$prevYear-02-06", 8.00, 8.50, 9.00, 7.50),
                 OilPriceNetwork.YoujiaHistoryPoint(today.minusDays(9).toString(), 8.30, 8.80, 9.30, 7.80),
                 OilPriceNetwork.YoujiaHistoryPoint(today.minusDays(4).toString(), 8.50, 9.00, 9.50, 8.00),
             )
@@ -174,27 +182,29 @@ class PriceDbMaintenanceRobolectricTest {
         val gd = db.koilPriceDao().getByProvince("GD")
         assertTrue(gd.any { it.effectiveDate == effective[0] })
         assertTrue(gd.any { it.effectiveDate == effective[1] })
-        assertTrue("an unreachable window must stay unfilled", gd.none { it.effectiveDate == "2026-01-09" })
+        assertTrue("the archived window must participate in seeding", gd.any { it.effectiveDate == "$prevYear-12-26" })
+        assertTrue("an unreachable window must stay unfilled", gd.none { it.effectiveDate == "$prevYear-01-09" })
     }
 
     /** Non-blocking regression: an established province must not receive fabricated prior-year stranded rows. */
     @Test
     fun `an established province does not back-fill stranded rows into the prior year`() = runBlocking {
         val (windows, effective) = currentYearWindows()
+        val today = AppClock.todayIn(CN_ZONE)
+        val prevYear = (today.year - 1).toString()
         settings.setPriceDbAdjustDates(
             windows,
-            mapOf("2026" to listOf("2026-01-22", "2026-02-05", "2026-12-25")),
+            mapOf(prevYear to listOf("$prevYear-01-22", "$prevYear-02-05", "$prevYear-12-25")),
         )
         db.koilPriceDao().insertAll(
             listOf(
-                price("GD", "92", "2026-12-25", 8.00),
+                price("GD", "92", "$prevYear-12-25", 8.00),
                 price("GD", "92", effective[0], 8.20),
             )
         )
-        val today = AppClock.todayIn(CN_ZONE)
         val network = object : OilPriceNetwork() {
             override suspend fun fetchYoujiaHistory(province: String): List<OilPriceNetwork.YoujiaHistoryPoint> = listOf(
-                OilPriceNetwork.YoujiaHistoryPoint("2026-01-23", 8.00, 8.50, 9.00, 7.50),
+                OilPriceNetwork.YoujiaHistoryPoint("$prevYear-01-23", 8.00, 8.50, 9.00, 7.50),
                 OilPriceNetwork.YoujiaHistoryPoint(today.minusDays(9).toString(), 8.30, 8.80, 9.30, 7.80),
                 OilPriceNetwork.YoujiaHistoryPoint(today.minusDays(4).toString(), 8.50, 9.00, 9.50, 8.00),
             )
@@ -205,10 +215,10 @@ class PriceDbMaintenanceRobolectricTest {
 
         assertTrue(ok)
         val priorDates = db.koilPriceDao().getByProvince("GD")
-            .filter { it.effectiveDate.startsWith("2026-") }
+            .filter { it.effectiveDate.startsWith("$prevYear-") }
             .map { it.effectiveDate }
             .distinct()
-        assertEquals(listOf("2026-12-25"), priorDates)
+        assertEquals(listOf("$prevYear-12-25"), priorDates)
     }
 
     /** ===== Deleting a record writes a tombstone (including the fallback when the explicit key is missing) ===== */

@@ -147,14 +147,19 @@ internal class OilPriceSeeder(
                             // and rethrow to terminate the launch retry loop — one blow-up here on a weak-network first install skips the other 30 provinces.
                             // Cancellation must not be swallowed: swallowing would keep the whole back-fill running after the user leaves (async gets no cancellation signal).
                             try {
-                                val covered = priceDao.countDatesForProvince(province)
-                                // covered <= 1: an opening province (empty, or only the live check's first round) must still
-                                // seed last year's reachable history; right after New Year the current-year threshold can be 0,
-                                // so without this check an empty or one-round province would be skipped.
-                                // covered < threshold (too few windows) or a stranded gap exists (no record / a same-price fake record
-                                // occupying window day + 1) also trigger the back-fill, preventing a same-price fake record
-                                // inserted by verifyProvince from reaching covered and losing the stranding forever.
-                                if (covered <= 1 || covered < threshold || hasStrandedGap(province, coverageDates)) {
+                                // Opening state (whole library has at most one effective date: empty, or the live check wrote
+                                // only its first round) must still seed last year's reachable history; right after New Year
+                                // the current-year threshold can be 0, so without this check an empty or one-round province
+                                // would be skipped. A province stuck at one effective date keeps retrying on every check and
+                                // counts as failed when it writes nothing; no persisted flag suppresses that retry.
+                                val opening = priceDao.countDatesForProvince(province) <= 1
+                                // Current-year coverage uses the same basis as threshold (strictly after January 1, so a
+                                // 12-31 window's 01-01 effective row stays with the prior window year). A stranded gap
+                                // (no record / a same-price fake record occupying window day + 1) also triggers the back-fill,
+                                // preventing a same-price fake record inserted by verifyProvince from reaching coverage and
+                                // losing the stranding forever.
+                                val coveredThisYear = priceDao.countDatesForProvinceSince(province, yearStart)
+                                if (opening || coveredThisYear < threshold || hasStrandedGap(province, coverageDates)) {
                                     // seedProvince returns 0 and **throws nothing** when "the network works but there is no data"
                                     // (an empty fetchYoujiaHistory → return 0); ignoring the return value would let an empty-data province
                                     // increment successfully → seedState goes IDLE, seedRemainingProvinces stays true forever,
